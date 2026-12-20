@@ -1,0 +1,5 @@
+packages:
+  - adapters
+  - desktop
+onlyBuiltDependencies:
+  - esbuild

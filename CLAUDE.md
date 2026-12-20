@@ -1,0 +1,40 @@
+# snacchi
+
+X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows 版は Tauri v2（Rust）＋ React、Android 版は Kotlin（後で）。サイトアダプタは TypeScript で両方に共通。
+
+## 進め方
+
+- **dev が本線（既定ブランチ）**。PR は dev 向け。main はリリース用
+- Issue は `Refs #n` で参照する。`Closes` は使わない（Issue を閉じるのは人間）
+- 文書は `docs/` に置く。設計は `docs/architecture.md`、要件は `docs/requirements.md`、画面案の依頼書は `docs/design-brief.md`
+- PR の本文は `.github/pull_request_template.md` の見出し（対応する Issue / 変更点 / 確認したこと / 人間が確認すること）に沿って書く
+
+## 構成
+
+| 場所 | 中身 |
+|---|---|
+| `adapters/` | サイトに注入するアダプタ（TypeScript）。`src/protocol.ts` がアプリとの約束の型。`fixtures/` は Rust・Kotlin のテストでも読む見本データ |
+| `desktop/` | Windows 版。`src/` が枠の UI（React + Vite）、`src-tauri/` が Rust |
+| `design/tokens.json` | 色・文字・間隔・角丸・寸法。枠の UI は CSS 変数として読む |
+
+## コマンド（リポジトリのルートで）
+
+```powershell
+pnpm install
+pnpm --filter @snacchi/adapters test        # アダプタのテスト（vitest + jsdom）
+pnpm --filter @snacchi/adapters build       # adapters/dist/<site>.js を作る
+pnpm --filter @snacchi/desktop build        # 枠の UI（tsc + vite build）
+cd desktop; pnpm tauri dev                  # アプリを起動
+cd desktop/src-tauri; cargo test            # Rust のテスト。IPC の TypeScript の型もここで書き出す
+```
+
+## IPC の型
+
+- 型の持ち主は Rust（`desktop/src-tauri/src/workspace/model.rs`、`ipc.rs`）。`cargo test` が ts-rs で `desktop/src/bindings/` に TypeScript の型を書き出す。**`bindings/` は手で直さず、書き出し直してコミットする**。CI は書き出し結果とコミットのずれを検出する
+- 見本 JSON（`adapters/fixtures/ipc/`）を Rust のテストが読む。型を変えたら見本も直す
+- Rust の `Duration` は秒（`*_secs: u32`）、`PathBuf` は文字列で持つ
+
+## 守ること
+
+- サイト用の WebView には Tauri の IPC を開けない（`capabilities` に `remote` を書かない）
+- アダプタの関数はすべて同期にする（`docs/architecture.md` §2.1）

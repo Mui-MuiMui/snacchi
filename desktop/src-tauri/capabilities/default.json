@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "枠の UI（main ウィンドウ）だけに IPC を開ける。サイト用の WebView には開けない（remote は書かない）",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
