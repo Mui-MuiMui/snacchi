@@ -225,6 +225,7 @@ impl Workspace {
 
 - `apply` は純粋な処理で、`Change`（カラムの追加・削除など）を返す。`site_host` は `Change` を見て WebView を作ったり消したりする
 - 保存は一時ファイルに書いてから置き換える。途中で落ちても壊れたファイルが残らない
+- 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
 
 ### 4.3 枠の UI との境界（`commands.rs`）
 
