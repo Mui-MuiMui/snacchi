@@ -68,6 +68,7 @@ fieldset { border: 0; min-width: 0; }
 }
 .column-title[draggable="true"] { cursor: grab; }
 .column-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.column-account { color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 .chip {
   display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 9px; white-space: nowrap;
   font: var(--font-badge); color: var(--color-text-muted); background: var(--color-chip);
@@ -201,6 +202,8 @@ fieldset { border: 0; min-width: 0; }
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-column);
 }
 .settings h2 { font: var(--font-section); }
+.input-row { display: flex; gap: var(--space-8); }
+.input-row .text-input { flex: 1; min-width: 0; }
 .field { display: flex; flex-direction: column; gap: var(--space-4); }
 .field.row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-6); }

@@ -22,6 +22,10 @@ export interface Backend {
   reportLayout(report: LayoutReport): Promise<void>;
   navigate(column: ColumnId, action: NavigateAction): Promise<void>;
   setOverlay(open: boolean): Promise<void>;
+  /** 枠の UI がクリックされたことを知らせる。最小化から戻したとき、サイトへ入力先を戻すかどうかの判断に使う */
+  shellClicked(): Promise<void>;
+  /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
+  pickFolder(): Promise<string | null>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -34,6 +38,8 @@ async function tauriBackend(): Promise<Backend> {
     reportLayout: ({ rects, viewport }) => invoke("report_layout", { rects, viewport }),
     navigate: (column, action) => invoke("navigate", { column, action }),
     setOverlay: (open) => invoke("set_overlay", { open }),
+    shellClicked: () => invoke("shell_clicked"),
+    pickFolder: () => invoke<string | null>("pick_folder"),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

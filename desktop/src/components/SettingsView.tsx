@@ -5,6 +5,7 @@ import type { Theme } from "../bindings/Theme";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { profileMono } from "../columnView";
+import { getBackend } from "../ipc";
 import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
@@ -28,6 +29,12 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
   const [template, setTemplate] = useState(s.filename_template);
   const [root, setRoot] = useState(s.save_root);
+  const pick = async () => {
+    const dir = await (await getBackend()).pickFolder();
+    if (dir === null) return;
+    setRoot(dir);
+    if (dir !== s.save_root) update({ save_root: dir });
+  };
 
   return (
     <main className="settings" aria-label="設定">
@@ -41,7 +48,10 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
             <h2 id="s-save">保存</h2>
             <label className="field">
               <span>保存先フォルダ</span>
-              <input className="text-input mono" value={root} onChange={(e) => setRoot(e.target.value)} onBlur={() => root !== s.save_root && update({ save_root: root })} />
+              <span className="input-row">
+                <input className="text-input mono" value={root} onChange={(e) => setRoot(e.target.value)} onBlur={() => root !== s.save_root && update({ save_root: root })} />
+                <button type="button" className="secondary" onClick={() => void pick()}>選ぶ</button>
+              </span>
               <span className="hint">この下にサイトごとのフォルダ（X、Pommu、Chiact）を作ります</span>
             </label>
             <label className="field">

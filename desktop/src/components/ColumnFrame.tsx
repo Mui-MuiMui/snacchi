@@ -48,6 +48,7 @@ export function ColumnFrame({ column, profileName, status, notice, progress, fai
         <div className="column-title" draggable={onReorder !== undefined} onDragStart={(e) => e.dataTransfer.setData("text/plain", column.id)}>
           <SiteMark site={column.site} size={22} />
           <span className="column-name">{profileName}</span>
+          {status?.account && <span className="column-account" title="ページにログインしているアカウント">@{status.account}</span>}
           <span className="spacer" />
           {chip && <span className="chip" data-tone={kind === "failed" ? "danger" : undefined}>{chip}</span>}
           {auto && <span className="chip chip-plain"><IconClock />{auto}</span>}

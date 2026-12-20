@@ -6,6 +6,7 @@ import { Columns } from "./components/Columns";
 import { EmptyState } from "./components/EmptyState";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
+import { getBackend } from "./ipc";
 import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
@@ -17,6 +18,13 @@ export function App() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scroller = useRef<HTMLElement | null>(null);
+
+  // 枠の UI を押したら、最小化から戻したときにサイトへ入力先を戻さない（Rust が最後のサイトの入力先を覚えているため）
+  useEffect(() => {
+    const onDown = () => void getBackend().then((b) => b.shellClicked());
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, []);
 
   const theme = workspace?.settings.theme ?? "system";
   useEffect(() => applyTheme(theme), [theme]);

@@ -1,18 +1,23 @@
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
 
-/** カラム本体に何を出すか。`failed` は Rust が失敗を知らせる手段ができたら使う（今の `ColumnStatus` には無い） */
+/** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
 export type ColumnKind = "live" | "loading" | "suspended" | "discarded" | "login" | "failed";
 
 const LOGIN_PATH = /\/(login|signin|sign_in|i\/flow\/login)(\/|$|\?)/i;
 
 export function columnKind(status: ColumnStatus | undefined, failed = false): ColumnKind {
-  if (failed) return "failed";
+  if (failed || status?.load_error) return "failed";
   if (!status) return "loading";
   if (status.lifecycle === "discarded") return "discarded";
   if (status.lifecycle === "suspended") return "suspended";
-  if (isLoginUrl(status.url)) return "login";
+  if (isLoggedOut(status)) return "login";
   return status.loading ? "loading" : "live";
+}
+
+/** アダプタがログインの有無を教えてくれたらそれに従い、分からないときだけ URL から推測する */
+function isLoggedOut(status: ColumnStatus): boolean {
+  return status.logged_in === null ? isLoginUrl(status.url) : !status.logged_in;
 }
 
 function isLoginUrl(url: string): boolean {
