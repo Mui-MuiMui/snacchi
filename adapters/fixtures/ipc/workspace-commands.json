@@ -1,0 +1,21 @@
+[
+  { "type": "add_column", "site": "x", "profile": "p1" },
+  { "type": "remove_column", "id": "c1" },
+  { "type": "move_column", "id": "c1", "to": 2 },
+  { "type": "set_column_width", "id": "c1", "width": "wide" },
+  { "type": "set_auto_refresh", "id": "c1", "every_secs": null },
+  { "type": "set_notify", "id": "c1", "on": true },
+  { "type": "create_profile", "site": "chiact", "name": "趣味" },
+  { "type": "rename_profile", "id": "p1", "name": "本アカ" },
+  { "type": "delete_profile", "id": "p1" },
+  {
+    "type": "update_settings",
+    "settings": {
+      "save_root": "D:\\pics",
+      "filename_template": "{account}_{mediaId}",
+      "suspend_after_secs": 60,
+      "discard_after_secs": 600,
+      "theme": "dark"
+    }
+  }
+]
