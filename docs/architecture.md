@@ -69,7 +69,9 @@ snacchi/
 - 直接だと、画面の端にかかったカラムの WebView が縮み、ページが組み直される。コンテナ方式では見える範囲で切り取るだけなので、組み直しが起きない
 - 見た目のずれは、コンテナ方式で最大 1 フレーム分（11px 以下）
 - **重なり順**：自前の WebView は、そのままだと Tauri（wry）の WebView の下に入って見えない。見える範囲の子ウィンドウを `HWND_TOP` で最前面に置く。wry の内部のウィンドウには触らない
-- **入力先の復元**：ウィンドウを最小化から戻すと、wry が入力先を枠の UI に移してしまう。最後に入力先になったカラムを覚えておき、Tauri の `Focused(true)` で `MoveFocus` を呼んでそこへ戻す
+- **入力先の復元**：ウィンドウを最小化から戻すと、wry が入力先を枠の UI に移してしまう。最後に入力先になったカラムを覚えておき、Tauri の `Focused(true)` で `MoveFocus` を呼んでそこへ戻す。枠の UI を押したときは覚えたものを捨てる（UI が `shell_clicked` を送る）ので、枠の UI で作業していたのにサイトへ入力先が飛ぶことはない
+- **覆う範囲**：見える範囲の子ウィンドウは最前面にあるので、そのままだと WebView が載っていない場所（失敗・休止・破棄の表示を出しているカラム）でも下の枠の UI のクリックを奪う。ウィンドウ領域（`SetWindowRgn`）を、いま見えている WebView の矩形の和集合にして覆わない。`WM_NCHITTEST` で `HTTRANSPARENT` を返す方法は、枠の UI の WebView（別プロセス）まで届かず使えなかった。ダイアログを開いている間は、見える範囲ごと隠す
+- **移動の種類**：`NavigationStarting` の `IsUserInitiated` は、再読み込み、戻る・進む、こちらが呼んだ `Navigate` でも真になる。サイトの外へのリンクを既定のブラウザへ回す判断は、`NavigationKind` が新しい文書で、こちらが開いたものでもない移動だけに使う
 - Tauri の同期コマンドはメインスレッドで動くので、WebView2 の COM オブジェクトをそのまま使える
 
 ### 2.3 状態の持ち主：Rust が持ち、枠の UI は表示するだけ
@@ -143,6 +145,11 @@ export interface AdapterApi {
   return JSON.stringify(a.resolveAt(X, Y)); })()
 ```
 
+- アダプタは次の関数を任意で持てる（どちらも同期）。なければ UI は今までどおり URL から推測する
+  - `account(): string | null`：ページにログインしているアカウント名（ID。`[A-Za-z0-9_-]` だけ）。`column_status` の `account` になる
+  - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「ログイン前」を出す根拠にする
+  - アプリは読み込みが終わったときと、5 秒ごとの定期処理（休止中は除く）で聞く
+
 ### アプリ側での検査（境界）
 
 アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取れませんでした」と表示する。
@@ -157,14 +164,21 @@ export interface AdapterApi {
 
 ```
 src/
-├─ main.rs            … Tauri の起動、プラグインの登録、コマンドの登録
+├─ main.rs / lib.rs   … Tauri の起動、プラグインの登録、コマンドの登録、ウィンドウイベントの配線
 ├─ commands.rs        … 枠の UI との境界（Tauri コマンドとイベント）
+├─ state.rs           … 起動中のワークスペースの持ち主。命令はすぐ保存、ページの移動で変わる URL は定期的にまとめて保存
+├─ paths.rs           … データの置き場所（debug ビルドだけ環境変数 `SNACCHI_DATA_DIR` で移せる）
 ├─ workspace/         … ワークスペースの型、命令の適用、保存（純粋な処理。テストしやすい）
 ├─ site_host/         … サイト用 WebView2（メインスレッド専用）
-│   ├─ env.rs         … 環境の作成、プロファイル
-│   ├─ container.rs   … 見える範囲と帯の子ウィンドウ（§2.2.1）、重なり順、入力先の復元
-│   ├─ view.rs        … 1 カラム分の WebView の作成・配置・休止・破棄
-│   └─ context_menu.rs
+│   ├─ env.rs         … 環境の作成、プロファイルの置き場所
+│   ├─ container.rs   … 見える範囲と帯の子ウィンドウ（§2.2.1）、重なり順、覆う範囲
+│   ├─ layout.rs      … UI が測った位置から置き場所を計算する（純粋）
+│   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、移動・読み込みのイベント
+│   ├─ policy.rs      … リンクの行き先の振り分け（純粋）
+│   ├─ context_menu.rs … 右クリックでアダプタを呼び、メニューに項目を足す
+│   ├─ menu.rs        … 足す項目の組み立て（純粋）
+│   ├─ status.rs      … WebView2 のエラーを UI に見せる名前にする（純粋）
+│   └─ adapters.rs    … `adapters/dist/<site>.js` を `include_str!` で埋め込む
 ├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
 ├─ adapter_bridge.rs  … アダプタの呼び出しと検査
 ├─ media/
@@ -236,12 +250,17 @@ impl Workspace {
 | UI → Rust | `report_layout(rects, viewport)` | 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送る |
 | UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
+| UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
+| UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | Rust → UI | `workspace_changed` | ワークスペースが変わった |
-| Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数 |
+| Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数、アカウント名、ログイン中か、読み込みの失敗 |
 | Rust → UI | `notice` | トーストに出す文（カラム ID 付き） |
 | Rust → UI | `download_progress` | 動画などの進み具合 |
 
-サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。
+サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。サイト用の WebView は Tauri の WebView ではなく webview2-com で作るので、Tauri の初期化スクリプトも入らない。ページから WebView2 へのメッセージ（`IsWebMessageEnabled`）とホストオブジェクトも切ってある。
+
+- `column_status` の `lifecycle`：まだ 1 度も開いていないカラムは、見えていれば `live`（読み込み中）、見えていなければ `suspended`（見える位置に来たら開く）で知らせる。`discarded` は開いたあとに破棄したものだけ
+- 読み込みに失敗している間（`load_error` が空でない間）は WebView を隠して、枠の UI の失敗の表示と再試行ボタンを見せる
 
 ### 4.4 休止と破棄（`lifecycle.rs`）
 
@@ -301,7 +320,7 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 | データ | 中身 | 持ち主 | Windows の置き場所 | Android の置き場所 |
 |---|---|---|---|---|
 | 設定 | カラム構成、プロファイルの一覧（名前とサイト）、保存先フォルダ、ファイル名の規則、休止・破棄までの時間、外観 | snacchi（`workspace`） | `%APPDATA%\<識別子>\workspace.json` | アプリ専用の領域の `workspace.json` |
-| ログイン状態 | 各サイトの Cookie、localStorage など | WebView（サイトが書く） | `%LOCALAPPDATA%\<識別子>\` の下の WebView2 のデータ。プロファイルごとに `WV2Profile_<名前>` のフォルダ | アプリ専用の領域の WebView のデータ（プロファイルごと） |
+| ログイン状態 | 各サイトの Cookie、localStorage など | WebView（サイトが書く） | `%LOCALAPPDATA%\<識別子>\sites\EBWebView\WV2Profile_<プロファイル ID>`（枠の UI の WebView2 のデータとは別のフォルダにする。環境の設定が違うと同じフォルダは使えない） | アプリ専用の領域の WebView のデータ（プロファイルごと） |
 
 `<識別子>` は Tauri の `identifier`（未定）。
 

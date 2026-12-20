@@ -22,11 +22,14 @@ X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows
 ```powershell
 pnpm install
 pnpm --filter @snacchi/adapters test        # アダプタのテスト（vitest + jsdom）
-pnpm --filter @snacchi/adapters build       # adapters/dist/<site>.js を作る
+pnpm --filter @snacchi/adapters build       # adapters/dist/<site>.js を作る。Rust のビルドより先に要る
 pnpm --filter @snacchi/desktop build        # 枠の UI（tsc + vite build）
-cd desktop; pnpm tauri dev                  # アプリを起動
+cd desktop; pnpm tauri dev                  # アプリを起動（先に adapters の build を走らせる）
 cd desktop/src-tauri; cargo test            # Rust のテスト。IPC の TypeScript の型もここで書き出す
 ```
+
+- ビルドの順序：`adapters build` → `desktop build`（`tauri::generate_context!` が `desktop/dist` を読む）→ `cargo`。`adapters/dist/` がないと `build.rs` が止まる（アダプタを `include_str!` で埋め込むため）。CI も同じ順序
+- `SNACCHI_DATA_DIR=<フォルダ>` を付けて起動すると（debug ビルドだけ）、設定とログイン状態をそのフォルダに置く。実機で確かめるときに、普段のデータを触らないため
 
 ## IPC の型
 
