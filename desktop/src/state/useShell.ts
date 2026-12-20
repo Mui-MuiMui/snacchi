@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ColumnId } from "../bindings/ColumnId";
+import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { DownloadProgress } from "../bindings/DownloadProgress";
+import type { Workspace } from "../bindings/Workspace";
+import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
+import { getBackend } from "../ipc";
+
+export const NOTICE_MS = 3000;
+const PROGRESS_IDLE_MS = 8000;
+
+export type Shell = {
+  workspace: Workspace | null;
+  statuses: Record<ColumnId, ColumnStatus>;
+  /** カラムのヘッダーに 3 秒出す知らせ */
+  notices: Record<ColumnId, string>;
+  /** バーに出す、カラムに結び付かない知らせ */
+  globalNotice: string | null;
+  progress: Record<ColumnId, DownloadProgress>;
+  apply: (cmd: WorkspaceCommand) => Promise<void>;
+  /** 次の `workspace_changed` のうち条件に合うものを待つ（新しいプロファイルの ID を知るのに使う） */
+  nextWorkspace: (pred: (w: Workspace) => boolean) => Promise<Workspace>;
+};
+
+/** Rust から届くイベントを受けて描くための入れ物。状態の持ち主は Rust なので、ここでは写しを持つだけ */
+export function useShell(): Shell {
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [statuses, setStatuses] = useState<Shell["statuses"]>({});
+  const [notices, setNotices] = useState<Shell["notices"]>({});
+  const [globalNotice, setGlobalNotice] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Shell["progress"]>({});
+  const waiters = useRef<Array<{ pred: (w: Workspace) => boolean; resolve: (w: Workspace) => void }>>([]);
+  const timers = useRef<Record<string, number>>({});
+
+  const later = useCallback((key: string, ms: number, fn: () => void) => {
+    window.clearTimeout(timers.current[key]);
+    timers.current[key] = window.setTimeout(fn, ms);
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    const unlisten: Array<() => void> = [];
+    const onWorkspace = (w: Workspace) => {
+      setWorkspace(w);
+      waiters.current = waiters.current.filter((x) => (x.pred(w) ? (x.resolve(w), false) : true));
+    };
+    void (async () => {
+      const b = await getBackend();
+      const subs = await Promise.all([
+        b.listen("workspace_changed", onWorkspace),
+        b.listen("column_status", (s) => setStatuses((m) => ({ ...m, [s.column]: s }))),
+        b.listen("notice", (n) => {
+          if (n.column === null) {
+            setGlobalNotice(n.message);
+            later("global", NOTICE_MS, () => setGlobalNotice(null));
+            return;
+          }
+          const id = n.column;
+          setNotices((m) => ({ ...m, [id]: n.message }));
+          later(`n:${id}`, NOTICE_MS, () => setNotices(({ [id]: _, ...rest }) => rest));
+        }),
+        b.listen("download_progress", (p) => {
+          setProgress((m) => ({ ...m, [p.column]: p }));
+          const done = p.total_bytes !== null && p.received_bytes >= p.total_bytes;
+          later(`p:${p.column}`, done ? NOTICE_MS : PROGRESS_IDLE_MS, () =>
+            setProgress(({ [p.column]: _, ...rest }) => rest),
+          );
+        }),
+      ]);
+      if (disposed) subs.forEach((u) => u());
+      else unlisten.push(...subs);
+      const w = await b.getWorkspace();
+      if (!disposed) onWorkspace(w);
+    })();
+    const t = timers.current;
+    return () => {
+      disposed = true;
+      unlisten.forEach((u) => u());
+      Object.values(t).forEach((id) => window.clearTimeout(id));
+    };
+  }, [later]);
+
+  const apply = useCallback(async (cmd: WorkspaceCommand) => (await getBackend()).apply(cmd), []);
+  const nextWorkspace = useCallback(
+    (pred: (w: Workspace) => boolean) => new Promise<Workspace>((resolve) => waiters.current.push({ pred, resolve })),
+    [],
+  );
+
+  return { workspace, statuses, notices, globalNotice, progress, apply, nextWorkspace };
+}

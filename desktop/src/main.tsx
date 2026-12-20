@@ -6,8 +6,13 @@ import { installTokens } from "./theme";
 
 installTokens();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+async function root() {
+  // 開発時だけ使う状態の一覧。本番のビルドには入らない
+  if (import.meta.env.DEV && new URLSearchParams(location.search).get("gallery") === "states") {
+    const { StatesGallery } = await import("./dev/StatesGallery");
+    return <StatesGallery />;
+  }
+  return <App />;
+}
+
+void root().then((el) => createRoot(document.getElementById("root")!).render(<StrictMode>{el}</StrictMode>));
