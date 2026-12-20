@@ -60,7 +60,7 @@
 
 サイトの「リンクをコピー」は使わない（共有の記録が残り、おすすめが増えて鬱陶しいため）。snacchi の UI から、投稿の URL だけをコピーする。
 
-- F4-1：アプリ側の UI（右クリックメニュー、ホバー時のボタン、長押しメニュー）から実行する。サイト側のメニューには依存しない
+- F4-1：アプリ側の UI から実行する。Windows は右クリックメニュー、Android は長押しのメニュー。サイト側のメニューには依存しない
 - F4-2：コピーする URL は正規化したもの。追跡用のパラメータ（X の `?s=`・`&t=` など）は付けない。例：`https://x.com/{アカウント名}/status/{投稿ID}`
 - F4-3：3 サイトすべてに対応する
 - F4-4：コピーしたら短い通知（トースト）で知らせる
@@ -105,19 +105,24 @@
 - 自分で書いたユーザースクリプトの読み込み
 - 配布（ストア公開・インストーラー）
 
-## 6. 技術選定（試作で確定する）
+## 6. 技術選定
 
-候補は Flutter ＋ flutter_inappwebview（Windows は WebView2、Android は Android WebView）。次の項目を試作で確かめ、満たせなければ別の構成（例：Windows は C#/WinUI ＋ WebView2 を直接使う）を検討する。
+- Windows：Tauri v2（Rust）。サイト用の WebView は webview2-com で直接作る
+- Android：Kotlin ＋ Jetpack Compose ＋ Android WebView
+- 共通：サイトアダプタは TypeScript で書き、両方に同じものを注入する
+- 1 つのリポジトリ（モノレポ）にまとめる
+
+詳しくは [architecture.md](architecture.md)。Windows 版を先に試作して次の項目を確かめる。期限内に解決しない項目があれば、Windows 版を C#（WPF か WinUI 3）＋ WebView2 に切り替える。
 
 | # | 確認すること | 関連する要件 |
 |---|---|---|
-| 1 | Windows で WebView を 5〜8 個横に並べたときのメモリ使用量とスクロールの滑らかさ | F1-1、§4 |
-| 2 | Windows の WebView で日本語入力（IME）が正しく動くか | §4 |
-| 3 | プロファイルごとに Cookie を分けられるか（WebView2 の `CoreWebView2Profile`、Android WebView の Profile API を Flutter から使えるか） | F2-3 |
-| 4 | WebView2 の休止（`TrySuspend` など）を Flutter から呼べるか | §4 |
-| 5 | 右クリックメニューに snacchi の項目を足せるか。できなければ、ページにボタンを注入する方式にする | F4-1 |
+| 1 | WebView を 5〜8 個横に並べたときのメモリ使用量と、横スクロールで位置を動かすときの滑らかさ | F1-1、§4 |
+| 2 | サイト用の WebView で日本語入力（IME）が正しく動くか | §4 |
+| 3 | 1 つの WebView2 環境の中で、プロファイルごとに Cookie を分けられるか | F2-3 |
+| 4 | WebView2 の休止（`TrySuspend`）と破棄・復元が想定どおり動くか | §4 |
+| 5 | 右クリックメニューに snacchi の項目を足し、座標からアダプタで投稿を特定できるか | F4-1 |
 | 6 | X の投稿データから音声入り mp4 の URL を取れるか | F5-3 |
-| 7 | Android でバックグラウンドのときに新着検出がどこまで動くか | F6-5 |
+| 7 | Android でバックグラウンドのときに新着検出がどこまで動くか（Android 版の試作で確認） | F6-5 |
 
 ## 7. 参考（既存のツール）
 

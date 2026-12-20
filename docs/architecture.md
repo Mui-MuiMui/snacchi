@@ -1,0 +1,305 @@
+# snacchi アーキテクチャ
+
+> 2026-12-20 版。要件は [requirements.md](requirements.md)。ここに書いた型や関数の形は設計のスケッチで、試作で変わったら、誰が認めた変更かを添えてこの文書を直す。
+
+## 1. 全体像
+
+| 部分 | 言語 | 役割 |
+|---|---|---|
+| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分。両 OS で同じものを使う |
+| `desktop/` | Rust（Tauri v2）＋ TypeScript（React） | Windows 版 |
+| `android/` | Kotlin（Jetpack Compose） | Android 版 |
+
+2 つの OS で共有するのは「アダプタ」と「アダプタとの約束（データの形）」と「テスト用の見本データ」だけ。アプリ本体は OS ごとに書く。
+
+```
+snacchi/
+├─ docs/
+├─ adapters/
+│   ├─ src/protocol.ts        … アダプタとの約束（型）
+│   ├─ src/x/  src/pommu/  src/chiact/
+│   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
+│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js
+├─ desktop/
+│   ├─ src/                   … 枠の UI（React + Vite）
+│   └─ src-tauri/             … Rust
+├─ android/
+├─ package.json
+└─ pnpm-workspace.yaml
+```
+
+## 2. 設計で選んだこと
+
+### 2.1 サイトのページとの通信：アプリから問い合わせる方式（pull）
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| push | アダプタが投稿の情報を IPC でアプリへ送る | 不採用 |
+| **pull** | アプリがアダプタの関数を呼び、結果の JSON を受け取る | **採用** |
+
+- WebView2 の `ExecuteScript` も Android の `evaluateJavascript` も、JS の戻り値を受け取れる。両 OS で同じ形にできる
+- サイトのページに IPC の入口を作らずに済む。push 方式だと、サイト側の JS（X のスクリプトなど）も同じ入口を呼べてしまう
+- 右クリックや長押しはアプリ側で受けて、その座標をアダプタに渡す。投稿の上にボタンを注入する方式は、push が必要になるので採らない
+- 制約：`ExecuteScript` は Promise を待たない。**アダプタの関数はすべて同期にする**。ネットワークが要る情報（X の動画の URL など）は、ページが読み込んだ API の応答をアダプタが横取りしてためておき、そこから返す
+
+### 2.2 Windows のサイト用 WebView：webview2-com で直接作る
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| Tauri の子 WebView | `Window::add_child`（`unstable`）で作り、足りない機能は `with_webview` で生の API を呼ぶ | 不採用 |
+| **直接** | 枠の UI だけを Tauri の WebView にし、サイト用は webview2-com で自前で作る | **採用** |
+
+- 必要な機能のほとんどが Tauri の外にある：プロファイル（作成時に指定する）、休止、右クリックメニュー、戻り値付きの `ExecuteScript`、Cookie の取得、メモリの目標値
+- Tauri 経由で作ると、作成時にしか指定できないプロファイル名を渡せない可能性が高い
+- サイト用の WebView2 は 1 つの環境（`CoreWebView2Environment`）を共有し、プロファイルで Cookie を分ける。要件の「環境を 1 つにまとめる」をそのまま満たす
+- Windows 専用のコードになるが、デスクトップ版は Windows だけが対象なので問題ない
+- 費用：WebView2 の COM を扱うコードを数百行書く
+
+### 2.3 状態の持ち主：Rust が持ち、枠の UI は表示するだけ
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| UI が持つ | カラム構成や設定を TS 側で持ち、Rust は WebView の操作だけ | 不採用 |
+| **Rust が持つ** | カラム構成・プロファイル・設定を Rust が持って保存する。UI は命令を送り、変更の通知を受けて描くだけ | **採用** |
+
+- 右クリック、ダウンロード、休止、自動更新はどれも Rust 側で起きる。どれも「このカラムはどのサイトの、どのプロファイルか」を知る必要がある。UI が状態を持つと、Rust がいちいち問い合わせるか、写しを持つことになる
+- 状態ごとの持ち主は次のとおり
+
+| 状態 | 持ち主 | 寿命 |
+|---|---|---|
+| ワークスペース（カラム構成・プロファイル・設定） | Rust `workspace` | ファイルに保存 |
+| カラムの実行状態（WebView、休止状態、URL、バッジ） | Rust `site_host` | アプリ起動中 |
+| カラム本体の画面上の位置と大きさ | UI が測って Rust に知らせる | 毎回計算する（保存しない） |
+
+### 2.4 画面の重なり（Windows の制約）
+
+サイト用の WebView は、枠の UI の WebView の上に乗る別のウィンドウになる。**枠の UI はサイトの WebView の上に何も描けない**（いわゆる airspace 問題）。そのためデザインには次の制約がある。
+
+- トーストはカラムの上に重ねず、カラムのヘッダーかサイドバーに出す
+- ダイアログ（カラムの追加、設定）を開いている間は、サイト用の WebView を隠す
+- 右クリックメニューは WebView2 の標準メニュー（Chromium のもの）に snacchi の項目を足す。見た目は Chromium のまま
+- カラムの横スクロールは、ヘッダー上のホイール、下部のスクロールバー、サイドバーで操作する。サイトの上のホイールはサイト内の縦スクロールに使う
+
+Android は WebView も普通の View なので、この制約はない（長押しのボトムシートはサイトの上に重ねてよい）。
+
+## 3. アダプタとの約束（`adapters/src/protocol.ts`）
+
+```ts
+export const PROTOCOL_VERSION = 1;
+
+export type SiteId = "x" | "pommu" | "chiact";
+
+export type MediaRef =
+  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
+  | { kind: "video"; index: number; mediaId: string | null; url: string; ext: "mp4" };
+
+export interface PostRef {
+  site: SiteId;
+  postId: string;
+  account: string;   // アカウント名（ID）。表示名ではない
+  url: string;       // 正規化した投稿 URL（追跡用パラメータなし）
+  media: MediaRef[]; // 投稿内のすべてのメディア。元のサイズの URL
+}
+
+export type ResolveResult =
+  | { ok: true; post: PostRef; hit: number | null } // hit: 座標の下にあったメディアの index
+  | { ok: false; reason: "no_post" | "unsupported_page" | "data_missing" };
+
+// アダプタが window.__snacchi に置くもの。すべて同期関数
+export interface AdapterApi {
+  protocol: typeof PROTOCOL_VERSION;
+  site: SiteId;
+  resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  newItems(): number;                             // 未読の新着の数
+  refresh(): "done" | "reload";                   // "reload" ならアプリが再読み込みする
+}
+```
+
+- カラムのサイトは決まっているので、アダプタはサイトごとに別ファイル（`dist/x.js` など）にし、そのサイトのものだけを注入する
+- 注入はページの読み込み開始時（WebView2 の `AddScriptToExecuteOnDocumentCreated`、Android の `addDocumentStartJavaScript`）。API の応答を横取りするために必要
+- アプリはアダプタを次の形で呼ぶ。アダプタがないときや約束のバージョンが違うときも、必ず JSON が返る
+
+```js
+(() => { const a = window.__snacchi;
+  if (!a || a.protocol !== 1) return JSON.stringify({ ok: false, reason: "adapter_missing" });
+  return JSON.stringify(a.resolveAt(X, Y)); })()
+```
+
+### アプリ側での検査（境界）
+
+アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取れませんでした」と表示する。
+
+- JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
+- 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）
+- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため
+
+## 4. Windows 版（`desktop/src-tauri`）
+
+### 4.1 モジュール
+
+```
+src/
+├─ main.rs            … Tauri の起動、プラグインの登録、コマンドの登録
+├─ commands.rs        … 枠の UI との境界（Tauri コマンドとイベント）
+├─ workspace/         … ワークスペースの型、命令の適用、保存（純粋な処理。テストしやすい）
+├─ site_host/         … サイト用 WebView2（メインスレッド専用）
+│   ├─ env.rs         … 環境の作成、プロファイル
+│   ├─ view.rs        … 1 カラム分の WebView の作成・配置・休止・破棄
+│   └─ context_menu.rs
+├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
+├─ adapter_bridge.rs  … アダプタの呼び出しと検査
+├─ media/
+│   ├─ filename.rs    … ファイル名の組み立て
+│   └─ download.rs    … ダウンロード
+└─ scheduler.rs       … 自動更新と新着確認のタイマー
+```
+
+WebView2 の COM オブジェクトは作ったスレッド（メインスレッド）でしか使えない。`site_host` はメインスレッドだけで動かし、ほかのモジュールは `AppHandle::run_on_main_thread` 経由で頼む。
+
+### 4.2 ワークスペース
+
+```rust
+pub struct Workspace {
+    pub columns: Vec<Column>,   // 並び順そのまま
+    pub profiles: Vec<Profile>,
+    pub settings: Settings,
+}
+
+pub struct Column {
+    pub id: ColumnId,
+    pub site: SiteId,
+    pub profile: ProfileId,
+    pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
+    pub width: ColumnWidth,     // Narrow / Normal / Wide（または px。デザインで決める）
+    pub auto_refresh: Option<Duration>,
+    pub notify: bool,
+}
+
+pub struct Profile { pub id: ProfileId, pub name: String, pub site: SiteId }
+
+pub struct Settings {
+    pub save_root: PathBuf,
+    pub filename_template: String,       // 既定 "{account}_{mediaId}"
+    pub suspend_after: Duration,
+    pub discard_after: Duration,
+    pub theme: Theme,
+}
+
+// 枠の UI からの命令。変更の手段はこれだけ
+pub enum WorkspaceCommand {
+    AddColumn { site: SiteId, profile: ProfileId },
+    RemoveColumn { id: ColumnId },
+    MoveColumn { id: ColumnId, to: usize },
+    SetColumnWidth { id: ColumnId, width: ColumnWidth },
+    SetAutoRefresh { id: ColumnId, every: Option<Duration> },
+    SetNotify { id: ColumnId, on: bool },
+    CreateProfile { site: SiteId, name: String },
+    RenameProfile { id: ProfileId, name: String },
+    DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
+    UpdateSettings(Settings),
+}
+
+impl Workspace {
+    pub fn apply(&mut self, cmd: WorkspaceCommand) -> Result<Vec<Change>, WorkspaceError>;
+}
+```
+
+- `apply` は純粋な処理で、`Change`（カラムの追加・削除など）を返す。`site_host` は `Change` を見て WebView を作ったり消したりする
+- 保存は一時ファイルに書いてから置き換える。途中で落ちても壊れたファイルが残らない
+
+### 4.3 枠の UI との境界（`commands.rs`）
+
+| 方向 | 名前 | 内容 |
+|---|---|---|
+| UI → Rust | `get_workspace()` | 起動時に全体を取る |
+| UI → Rust | `apply(cmd)` | `WorkspaceCommand` を送る |
+| UI → Rust | `report_layout(rects, viewport)` | 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送る |
+| UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
+| UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
+| Rust → UI | `workspace_changed` | ワークスペースが変わった |
+| Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数 |
+| Rust → UI | `notice` | トーストに出す文（カラム ID 付き） |
+| Rust → UI | `download_progress` | 動画などの進み具合 |
+
+サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。
+
+### 4.4 休止と破棄（`lifecycle.rs`）
+
+```rust
+pub enum Lifecycle {
+    Live { visible: bool, hidden_since: Option<Instant> },
+    Suspended { since: Instant },
+    Discarded,                         // WebView はない。URL は Column に残っている
+}
+
+pub enum LifecycleEvent { Shown, Hidden, Tick(Instant) }
+
+pub enum Effect { Suspend, Resume, Destroy, Recreate }
+
+// pinned: 自動更新か通知がオンのカラム。Live のまま止めない
+pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &LifecycleConfig)
+    -> (Lifecycle, Vec<Effect>);
+```
+
+見えているかどうかは、`report_layout` の位置と表示領域が重なるかで Rust が判断する。
+
+### 4.5 投稿への操作の流れ（右クリック）
+
+1. WebView2 の `ContextMenuRequested` で座標を受け取る
+2. `adapter_bridge` が `resolveAt(x, y)` を呼んで検査する
+3. 成功したら、標準メニューの先頭に「URL をコピー」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
+4. 選ばれたら、コピーはクリップボード、保存は `media::download` へ
+
+### 4.6 保存（`media/`）
+
+```rust
+pub fn render_filename(template: &str, vars: &FilenameVars) -> Result<String, TemplateError>;
+
+pub struct DownloadJob {
+    pub url: Url,
+    pub dest: PathBuf,              // save_root / サイト名 / ファイル名
+    pub cookies: Option<String>,    // そのカラムのプロファイルの Cookie
+    pub referer: Option<String>,
+}
+
+pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
+```
+
+- 同じ名前のファイルがあれば保存しない（要件 F5-6）
+- `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
+- Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける
+
+## 5. 枠の UI（`desktop/src`）
+
+- React + Vite。Claude Design の試作は HTML/React で出るので、それを移しやすい
+- 状態は持たない。`workspace_changed` と `column_status` を受けて描くだけ。入力は `apply` などの命令にして送る
+- カラムのヘッダーと、中身の入る空き枠を描き、空き枠の位置を `report_layout` で知らせる
+
+## 6. Android 版（`android/`）
+
+Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の試作の後。
+
+| Windows（Rust） | Android（Kotlin） |
+|---|---|
+| `workspace` | `workspace`（ViewModel が持つ。同じ命令の形） |
+| `site_host` | `site`（WebView を Compose の `AndroidView` で置く。プロファイルは androidx.webkit の Profile API） |
+| `adapter_bridge` | `adapter`（`evaluateJavascript`） |
+| `lifecycle` | `lifecycle`（同じ状態遷移。`onPause` と破棄） |
+| `media` | `media`（保存先は MediaStore） |
+| 右クリック | 長押し（`HitTestResult` と座標をアダプタへ） |
+
+## 7. テスト
+
+- **アダプタ**：各サイトのページを保存した HTML と API の応答を見本にして、`resolveAt` などの結果を確かめる（vitest + jsdom）。サイトの仕様が変わったら、見本を撮り直してテストを直す
+- **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
+  - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
+  - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+- **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
+
+## 8. 試作で確かめること
+
+要件 §6 の表を参照。この設計に特に関わるのは次の 3 つ。
+
+- webview2-com で作ったサイト用 WebView を Tauri のウィンドウに置き、横スクロールに合わせて位置を動かしたときの滑らかさ。カクつくなら、全カラムを 1 枚の子ウィンドウに載せ、その子ウィンドウだけを動かす方式にする
+- 1 つの環境の中でプロファイル名を指定して Cookie を分けられるか
+- `ContextMenuRequested` の座標を、アダプタに渡す CSS ピクセルに正しく変換できるか（拡大率を考慮する）
