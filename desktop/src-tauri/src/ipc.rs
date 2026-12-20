@@ -1,0 +1,94 @@
+//! 枠の UI との間で受け渡すデータの型（architecture.md §4.3）。
+//! コマンドの引数・戻り値と、Rust → UI のイベントの中身。
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::workspace::ColumnId;
+
+/// Rust → UI のイベント名
+pub mod event {
+    pub const WORKSPACE_CHANGED: &str = "workspace_changed";
+    pub const COLUMN_STATUS: &str = "column_status";
+    pub const NOTICE: &str = "notice";
+    pub const DOWNLOAD_PROGRESS: &str = "download_progress";
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ColumnRect {
+    pub column: ColumnId,
+    pub rect: Rect,
+}
+
+/// `report_layout(rects, viewport)` の引数。各カラム本体の位置と、見える範囲
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LayoutReport {
+    pub rects: Vec<ColumnRect>,
+    pub viewport: Rect,
+}
+
+/// `navigate(column, action)` の action
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum NavigateAction {
+    Back,
+    Forward,
+    Reload,
+    Open { url: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LifecycleState {
+    Live,
+    Suspended,
+    Discarded,
+}
+
+/// `column_status` イベント
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ColumnStatus {
+    pub column: ColumnId,
+    pub url: String,
+    pub title: String,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub loading: bool,
+    pub lifecycle: LifecycleState,
+    pub new_items: u32,
+}
+
+/// `notice` イベント。トーストに出す文
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Notice {
+    pub column: Option<ColumnId>,
+    pub message: String,
+}
+
+/// `download_progress` イベント
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DownloadProgress {
+    pub column: ColumnId,
+    pub file_name: String,
+    #[ts(type = "number")]
+    pub received_bytes: u64,
+    /// 全体の大きさが分からないときは `None`
+    #[ts(type = "number | null")]
+    pub total_bytes: Option<u64>,
+}
