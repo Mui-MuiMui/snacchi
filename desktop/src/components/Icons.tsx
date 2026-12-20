@@ -1,0 +1,22 @@
+import type { ReactNode } from "react";
+
+function Svg({ children, size = 16, fill = "none", width = 1.5 }: { children: ReactNode; size?: number; fill?: string; width?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill={fill} stroke="currentColor" strokeWidth={width} aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
+export const IconPlus = () => <Svg><path d="M8 3v10M3 8h10" /></Svg>;
+export const IconSettings = () => (
+  <Svg><path d="M2 5h12M2 11h12" /><circle cx="6" cy="5" r="1.8" fill="var(--color-bg)" /><circle cx="10" cy="11" r="1.8" fill="var(--color-bg)" /></Svg>
+);
+export const IconBack = () => <Svg size={14} width={1.6}><path d="M10 3L5 8l5 5" /></Svg>;
+export const IconForward = () => <Svg size={14} width={1.6}><path d="M6 3l5 5-5 5" /></Svg>;
+export const IconReload = () => <Svg size={14} width={1.6}><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></Svg>;
+export const IconMore = () => <Svg fill="currentColor" width={0}><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></Svg>;
+export const IconClock = () => <Svg size={12}><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.5 1.5" /></Svg>;
+export const IconCheck = () => <Svg size={14} width={1.8}><path d="M3 8.5l3.2 3L13 4.5" /></Svg>;
+export const IconWarn = () => <Svg size={28} width={1.2}><path d="M8 4.5v4M8 11.2v.3M8 1.5l6.5 12h-13z" /></Svg>;
+export const IconBox = () => <Svg size={28} width={1.2}><path d="M2.5 4.5h11v8h-11zM2.5 7h11" /></Svg>;

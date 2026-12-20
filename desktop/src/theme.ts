@@ -46,3 +46,14 @@ export function installTokens(): void {
 export const SITE_MONO = Object.fromEntries(
   Object.entries(tokens.site).map(([id, s]) => [id, s.mono]),
 ) as Record<string, string>;
+
+/** 設定の外観を反映する。`system` は属性を外して OS の設定（prefers-color-scheme）に任せる */
+export function applyTheme(theme: "light" | "dark" | "system"): void {
+  const root = document.documentElement;
+  if (theme === "system") root.removeAttribute("data-theme");
+  else root.dataset.theme = theme;
+}
+
+export const SITE_NAME = Object.fromEntries(
+  Object.entries(tokens.site).map(([id, s]) => [id, s.name]),
+) as Record<string, string>;

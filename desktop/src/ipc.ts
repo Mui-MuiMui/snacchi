@@ -1,6 +1,51 @@
-import { invoke } from "@tauri-apps/api/core";
+import type { ColumnId } from "./bindings/ColumnId";
+import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { DownloadProgress } from "./bindings/DownloadProgress";
+import type { LayoutReport } from "./bindings/LayoutReport";
+import type { NavigateAction } from "./bindings/NavigateAction";
+import type { Notice } from "./bindings/Notice";
 import type { Workspace } from "./bindings/Workspace";
+import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
 
-export function getWorkspace(): Promise<Workspace> {
-  return invoke<Workspace>("get_workspace");
+/** Rust → UI のイベント（architecture.md §4.3）。名前は `ipc.rs` の `event` と同じ */
+export type ShellEvents = {
+  workspace_changed: Workspace;
+  column_status: ColumnStatus;
+  notice: Notice;
+  download_progress: DownloadProgress;
+};
+
+/** 枠の UI と Rust の境界。本番は Tauri、開発時のブラウザ表示では見本データ（`dev/mockBackend.ts`）が実装する */
+export interface Backend {
+  getWorkspace(): Promise<Workspace>;
+  apply(cmd: WorkspaceCommand): Promise<void>;
+  reportLayout(report: LayoutReport): Promise<void>;
+  navigate(column: ColumnId, action: NavigateAction): Promise<void>;
+  setOverlay(open: boolean): Promise<void>;
+  listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
+}
+
+async function tauriBackend(): Promise<Backend> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  return {
+    getWorkspace: () => invoke<Workspace>("get_workspace"),
+    apply: (cmd) => invoke("apply", { cmd }),
+    reportLayout: ({ rects, viewport }) => invoke("report_layout", { rects, viewport }),
+    navigate: (column, action) => invoke("navigate", { column, action }),
+    setOverlay: (open) => invoke("set_overlay", { open }),
+    listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
+  };
+}
+
+let backend: Promise<Backend> | undefined;
+
+export function getBackend(): Promise<Backend> {
+  backend ??= (async () => {
+    const inTauri = "__TAURI_INTERNALS__" in window;
+    // `import.meta.env.DEV` が偽の本番ビルドでは、この分岐ごと取り除かれて見本データは入らない
+    if (import.meta.env.DEV && !inTauri) return (await import("./dev/mockBackend")).createMockBackend();
+    return tauriBackend();
+  })();
+  return backend;
 }

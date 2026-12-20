@@ -1,25 +1,43 @@
 import type { Column } from "../bindings/Column";
-import { SITE_MONO } from "../theme";
+import type { ColumnId } from "../bindings/ColumnId";
+import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { Profile } from "../bindings/Profile";
+import { profileMono } from "../columnView";
+import { IconPlus, IconSettings } from "./Icons";
+import { SiteMark } from "./SiteMark";
 
-export function Sidebar({ columns }: { columns: Column[] }) {
+type Props = {
+  columns: Column[];
+  profiles: Profile[];
+  statuses: Record<ColumnId, ColumnStatus>;
+  settingsOpen: boolean;
+  onJump: (id: ColumnId) => void;
+  onAdd: () => void;
+  onSettings: () => void;
+};
+
+export function Sidebar({ columns, profiles, statuses, settingsOpen, onJump, onAdd, onSettings }: Props) {
+  const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
   return (
-    <nav className="sidebar" aria-label="サイドバー">
-      <ul className="sidebar-columns">
-        {columns.map((c) => (
-          <li key={c.id}>
-            <button className="sidebar-icon" type="button" data-site={c.site} aria-label={c.url}>
-              {SITE_MONO[c.site]}
-            </button>
-          </li>
-        ))}
+    <nav className="sidebar" aria-label="カラム一覧">
+      <ul>
+        {columns.map((c) => {
+          const name = profileName(c.profile);
+          const unread = (statuses[c.id]?.new_items ?? 0) > 0;
+          return (
+            <li key={c.id}>
+              <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={`${name}（新着${unread ? "あり" : "なし"}）`} title={name}>
+                <SiteMark site={c.site} size={28} />
+                <span className="sidebar-profile" aria-hidden="true">{profileMono(name)}</span>
+                {unread && <span className="sidebar-dot" aria-hidden="true" />}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <div className="sidebar-actions">
-        <button className="sidebar-button" type="button" aria-label="カラムを追加" title="カラムを追加">
-          ＋
-        </button>
-        <button className="sidebar-button" type="button" aria-label="設定" title="設定">
-          ⚙
-        </button>
+        <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label="カラムを追加" title="カラムを追加"><IconPlus /></button>
+        <button className="sidebar-button" type="button" onClick={onSettings} aria-label="設定" aria-pressed={settingsOpen} title="設定"><IconSettings /></button>
       </div>
     </nav>
   );
