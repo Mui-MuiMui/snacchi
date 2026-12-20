@@ -2,11 +2,11 @@
   "ok": true,
   "post": {
     "site": "chiact",
-    "postId": "sample-post-1",
-    "account": "sample_user",
-    "url": "https://chiact.net/sample_user/posts/sample-post-1",
+    "postId": "7da4604e-c43d-4c62-8e09-03736dd3e88c",
+    "account": "chiact",
+    "url": "https://chiact.net/posts/7da4604e-c43d-4c62-8e09-03736dd3e88c",
     "media": [
-      { "kind": "image", "index": 0, "mediaId": null, "url": "https://chiact.net/media/sample-post-1/0.png", "ext": "png" }
+      { "kind": "image", "index": 0, "mediaId": "52817", "url": "https://cdn.private.chiact.net/posts/37139/media/52817/original/abc123?v=1&Expires=2&KeyName=k&Signature=s", "ext": "avif" }
     ]
   },
   "hit": 0

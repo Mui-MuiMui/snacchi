@@ -1,6 +1,6 @@
 //! サイトごとの決まりごと：最初に開く URL、アダプタが返す URL のホストの許可リスト（architecture.md §3）。
 //!
-//! Pommu は実サイトで確かめた値（#8）。Chiact のホストはアダプタ（#9）の実装時に実サイトで確かめて直す。
+//! Pommu（#8）と Chiact（#9）のホストは実サイトで確かめた値。
 
 use super::SiteId;
 
@@ -18,7 +18,7 @@ impl SiteId {
         match self {
             SiteId::X => "https://x.com/home",
             SiteId::Pommu => "https://ch.dlsite.com/pommu/",
-            SiteId::Chiact => "https://chiact.net/",
+            SiteId::Chiact => "https://chiact.net/home",
         }
     }
 
@@ -45,7 +45,7 @@ impl SiteId {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
             SiteId::Pommu => &["ch.dlsite.com"],
-            SiteId::Chiact => &["chiact.net"],
+            SiteId::Chiact => &["cdn.private.chiact.net"],
         }
     }
 }
@@ -62,5 +62,11 @@ mod tests {
         assert!(SiteId::Pommu
             .navigation_hosts()
             .contains(&"login.dlsite.com"));
+    }
+
+    #[test]
+    fn chiact_hosts() {
+        assert_eq!(SiteId::Chiact.home_url(), "https://chiact.net/home");
+        assert_eq!(SiteId::Chiact.media_hosts(), &["cdn.private.chiact.net"]);
     }
 }
