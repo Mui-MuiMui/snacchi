@@ -59,6 +59,8 @@ mod tests {
         assert_eq!(SiteId::Pommu.home_url(), "https://ch.dlsite.com/pommu/");
         assert!(SiteId::Pommu.post_hosts().contains(&"ch.dlsite.com"));
         assert!(SiteId::Pommu.media_hosts().contains(&"ch.dlsite.com"));
-        assert!(SiteId::Pommu.navigation_hosts().contains(&"login.dlsite.com"));
+        assert!(SiteId::Pommu
+            .navigation_hosts()
+            .contains(&"login.dlsite.com"));
     }
 }
