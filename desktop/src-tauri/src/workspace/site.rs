@@ -1,6 +1,6 @@
 //! サイトごとの決まりごと：最初に開く URL、アダプタが返す URL のホストの許可リスト（architecture.md §3）。
 //!
-//! Pommu・Chiact のホストはアダプタ（#7、#8）の実装時に実サイトで確かめて直す。
+//! Pommu のホストはアダプタ（#8）の実装時に実サイトで確かめて直す。Chiact は #9 で確かめた。
 
 use super::SiteId;
 
@@ -18,7 +18,7 @@ impl SiteId {
         match self {
             SiteId::X => "https://x.com/home",
             SiteId::Pommu => "https://pommu.jp/",
-            SiteId::Chiact => "https://chiact.net/",
+            SiteId::Chiact => "https://chiact.net/home",
         }
     }
 
@@ -45,7 +45,26 @@ impl SiteId {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
             SiteId::Pommu => &["pommu.jp"],
-            SiteId::Chiact => &["chiact.net"],
+            SiteId::Chiact => &["cdn.private.chiact.net"],
         }
+    }
+
+    /// 画像・動画の保存の項目を出してよいか。Chiact は規約を確かめてユーザーが判断するまで出さない（要件 F5-8、Issue #9）。
+    /// URL のコピーはこの設定にかかわらず出せる
+    pub fn save_allowed(&self) -> bool {
+        !matches!(self, SiteId::Chiact)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SiteId;
+
+    #[test]
+    fn chiact_hosts_and_save_gate() {
+        assert_eq!(SiteId::Chiact.home_url(), "https://chiact.net/home");
+        assert_eq!(SiteId::Chiact.media_hosts(), &["cdn.private.chiact.net"]);
+        assert!(!SiteId::Chiact.save_allowed());
+        assert!(SiteId::X.save_allowed() && SiteId::Pommu.save_allowed());
     }
 }
