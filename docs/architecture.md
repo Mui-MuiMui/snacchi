@@ -291,6 +291,24 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける
 
+### 4.7 データの保存先
+
+snacchi が持つデータは「設定」と「ログイン状態」の 2 種類。持ち主も置き場所も別にする。
+
+| データ | 中身 | 持ち主 | Windows の置き場所 | Android の置き場所 |
+|---|---|---|---|---|
+| 設定 | カラム構成、プロファイルの一覧（名前とサイト）、保存先フォルダ、ファイル名の規則、休止・破棄までの時間、外観 | snacchi（`workspace`） | `%APPDATA%\<識別子>\workspace.json` | アプリ専用の領域の `workspace.json` |
+| ログイン状態 | 各サイトの Cookie、localStorage など | WebView（サイトが書く） | `%LOCALAPPDATA%\<識別子>\` の下の WebView2 のデータ。プロファイルごとに `WV2Profile_<名前>` のフォルダ | アプリ専用の領域の WebView のデータ（プロファイルごと） |
+
+`<識別子>` は Tauri の `identifier`（未定）。
+
+- **パスワードは snacchi が持たない**。ログインはサイト自身のログイン画面で行い、サイトが Cookie を書く。snacchi が知るのは「プロファイルの名前」と「どのサイトか」だけ
+- WebView のパスワード自動保存（`IsPasswordAutosaveEnabled`）は使わない（既定のオフのまま）。Cookie が残るので、ログインし直す機会は少ない
+- ログイン状態は Chromium の仕組みで暗号化して保存され、Windows のユーザーアカウントに結び付く（DPAPI）。ほかのアプリや別のユーザーからは読めない
+- プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
+- 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
+- 設定はほかの端末と同期しない。Windows の設定は `%APPDATA%` に置くので、ファイルをコピーすればほかの PC に移せる。ログイン状態は移せない（暗号化がその PC に結び付くため）
+
 ## 5. 枠の UI（`desktop/src`）
 
 - React + Vite。Claude Design の試作は HTML/React で出るので、それを移しやすい
