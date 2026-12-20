@@ -147,6 +147,18 @@ impl Workspace {
         }
     }
 
+    /// カラムが最後に開いていた URL を覚える。UI の命令ではなく、`site_host` がページの移動を見て呼ぶ。
+    /// 値が変わったら true。カラムがなければ false
+    pub fn set_column_url(&mut self, id: &ColumnId, url: &str) -> bool {
+        match self.columns.iter_mut().find(|c| &c.id == id) {
+            Some(c) if c.url != url => {
+                c.url = url.to_string();
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn add_column(
         &mut self,
         site: SiteId,
@@ -276,6 +288,16 @@ mod tests {
             Change::ColumnAdded { column, .. } => column.id.clone(),
             c => panic!("{c:?}"),
         }
+    }
+
+    #[test]
+    fn set_column_url_reports_only_real_changes() {
+        let (mut ws, p) = ws_with_profile();
+        let c = add(&mut ws, &p);
+        assert!(!ws.set_column_url(&c, SiteId::X.home_url()));
+        assert!(ws.set_column_url(&c, "https://x.com/notifications"));
+        assert_eq!(ws.columns[0].url, "https://x.com/notifications");
+        assert!(!ws.set_column_url(&ColumnId("nope".into()), "https://x.com/"));
     }
 
     #[test]

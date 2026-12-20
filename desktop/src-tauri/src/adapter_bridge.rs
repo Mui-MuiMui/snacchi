@@ -154,6 +154,51 @@ pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeErr
     Ok(Resolved::Found { post, hit: raw.hit })
 }
 
+/// アダプタの `resolveAt` を呼ぶスクリプト（architecture.md §3）。座標は CSS ピクセル。
+/// アダプタがないときや約束のバージョンが違うときも、必ず JSON を返す
+pub fn resolve_script(x: f64, y: f64) -> Option<String> {
+    if !x.is_finite() || !y.is_finite() {
+        return None;
+    }
+    Some(format!(
+        "(() => {{ const a = window.__snacchi; \
+         if (!a || a.protocol !== 1) return JSON.stringify({{ ok: false, reason: \"adapter_missing\" }}); \
+         return JSON.stringify(a.resolveAt({x}, {y})); }})()"
+    ))
+}
+
+/// ページの状態（ログイン中のアカウント名とログイン前かどうか）をアダプタから取るスクリプト。
+/// `account()` と `loggedIn()` はアダプタの任意の同期関数で、なければその項目は返さない
+pub const STATUS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
+    if (!a || a.protocol !== 1) return JSON.stringify({}); \
+    const r = {}; \
+    try { if (typeof a.account === \"function\") r.account = a.account(); } catch (e) {} \
+    try { if (typeof a.loggedIn === \"function\") r.loggedIn = a.loggedIn(); } catch (e) {} \
+    return JSON.stringify(r); })()";
+
+/// `STATUS_SCRIPT` の結果。取れなかった項目は `None`
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PageStatus {
+    pub account: Option<String>,
+    pub logged_in: Option<bool>,
+}
+
+/// 値はページの中で作られたものなので、アカウント名は `check_id` を通ったものだけを採る。
+/// 壊れた JSON は「取れなかった」と同じに扱う
+pub fn parse_status(json: &str) -> PageStatus {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(json) else {
+        return PageStatus::default();
+    };
+    PageStatus {
+        account: map
+            .get("account")
+            .and_then(|v| v.as_str())
+            .filter(|s| check_id("account", s).is_ok())
+            .map(str::to_string),
+        logged_in: map.get("loggedIn").and_then(|v| v.as_bool()),
+    }
+}
+
 fn from_value<T: for<'de> Deserialize<'de>>(v: serde_json::Value) -> Result<T, BridgeError> {
     serde_json::from_value(v).map_err(|e| BridgeError::Malformed(e.to_string()))
 }
@@ -267,6 +312,43 @@ mod tests {
 
     fn code(v: &Value) -> &'static str {
         parse(v).unwrap_err().code()
+    }
+
+    #[test]
+    fn resolve_script_embeds_the_point_and_guards_a_missing_adapter() {
+        let js = resolve_script(12.5, 300.0).unwrap();
+        assert!(js.contains("a.resolveAt(12.5, 300)"));
+        assert!(js.contains("adapter_missing"));
+        assert!(resolve_script(f64::NAN, 1.0).is_none());
+        assert!(resolve_script(1.0, f64::INFINITY).is_none());
+    }
+
+    #[test]
+    fn status_keeps_only_values_that_pass_the_checks() {
+        let ok = parse_status(r#"{"account":"alice_01","loggedIn":true}"#);
+        assert_eq!(
+            ok,
+            PageStatus {
+                account: Some("alice_01".into()),
+                logged_in: Some(true)
+            }
+        );
+        let out = parse_status(r#"{"loggedIn":false}"#);
+        assert_eq!(
+            out,
+            PageStatus {
+                account: None,
+                logged_in: Some(false)
+            }
+        );
+        // 表示やファイル名に使えない文字、型違い、壊れた JSON は取れなかったことにする
+        assert_eq!(
+            parse_status(r#"{"account":"a b<script>","loggedIn":"yes"}"#),
+            PageStatus::default()
+        );
+        assert_eq!(parse_status(r#"{"account":null}"#), PageStatus::default());
+        assert_eq!(parse_status("not json"), PageStatus::default());
+        assert_eq!(parse_status("[]"), PageStatus::default());
     }
 
     #[test]

@@ -1,8 +1,91 @@
-//! 枠の UI との境界（architecture.md §4.3）。ここに置くのは入口だけで、処理は workspace などが持つ。
+//! 枠の UI との境界（architecture.md §4.3）。ここに置くのは入口だけで、処理は workspace・state・site_host が持つ。
+//!
+//! 同期のコマンドは Tauri がメインスレッドで動かす。`site_host` はメインスレッド専用なので、
+//! WebView に触るコマンドは `async` にしない。
 
-use crate::workspace::Workspace;
+use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_dialog::DialogExt;
 
+use crate::ipc::{event, ColumnRect, LayoutReport, NavigateAction, Notice, Rect};
+use crate::site_host;
+use crate::state::AppState;
+use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
+
+fn notify(app: &AppHandle, message: String) {
+    let _ = app.emit(
+        event::NOTICE,
+        Notice {
+            column: None,
+            message,
+        },
+    );
+}
+
+/// 起動時に全体を取る
 #[tauri::command]
-pub fn get_workspace() -> Workspace {
-    Workspace::default()
+pub fn get_workspace(app: AppHandle, state: State<AppState>) -> Workspace {
+    // UI が聞き始めてから知らせる（`useShell` は、イベントを聞き始めてからこれを呼ぶ）
+    if let Some(message) = state.take_startup_notice() {
+        notify(&app, message);
+    }
+    state.snapshot()
+}
+
+/// `WorkspaceCommand` を適用する。変わったら `workspace_changed` を送り、WebView に反映する
+#[tauri::command]
+pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> Result<(), String> {
+    match state.apply(cmd) {
+        Ok((workspace, changes, save_error)) => {
+            site_host::apply_changes(&changes);
+            if !changes.is_empty() {
+                let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
+            }
+            if let Some(e) = save_error {
+                notify(&app, e.to_string());
+            }
+            Ok(())
+        }
+        Err(e) => {
+            notify(&app, e.to_string());
+            Err(e.to_string())
+        }
+    }
+}
+
+/// 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送られる
+#[tauri::command]
+pub fn report_layout(rects: Vec<ColumnRect>, viewport: Rect) {
+    site_host::report_layout(LayoutReport { rects, viewport });
+}
+
+/// 戻る／進む／再読み込み／URL を開く
+#[tauri::command]
+pub fn navigate(column: ColumnId, action: NavigateAction) {
+    site_host::navigate(&column, action);
+}
+
+/// ダイアログの開閉。開いている間はサイト用 WebView を隠す
+#[tauri::command]
+pub fn set_overlay(open: bool) {
+    site_host::set_overlay(open);
+}
+
+/// 枠の UI がクリックされた（最小化から戻したときの入力先の判断に使う）
+#[tauri::command]
+pub fn shell_clicked() {
+    site_host::shell_clicked();
+}
+
+/// 保存先フォルダを選ぶ。選ばなかったら `None`
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Option<String> {
+    use tauri::Manager;
+    let mut dialog = app.dialog().file();
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned())
 }

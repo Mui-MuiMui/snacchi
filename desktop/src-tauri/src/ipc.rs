@@ -70,6 +70,12 @@ pub struct ColumnStatus {
     pub loading: bool,
     pub lifecycle: LifecycleState,
     pub new_items: u32,
+    /// アダプタが取れた、ページにログインしているアカウント名（ID）。取れなければ `None`
+    pub account: Option<String>,
+    /// ログインしているか。アダプタが判定できないときは `None`（UI は URL から推測する）
+    pub logged_in: Option<bool>,
+    /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
+    pub load_error: Option<String>,
 }
 
 /// `notice` イベント。トーストに出す文

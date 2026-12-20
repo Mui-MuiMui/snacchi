@@ -5,4 +5,16 @@ import type { LifecycleState } from "./LifecycleState";
 /**
  * `column_status` イベント
  */
-export type ColumnStatus = { column: ColumnId, url: string, title: string, can_go_back: boolean, can_go_forward: boolean, loading: boolean, lifecycle: LifecycleState, new_items: number, };
+export type ColumnStatus = { column: ColumnId, url: string, title: string, can_go_back: boolean, can_go_forward: boolean, loading: boolean, lifecycle: LifecycleState, new_items: number, 
+/**
+ * アダプタが取れた、ページにログインしているアカウント名（ID）。取れなければ `None`
+ */
+account: string | null, 
+/**
+ * ログインしているか。アダプタが判定できないときは `None`（UI は URL から推測する）
+ */
+logged_in: boolean | null, 
+/**
+ * 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
+ */
+load_error: string | null, };

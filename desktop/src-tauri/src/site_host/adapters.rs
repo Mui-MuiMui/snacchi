@@ -1,0 +1,16 @@
+//! サイトに注入するアダプタ（`adapters/dist/<site>.js`）。ビルドに埋め込む。
+//! `adapters/dist/` は `pnpm --filter @snacchi/adapters build` が作るので、Rust のビルドより先に実行しておく。
+
+use crate::workspace::SiteId;
+
+const X: &str = include_str!("../../../../adapters/dist/x.js");
+const POMMU: &str = include_str!("../../../../adapters/dist/pommu.js");
+const CHIACT: &str = include_str!("../../../../adapters/dist/chiact.js");
+
+pub fn script(site: SiteId) -> &'static str {
+    match site {
+        SiteId::X => X,
+        SiteId::Pommu => POMMU,
+        SiteId::Chiact => CHIACT,
+    }
+}

@@ -1,0 +1,634 @@
+//! 1 カラム分の WebView2：作成、イベント、休止、破棄（architecture.md §4.1、§4.4）。
+//!
+//! WebView は 1 つの環境（`env`）を共有し、プロファイルの名前だけで Cookie が分かれる。
+//! サイト用の WebView には Tauri の IPC を入れない（このファイルは Tauri の WebView を作らない。
+//! `AddScriptToExecuteOnDocumentCreated` で入れるのはアダプタだけ）。
+//! ページから WebView2 へのメッセージ（`chrome.webview.postMessage`）も受け付けない。
+
+use url::Url;
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    core::{w, Interface, BOOL, HSTRING, PCWSTR, PWSTR},
+    Win32::{
+        Foundation::RECT,
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    },
+};
+
+use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
+use crate::lifecycle::Lifecycle;
+use crate::state::AppState;
+use crate::workspace::{ColumnId, SiteId};
+
+use super::policy::{self, LinkTarget};
+use super::{adapters, context_menu, emit_status, env, notice, status, with, Page, Slot, View};
+
+// ---------------------------------------------------------------- 作る
+
+/// WebView を作り始める。作る途中や作ってあるときは何もしない
+pub(super) fn create(id: &ColumnId) {
+    let started = with(|h| {
+        let generation = h.generation();
+        let ready = h.env_ready().is_some();
+        let e = h.entry_mut(id)?;
+        if !matches!(e.slot, Slot::Empty) {
+            return None;
+        }
+        e.page.load_error = None;
+        e.slot = Slot::Creating {
+            generation,
+            started: ready,
+        };
+        Some((generation, ready))
+    });
+    match started {
+        Some((generation, true)) => start(id, generation),
+        Some((_, false)) => env::ensure(),
+        None => {}
+    }
+}
+
+/// 環境ができているときに、コントローラーを作り始める
+pub(super) fn start(id: &ColumnId, generation: u64) {
+    let job = with(|h| {
+        let env = h.env_ready()?;
+        let e = h.entry(id)?;
+        Some((env, e.column.profile.0.clone()))
+    });
+    let Some((env, profile)) = job else { return };
+    let Some(container) = super::ensure_container() else {
+        failed(id, generation, "親のウィンドウがありません".into());
+        return;
+    };
+    let result = unsafe {
+        (|| -> windows::core::Result<()> {
+            let env10: ICoreWebView2Environment10 = env.cast()?;
+            let options = env10.CreateCoreWebView2ControllerOptions()?;
+            // プロファイル ID（`p1` など）がそのままプロファイル名になる。Cookie はプロファイルごとに分かれる
+            options.SetProfileName(&HSTRING::from(profile.as_str()))?;
+            options.SetIsInPrivateModeEnabled(false)?;
+            let id = id.clone();
+            env10.CreateCoreWebView2ControllerWithOptions(
+                container.strip,
+                &options,
+                &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |err, ctl| {
+                    match (err, ctl) {
+                        (Ok(()), Some(ctl)) => setup(&id, generation, ctl),
+                        (err, _) => failed(&id, generation, format!("{err:?}")),
+                    }
+                    Ok(())
+                })),
+            )
+        })()
+    };
+    if let Err(e) = result {
+        failed(id, generation, e.to_string());
+    }
+}
+
+fn failed(id: &ColumnId, generation: u64, message: String) {
+    let mine = with(|h| match h.entry_mut(id) {
+        Some(e) if matches!(e.slot, Slot::Creating { generation: g, .. } if g == generation) => {
+            e.slot = Slot::Empty;
+            e.page.loading = false;
+            true
+        }
+        _ => false,
+    });
+    if mine {
+        notice(
+            Some(id.clone()),
+            format!("ページを開けませんでした（{message}）"),
+        );
+        emit_status(id);
+    }
+}
+
+fn setup(id: &ColumnId, generation: u64, ctl: ICoreWebView2Controller) {
+    let current = with(|h| {
+        h.entry(id).is_some_and(
+            |e| matches!(e.slot, Slot::Creating { generation: g, .. } if g == generation),
+        )
+    });
+    if !current {
+        // 作っている間にカラムが閉じた
+        unsafe {
+            let _ = ctl.Close();
+        }
+        return;
+    }
+    match unsafe { configure(id, generation, &ctl) } {
+        Ok(()) => {}
+        Err(e) => {
+            unsafe {
+                let _ = ctl.Close();
+            }
+            failed(id, generation, e.to_string());
+        }
+    }
+}
+
+unsafe fn configure(
+    id: &ColumnId,
+    generation: u64,
+    ctl: &ICoreWebView2Controller,
+) -> windows::core::Result<()> {
+    unsafe {
+        let wv = ctl.CoreWebView2()?;
+        // 最初の配置が決まるまで隠しておく
+        ctl.SetIsVisible(false)?;
+        ctl.SetBounds(RECT {
+            left: 0,
+            top: 0,
+            right: 10,
+            bottom: 10,
+        })?;
+
+        let settings = wv.Settings()?;
+        settings.SetIsWebMessageEnabled(false)?;
+        settings.SetAreHostObjectsAllowed(false)?;
+        settings.SetIsStatusBarEnabled(false)?;
+        settings.SetAreDevToolsEnabled(cfg!(debug_assertions))?;
+
+        let mut token = 0i64;
+        let key = id.clone();
+        wv.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new({
+                let id = key.clone();
+                move |_, args| match args {
+                    Some(args) => on_navigation_starting(&id, generation, &args),
+                    None => Ok(()),
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |wv, args| {
+                    if let (Some(wv), Some(args)) = (wv, args) {
+                        on_navigation_completed(&id, generation, &wv, &args)?;
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_SourceChanged(
+            &SourceChangedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |wv, _| {
+                    if let Some(wv) = wv {
+                        on_source_changed(&id, generation, &wv);
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_HistoryChanged(
+            &HistoryChangedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |wv, _| {
+                    if let Some(wv) = wv {
+                        on_history_changed(&id, generation, &wv);
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_DocumentTitleChanged(
+            &DocumentTitleChangedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |wv, _| {
+                    if let Some(wv) = wv {
+                        let mut p = PWSTR::null();
+                        if wv.DocumentTitle(&mut p).is_ok() {
+                            let title = take_pwstr(p);
+                            update_page(&id, generation, |page| page.title = title);
+                        }
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |_, args| match args {
+                    Some(args) => on_new_window(&id, generation, &args),
+                    None => Ok(()),
+                }
+            })),
+            &mut token,
+        )?;
+        wv.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(
+            &ContextMenuRequestedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |wv, args| match (wv, args) {
+                    (Some(wv), Some(args)) => {
+                        context_menu::on_requested(&id, generation, &wv, &args)
+                    }
+                    _ => Ok(()),
+                }
+            })),
+            &mut token,
+        )?;
+        ctl.add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |_, _| {
+                    with(|h| {
+                        if h.entry(&id)
+                            .and_then(|e| e.view())
+                            .is_some_and(|v| v.generation == generation)
+                        {
+                            h.last_focus = Some(id.clone());
+                        }
+                    });
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+
+        // プロファイルの操作口（プロファイルを消すときに使う）
+        let profile = wv.cast::<ICoreWebView2_13>()?.Profile()?;
+        let (site, profile_id, url) = with(|h| {
+            let e = h.entry_mut(id).expect("作っている間はカラムがある");
+            e.slot = Slot::Ready(View {
+                generation,
+                ctl: ctl.clone(),
+                wv: wv.clone(),
+            });
+            e.ever_created = true;
+            e.suspended = false;
+            e.applied_bounds = None;
+            e.applied_visible = false;
+            e.page = Page {
+                title: e.page.title.clone(),
+                loading: true,
+                ..Page::default()
+            };
+            let url = if e.column.url.is_empty() {
+                e.column.site.home_url().to_string()
+            } else {
+                e.column.url.clone()
+            };
+            (e.column.site, e.column.profile.0.clone(), url)
+        });
+        with(|h| h.profiles.insert(profile_id, profile));
+
+        // アダプタを先に入れてから開く。ページの読み込みの最初から動かすため
+        let navigate = {
+            let wv = wv.clone();
+            let id = id.clone();
+            move || {
+                if let Err(e) = wv.Navigate(&HSTRING::from(url.as_str())) {
+                    notice(Some(id.clone()), format!("ページを開けませんでした（{e}）"));
+                }
+            }
+        };
+        wv.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(adapters::script(site)),
+            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
+                move |err, _| {
+                    if let Err(e) = err {
+                        notice(None, format!("アダプタを入れられませんでした（{e}）"));
+                    }
+                    navigate();
+                    Ok(())
+                },
+            )),
+        )?;
+    }
+    super::reconcile(id);
+    emit_status(id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- イベント
+
+/// 作り直されていない（同じ世代の）WebView の状態だけを書き換えて、変わっていれば UI に知らせる
+fn update_page(id: &ColumnId, generation: u64, f: impl FnOnce(&mut Page)) {
+    let ok = with(|h| match h.entry_mut(id) {
+        Some(e) if e.view().is_some_and(|v| v.generation == generation) => {
+            f(&mut e.page);
+            true
+        }
+        _ => false,
+    });
+    if ok {
+        emit_status(id);
+    }
+}
+
+fn site_of(id: &ColumnId) -> Option<SiteId> {
+    with(|h| h.entry(id).map(|e| e.column.site))
+}
+
+unsafe fn on_navigation_starting(
+    id: &ColumnId,
+    generation: u64,
+    args: &ICoreWebView2NavigationStartingEventArgs,
+) -> windows::core::Result<()> {
+    unsafe {
+        let mut p = PWSTR::null();
+        args.Uri(&mut p)?;
+        let uri = take_pwstr(p);
+        let (mut user, mut redirected) = (BOOL(0), BOOL(0));
+        args.IsUserInitiated(&mut user)?;
+        args.IsRedirected(&mut redirected)?;
+        let Some(site) = site_of(id) else {
+            return Ok(());
+        };
+
+        // 利用者がリンクを押したときだけ、サイトの外を別のブラウザへ回す。
+        // 自分で開いたページ（`Navigate`）やサーバーの転送、スクリプトの移動はそのまま通す
+        let cancel = match policy::classify(site, &uri) {
+            LinkTarget::InColumn => false,
+            LinkTarget::Block => true,
+            LinkTarget::External(url) if user.as_bool() && !redirected.as_bool() => {
+                open_external(&url);
+                true
+            }
+            LinkTarget::External(_) => false,
+        };
+        if cancel {
+            args.SetCancel(true)?;
+        } else {
+            update_page(id, generation, |page| {
+                page.loading = true;
+                page.load_error = None;
+            });
+        }
+    }
+    Ok(())
+}
+
+unsafe fn on_navigation_completed(
+    id: &ColumnId,
+    generation: u64,
+    wv: &ICoreWebView2,
+    args: &ICoreWebView2NavigationCompletedEventArgs,
+) -> windows::core::Result<()> {
+    unsafe {
+        let mut ok = BOOL(0);
+        args.IsSuccess(&mut ok)?;
+        let mut code = COREWEBVIEW2_WEB_ERROR_STATUS(0);
+        args.WebErrorStatus(&mut code)?;
+        let error = if ok.as_bool() {
+            None
+        } else {
+            status::load_failure(code.0).map(str::to_string)
+        };
+        update_page(id, generation, |page| {
+            page.loading = false;
+            page.load_error = error;
+        });
+        on_source_changed(id, generation, wv);
+    }
+    poll_page_status(id);
+    Ok(())
+}
+
+unsafe fn on_history_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    unsafe {
+        let (mut back, mut forward) = (BOOL(0), BOOL(0));
+        let _ = wv.CanGoBack(&mut back);
+        let _ = wv.CanGoForward(&mut forward);
+        update_page(id, generation, |page| {
+            page.can_go_back = back.as_bool();
+            page.can_go_forward = forward.as_bool();
+        });
+    }
+}
+
+/// ページの移動を覚える（破棄したあとや次の起動で、同じページから続けるため）
+unsafe fn on_source_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    unsafe {
+        let mut p = PWSTR::null();
+        if wv.Source(&mut p).is_err() {
+            return;
+        }
+        let url = take_pwstr(p);
+        if policy::openable(&url).is_none() {
+            return; // about:blank やエラーのページは覚えない
+        }
+        let current = with(|h| {
+            h.entry(id)
+                .and_then(|e| e.view())
+                .is_some_and(|v| v.generation == generation)
+        });
+        if current {
+            remember_url(id, &url);
+            emit_status(id);
+        }
+    }
+}
+
+pub(super) fn remember_url(id: &ColumnId, url: &str) {
+    let changed = with(|h| match h.entry_mut(id) {
+        Some(e) if e.column.url != url => {
+            e.column.url = url.to_string();
+            true
+        }
+        _ => false,
+    });
+    if changed {
+        if let Some(app) = super::app() {
+            use tauri::Manager;
+            app.state::<AppState>().set_column_url(id, url);
+        }
+    }
+}
+
+unsafe fn on_new_window(
+    id: &ColumnId,
+    generation: u64,
+    args: &ICoreWebView2NewWindowRequestedEventArgs,
+) -> windows::core::Result<()> {
+    unsafe {
+        // 新しいウィンドウは作らない。サイトの中ならこのカラムで開き、外なら既定のブラウザで開く
+        args.SetHandled(true)?;
+        let mut p = PWSTR::null();
+        args.Uri(&mut p)?;
+        let uri = take_pwstr(p);
+        let Some(site) = site_of(id) else {
+            return Ok(());
+        };
+        match policy::classify(site, &uri) {
+            LinkTarget::InColumn => {
+                if let Some(v) = with(|h| h.entry(id).and_then(|e| e.view().cloned())) {
+                    if v.generation == generation {
+                        go(&v, &uri);
+                    }
+                }
+            }
+            LinkTarget::External(url) => open_external(&url),
+            LinkTarget::Block => {}
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn go(v: &View, url: &str) {
+    unsafe {
+        let _ = v.wv.Navigate(&HSTRING::from(url));
+    }
+}
+
+/// 既定のブラウザで開く。呼ぶ前に http・https だけに絞ってある（`policy::classify`）
+fn open_external(url: &Url) {
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url.as_str()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // 32 以下はエラー
+    if (r.0 as isize) <= 32 {
+        notice(None, "ブラウザを開けませんでした".into());
+    }
+}
+
+// ---------------------------------------------------------------- ページの状態
+
+/// アダプタにログイン中のアカウント名と、ログイン前かどうかを聞く。休止中のページには聞かない
+/// （休止中の `ExecuteScript` は古い値をすぐ返すため）
+pub(super) fn poll_page_status(id: &ColumnId) {
+    let target = with(|h| {
+        let e = h.entry(id)?;
+        if e.suspended || matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. }) {
+            return None;
+        }
+        e.view().map(|v| (v.generation, v.wv.clone()))
+    });
+    let Some((generation, wv)) = target else {
+        return;
+    };
+    let id = id.clone();
+    unsafe {
+        let _ = wv.ExecuteScript(
+            &HSTRING::from(STATUS_SCRIPT),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
+                if err.is_ok() {
+                    // `ExecuteScript` は式の値を JSON にして返す。値は JSON 文字列なので、もう 1 度ほどく
+                    let json = serde_json::from_str::<String>(&result).unwrap_or_default();
+                    let page = parse_status(&json);
+                    update_page(&id, generation, |p| {
+                        p.account = page.account;
+                        p.logged_in = page.logged_in;
+                    });
+                }
+                Ok(())
+            })),
+        );
+    }
+}
+
+// ---------------------------------------------------------------- 休止・再開・破棄
+
+/// 休止する。`IsVisible = false` にしてから `TrySuspend` を呼ぶ（WebView2 の決まり）
+pub(super) fn suspend(id: &ColumnId) {
+    let Some(v) = with(|h| {
+        let e = h.entry_mut(id)?;
+        e.applied_visible = false;
+        e.view().cloned()
+    }) else {
+        return;
+    };
+    let id = id.clone();
+    unsafe {
+        let _ = v.ctl.SetIsVisible(false);
+        let Ok(wv3) = v.wv.cast::<ICoreWebView2_3>() else {
+            return;
+        };
+        let generation = v.generation;
+        let _ = wv3.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(
+            move |err, ok| {
+                if err.is_ok() && ok {
+                    with(|h| {
+                        if let Some(e) = h.entry_mut(&id) {
+                            if e.view().is_some_and(|v| v.generation == generation) {
+                                e.suspended = true;
+                            }
+                        }
+                    });
+                }
+                Ok(())
+            },
+        )));
+    }
+}
+
+pub(super) fn resume(id: &ColumnId) {
+    let Some(wv) = with(|h| {
+        let e = h.entry_mut(id)?;
+        if !std::mem::replace(&mut e.suspended, false) {
+            return None;
+        }
+        e.view().map(|v| v.wv.clone())
+    }) else {
+        return;
+    };
+    unsafe {
+        if let Ok(wv3) = wv.cast::<ICoreWebView2_3>() {
+            let _ = wv3.Resume();
+        }
+    }
+}
+
+/// WebView を閉じる。URL は `Column` に残っているので、`create` で同じページから復元できる
+pub(super) fn destroy(id: &ColumnId) {
+    let old = with(|h| {
+        if h.last_focus.as_ref() == Some(id) {
+            h.last_focus = None;
+        }
+        let e = h.entry_mut(id)?;
+        let old = std::mem::replace(&mut e.slot, Slot::Empty);
+        e.suspended = false;
+        e.applied_bounds = None;
+        e.applied_visible = false;
+        e.page.loading = false;
+        e.page.can_go_back = false;
+        e.page.can_go_forward = false;
+        match old {
+            Slot::Ready(v) => Some(v),
+            _ => None,
+        }
+    });
+    if let Some(v) = old {
+        unsafe {
+            let _ = v.ctl.Close();
+        }
+    }
+}
+
+/// プロファイルのログイン情報（Cookie など）を消す（architecture.md §4.7）。
+/// そのプロファイルを使うカラムは、先に閉じてある
+pub(super) fn delete_profile(profile_id: &str) {
+    let profile = with(|h| h.profiles.remove(profile_id));
+    let deleted = match profile {
+        Some(p) => unsafe {
+            p.cast::<ICoreWebView2Profile8>()
+                .and_then(|p| p.Delete())
+                .is_ok()
+        },
+        None => false,
+    };
+    if !deleted {
+        // WebView を 1 度も作っていないプロファイルは、フォルダを直接消す
+        if let Some(dir) = env::profile_dir(profile_id) {
+            if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
+                notice(None, "プロファイルのログイン情報を消せませんでした".into());
+            }
+        }
+    }
+}
