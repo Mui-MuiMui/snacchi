@@ -23,6 +23,7 @@
     { "id": "p1", "name": "X 本アカ", "site": "x" },
     { "id": "p2", "name": "Pommu", "site": "pommu" }
   ],
+  "profile_seq": 2,
   "settings": {
     "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
     "filename_template": "{account}_{mediaId}",
