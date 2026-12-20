@@ -232,6 +232,7 @@ impl Host {
             .map(|e| {
                 e.slot = Slot::Empty;
                 e.page.loading = false;
+                e.page.load_error = Some("CreateFailed".into());
                 e.column.id.clone()
             })
             .collect()
@@ -445,13 +446,21 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
             view::remember_url(id, url.as_str());
             match ready {
                 Some(v) => view::go(id, &v, url.as_str()),
-                None => drive(id, LifecycleEvent::Shown),
+                None => reopen(id),
             }
         }
         // WebView がないカラム：開き直す
-        (NavigateAction::Reload, None) => drive(id, LifecycleEvent::Shown),
+        (NavigateAction::Reload, None) => reopen(id),
         (NavigateAction::Back | NavigateAction::Forward, None) => {}
     }
+}
+
+/// WebView がないカラムを開き直す。破棄したカラムは `Shown` で作り直され、
+/// 作るのに失敗したカラム（状態は見えているまま）は作り直しを直接頼む
+fn reopen(id: &ColumnId) {
+    drive(id, LifecycleEvent::Shown);
+    view::create(id);
+    emit_status(id);
 }
 
 /// 枠の UI がクリックされた。最小化から戻したときに、サイトへ入力先を戻さない

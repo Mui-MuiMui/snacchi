@@ -88,13 +88,19 @@ pub(super) fn start(id: &ColumnId, generation: u64) {
 
 fn failed(id: &ColumnId, generation: u64, message: String) {
     let mine = with(|h| match h.entry_mut(id) {
-        Some(e) if matches!(e.slot, Slot::Creating { generation: g, .. } if g == generation) => {
+        Some(e)
+            if matches!(&e.slot, Slot::Creating { generation: g, .. } if *g == generation)
+                || matches!(&e.slot, Slot::Ready(v) if v.generation == generation) =>
+        {
             e.slot = Slot::Empty;
             e.page.loading = false;
+            // 枠の UI の失敗の表示（再試行ボタン）を出す
+            e.page.load_error = Some("CreateFailed".into());
             true
         }
         _ => false,
     });
+    super::reconcile(id);
     if mine {
         notice(
             Some(id.clone()),
@@ -286,11 +292,16 @@ unsafe fn configure(
             let wv = wv.clone();
             let id = id.clone();
             move || {
-                with(|h| {
-                    if let Some(e) = h.entry_mut(&id) {
-                        e.own_navigation = Some(url.clone());
-                    }
+                // アダプタを入れている間にカラムが閉じたり作り直されたりしていたら開かない
+                let current = with(|h| {
+                    h.entry_mut(&id)
+                        .filter(|e| e.view().is_some_and(|v| v.generation == generation))
+                        .map(|e| e.own_navigation = Some(url.clone()))
+                        .is_some()
                 });
+                if !current {
+                    return;
+                }
                 if let Err(e) = wv.Navigate(&HSTRING::from(url.as_str())) {
                     notice(Some(id.clone()), format!("ページを開けませんでした（{e}）"));
                 }
@@ -406,7 +417,13 @@ unsafe fn on_navigation_completed(
         args.IsSuccess(&mut ok)?;
         let mut code = COREWEBVIEW2_WEB_ERROR_STATUS(0);
         args.WebErrorStatus(&mut code)?;
-        let error = if ok.as_bool() {
+        // サイトが 404 や 503 のページを返したときも `IsSuccess` は偽になる。応答が来ているので、
+        // サイト自身のページを見せる（読み込みの失敗ではない）
+        let mut http = 0;
+        if let Ok(a2) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+            let _ = a2.HttpStatusCode(&mut http);
+        }
+        let error = if ok.as_bool() || http >= 100 {
             None
         } else {
             status::load_failure(code.0).map(str::to_string)
@@ -480,9 +497,16 @@ unsafe fn on_new_window(
     unsafe {
         // 新しいウィンドウは作らない。サイトの中ならこのカラムで開き、外なら既定のブラウザで開く
         args.SetHandled(true)?;
+        let mut user = BOOL(0);
+        args.IsUserInitiated(&mut user)?;
         let mut p = PWSTR::null();
         args.Uri(&mut p)?;
         let uri = take_pwstr(p);
+        // 利用者が押していないポップアップと、空のポップアップ（`window.open()`）は開かない。
+        // WebView2 にはポップアップブロッカーがないので、これが唯一の歯止め
+        if !user.as_bool() || uri == "about:blank" {
+            return Ok(());
+        }
         let Some(site) = site_of(id) else {
             return Ok(());
         };
@@ -587,13 +611,22 @@ pub(super) fn suspend(id: &ColumnId) {
         let _ = wv3.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(
             move |err, ok| {
                 if err.is_ok() && ok {
-                    with(|h| {
-                        if let Some(e) = h.entry_mut(&id) {
-                            if e.view().is_some_and(|v| v.generation == generation) {
-                                e.suspended = true;
-                            }
+                    // 休止の完了を待っている間に見える位置へ戻っていたら、休止したままにせず再開する
+                    let resume = with(|h| {
+                        let e = h.entry_mut(&id)?;
+                        let v = e.view().filter(|v| v.generation == generation)?.clone();
+                        if matches!(e.life, Lifecycle::Suspended { .. }) {
+                            e.suspended = true;
+                            None
+                        } else {
+                            Some(v.wv)
                         }
                     });
+                    if let Some(wv) = resume {
+                        if let Ok(wv3) = wv.cast::<ICoreWebView2_3>() {
+                            let _ = wv3.Resume();
+                        }
+                    }
                 }
                 Ok(())
             },

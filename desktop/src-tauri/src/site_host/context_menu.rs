@@ -40,10 +40,11 @@ pub(super) unsafe fn on_requested(
         };
 
         let deferral = args.GetDeferral()?;
+        let on_start_failure = deferral.clone();
         let args = args.clone();
         let id = id.clone();
         let wv_for_menu = wv.clone();
-        wv.ExecuteScript(
+        let started = wv.ExecuteScript(
             &HSTRING::from(script),
             &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
                 if err.is_ok() {
@@ -72,7 +73,11 @@ pub(super) unsafe fn on_requested(
                 deferral.Complete()?;
                 Ok(())
             })),
-        )?;
+        );
+        // スクリプトを始められなかったときは、メニューを止めたままにしない
+        if started.is_err() {
+            let _ = on_start_failure.Complete();
+        }
     }
     Ok(())
 }
