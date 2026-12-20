@@ -1,0 +1,42 @@
+//! サイトごとの決まりごと：最初に開く URL、アダプタが返す URL のホストの許可リスト（architecture.md §3）。
+//!
+//! Pommu・Chiact のホストはアダプタ（#7、#8）の実装時に実サイトで確かめて直す。
+
+use super::SiteId;
+
+impl SiteId {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            SiteId::X => "x",
+            SiteId::Pommu => "pommu",
+            SiteId::Chiact => "chiact",
+        }
+    }
+
+    /// カラムを作ったときに最初に開く URL
+    pub fn home_url(&self) -> &'static str {
+        match self {
+            SiteId::X => "https://x.com/home",
+            SiteId::Pommu => "https://pommu.jp/",
+            SiteId::Chiact => "https://chiact.net/",
+        }
+    }
+
+    /// 投稿 URL に許すホスト
+    pub fn post_hosts(&self) -> &'static [&'static str] {
+        match self {
+            SiteId::X => &["x.com"],
+            SiteId::Pommu => &["pommu.jp"],
+            SiteId::Chiact => &["chiact.net"],
+        }
+    }
+
+    /// メディア URL に許すホスト
+    pub fn media_hosts(&self) -> &'static [&'static str] {
+        match self {
+            SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
+            SiteId::Pommu => &["pommu.jp"],
+            SiteId::Chiact => &["chiact.net"],
+        }
+    }
+}

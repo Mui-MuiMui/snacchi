@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "post": {
+    "site": "chiact",
+    "postId": "sample-post-1",
+    "account": "sample_user",
+    "url": "https://chiact.net/sample_user/posts/sample-post-1",
+    "media": [
+      { "kind": "image", "index": 0, "mediaId": null, "url": "https://chiact.net/media/sample-post-1/0.png", "ext": "png" }
+    ]
+  },
+  "hit": 0
+}

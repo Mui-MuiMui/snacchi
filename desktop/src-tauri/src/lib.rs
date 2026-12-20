@@ -1,5 +1,8 @@
+pub mod adapter_bridge;
 mod commands;
 pub mod ipc;
+pub mod lifecycle;
+pub mod media;
 pub mod workspace;
 
 pub fn run() {
