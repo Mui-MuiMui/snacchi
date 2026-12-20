@@ -337,10 +337,9 @@ pub fn apply_changes(changes: &[Change]) {
                 }
             }),
             Change::ProfileRemoved { id } => view::delete_profile(&id.0),
+            Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
             Change::SettingsUpdated { settings } => with(|h| h.cfg = lifecycle_config(settings)),
-            Change::ColumnMoved { .. }
-            | Change::ProfileAdded { .. }
-            | Change::ProfileRenamed { .. } => {}
+            Change::ColumnMoved { .. } | Change::ProfileRenamed { .. } => {}
         }
     }
 }

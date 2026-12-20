@@ -699,3 +699,12 @@ pub(super) fn delete_profile(profile_id: &str) {
         }
     }
 }
+
+/// 新しいプロファイルを作る前に、同じ名前の古いフォルダ（削除し損ねたログイン情報）を消す
+pub(super) fn purge_stale_profile_dir(profile_id: &str) {
+    if let Some(dir) = env::profile_dir(profile_id) {
+        if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
+            notice(None, "古いログイン情報を消せませんでした".into());
+        }
+    }
+}

@@ -7,4 +7,9 @@ export type Workspace = {
 /**
  * 並び順そのまま
  */
-columns: Array<Column>, profiles: Array<Profile>, settings: Settings, };
+columns: Array<Column>, profiles: Array<Profile>, 
+/**
+ * プロファイル ID に使った最大の番号。削除で空いた番号を使い回さないために持つ。
+ * 古い保存ファイルにはないので 0 で読み、読み込み時に既存 ID の最大値まで引き上げる
+ */
+profile_seq: number, settings: Settings, };
