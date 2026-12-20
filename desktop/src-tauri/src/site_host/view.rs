@@ -669,29 +669,15 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                 if let Some((o, site)) = seen {
                     emit_status(&id);
                     if o.notify {
-                        notify_new_items(site, o.count);
+                        if let Some(app) = super::app() {
+                            super::notify::show(&app, &id, site, o.count);
+                        }
                     }
                 }
                 Ok(())
             })),
         );
     }
-}
-
-fn notify_new_items(site: SiteId, count: u32) {
-    use tauri_plugin_notification::NotificationExt;
-    let Some(app) = super::app() else { return };
-    let name = match site {
-        SiteId::X => "X",
-        SiteId::Pommu => "Pommu",
-        SiteId::Chiact => "Chiact",
-    };
-    let _ = app
-        .notification()
-        .builder()
-        .title(name)
-        .body(format!("新着 {count} 件"))
-        .show();
 }
 
 // ---------------------------------------------------------------- 休止・再開・破棄

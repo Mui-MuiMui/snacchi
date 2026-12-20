@@ -10,6 +10,7 @@ use crate::workspace::ColumnId;
 pub mod event {
     pub const WORKSPACE_CHANGED: &str = "workspace_changed";
     pub const COLUMN_STATUS: &str = "column_status";
+    pub const FOCUS_COLUMN: &str = "focus_column";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
 }

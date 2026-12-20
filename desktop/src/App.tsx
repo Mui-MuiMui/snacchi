@@ -36,6 +36,19 @@ export function App() {
     );
   }, []);
 
+  // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let disposed = false;
+    void getBackend()
+      .then((b) => b.listen("focus_column", jump))
+      .then((u) => (disposed ? u() : (off = u)));
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  }, [jump]);
+
   const add = useCallback(async (choice: AddColumnChoice) => {
     setDialog(null);
     if ("profile" in choice) return apply({ type: "add_column", site: choice.site, profile: choice.profile });

@@ -20,6 +20,7 @@ mod cookies;
 mod env;
 pub mod layout;
 mod menu;
+mod notify;
 mod policy;
 mod status;
 mod view;
@@ -470,6 +471,10 @@ pub fn shell_clicked() {
 }
 
 /// ウィンドウが前面に来た。wry は入力先を枠の UI に移すので、直前に入力先だったカラムへ戻す（architecture.md §2.2.1）
+pub fn listen_for_notification_clicks(app: &AppHandle) {
+    notify::listen_for_clicks(app);
+}
+
 pub fn window_focused() {
     let target = with(|h| {
         let id = h.last_focus.clone()?;

@@ -12,6 +12,7 @@ export type ShellEvents = {
   workspace_changed: Workspace;
   column_status: ColumnStatus;
   notice: Notice;
+  focus_column: ColumnId;
   download_progress: DownloadProgress;
 };
 
