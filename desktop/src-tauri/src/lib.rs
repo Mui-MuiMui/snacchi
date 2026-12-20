@@ -4,6 +4,7 @@ pub mod ipc;
 pub mod lifecycle;
 pub mod media;
 mod paths;
+pub mod scheduler;
 mod site_host;
 pub mod state;
 pub mod workspace;
@@ -17,6 +18,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // 設定は `%APPDATA%\<識別子>\workspace.json`（architecture.md §4.7）
             let state = AppState::load(&paths::config_root(app.handle())?);

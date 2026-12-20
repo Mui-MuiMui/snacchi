@@ -20,6 +20,7 @@ url = "2"
 thiserror = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
+tauri-plugin-notification = "2"
 # サイト用 WebView2 を直接扱う（architecture.md §2.2）。試作で動作確認した版
 webview2-com = "0.39"
 windows = { version = "0.62", features = [

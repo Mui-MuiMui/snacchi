@@ -32,6 +32,7 @@ use windows::Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow};
 
 use crate::ipc::{event, ColumnStatus, LayoutReport, LifecycleState, NavigateAction, Notice};
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
+use crate::scheduler::{pinned, Timer};
 use crate::state::AppState;
 use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 
@@ -75,6 +76,8 @@ pub(crate) struct Page {
     pub account: Option<String>,
     pub logged_in: Option<bool>,
     pub load_error: Option<String>,
+    /// アダプタが数えた新着の数（`newItems()`）。自動更新も通知もオフなら 0
+    pub new_items: u32,
 }
 
 pub(crate) struct Entry {
@@ -94,6 +97,7 @@ pub(crate) struct Entry {
     /// WebView を 1 度でも作ったか。まだなら「閉じた」のではなく「まだ開いていない」
     pub ever_created: bool,
     pub page: Page,
+    pub timer: Timer,
     emitted: Option<ColumnStatus>,
 }
 
@@ -111,6 +115,7 @@ impl Entry {
             suspended: false,
             ever_created: false,
             page: Page::default(),
+            timer: Timer::default(),
             emitted: None,
         }
     }
@@ -144,7 +149,7 @@ impl Entry {
             can_go_forward: self.page.can_go_forward,
             loading: self.page.loading || creating || (never_opened && self.on_screen),
             lifecycle,
-            new_items: 0,
+            new_items: self.page.new_items,
             account: self.page.account.clone(),
             logged_in: self.page.logged_in,
             load_error: self.page.load_error.clone(),
@@ -261,11 +266,6 @@ fn lifecycle_config(s: &Settings) -> LifecycleConfig {
         suspend_after: Duration::from_secs(s.suspend_after_secs.into()),
         discard_after: Duration::from_secs(s.discard_after_secs.into()),
     }
-}
-
-/// 自動更新か通知がオンのカラムは、動かし続けるので休止も破棄もしない
-fn pinned(c: &Column) -> bool {
-    c.auto_refresh_secs.is_some() || c.notify
 }
 
 pub(crate) fn notice(column: Option<ColumnId>, message: String) {
@@ -506,6 +506,7 @@ pub fn tick() {
     for id in ids() {
         drive(&id, LifecycleEvent::Tick(now));
         view::poll_page_status(&id);
+        view::run_scheduler(&id);
     }
     if let Some(app) = app() {
         let failed = app.state::<AppState>().flush().err();
