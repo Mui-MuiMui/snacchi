@@ -247,12 +247,13 @@ impl Workspace {
 
 ```rust
 pub enum Lifecycle {
-    Live { visible: bool, hidden_since: Option<Instant> },
-    Suspended { since: Instant },
+    Visible,
+    Hidden { since: Instant },         // WebView はあるが見えていない。since は見えなくなった時刻
+    Suspended { since: Instant },      // since は同じく見えなくなった時刻。破棄までの時間もここから数える
     Discarded,                         // WebView はない。URL は Column に残っている
 }
 
-pub enum LifecycleEvent { Shown, Hidden, Tick(Instant) }
+pub enum LifecycleEvent { Shown, Hidden(Instant), Tick(Instant) }
 
 pub enum Effect { Suspend, Resume, Destroy, Recreate }
 
@@ -261,7 +262,7 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
     -> (Lifecycle, Vec<Effect>);
 ```
 
-見えているかどうかは、`report_layout` の位置と表示領域が重なるかで Rust が判断する。
+状態を `Live { visible, hidden_since }` ではなく `Visible` と `Hidden { since }` に分けた（#2。見えていないのに時刻がない状態を作れなくするため）。見えているかどうかは、`report_layout` の位置と表示領域が重なるかで Rust が判断する。
 
 - 休止は `IsVisible = false` にしてから `TrySuspend` を呼ぶ（WebView2 の決まり）。休止中は `ExecuteScript` が古い値をすぐ返すので、休止中のカラムにはアダプタを呼ばない
 - メモリを大きく空けるのは破棄の方。試作では x.com（ログアウト状態）1 カラムがおよそ 100 MB で、8 カラムを全部休止しても 952 MB → 735 MB（23% 減）にしかならなかった。`MemoryUsageTargetLevel = Low` を足しても数 MB しか変わらない。そのため、破棄までの時間を設定の大事な項目として扱う

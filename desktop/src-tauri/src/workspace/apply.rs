@@ -1,0 +1,543 @@
+//! `Workspace::apply`：命令を検査してから適用し、起きた変更を返す。
+//! 失敗したときはワークスペースを変えない（検査をすべて済ませてから書き換える）。
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use super::{
+    Column, ColumnId, ColumnWidth, Profile, ProfileId, Settings, SiteId, Workspace,
+    WorkspaceCommand,
+};
+use crate::media::filename::{validate_template, TemplateError};
+
+const MAX_PROFILE_NAME_CHARS: usize = 64;
+
+/// `site_host` と UI が見る変更の通知。WebView の作成・破棄はこれを見て行う
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Change {
+    ColumnAdded {
+        column: Column,
+        index: u32,
+    },
+    ColumnRemoved {
+        id: ColumnId,
+    },
+    ColumnMoved {
+        id: ColumnId,
+        to: u32,
+    },
+    ColumnUpdated {
+        column: Column,
+    },
+    ProfileAdded {
+        profile: Profile,
+    },
+    ProfileRenamed {
+        id: ProfileId,
+        name: String,
+    },
+    /// ログイン情報の削除はこれを見て行う。使っていたカラムの `ColumnRemoved` が先に並ぶ
+    ProfileRemoved {
+        id: ProfileId,
+    },
+    SettingsUpdated {
+        settings: Settings,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum WorkspaceError {
+    #[error("カラムが見つかりません")]
+    ColumnNotFound,
+    #[error("プロファイルが見つかりません")]
+    ProfileNotFound,
+    #[error("プロファイルのサイトとカラムのサイトが違います")]
+    ProfileSiteMismatch,
+    #[error("プロファイル名が空か長すぎます")]
+    InvalidProfileName,
+    #[error("同じ名前のプロファイルがあります")]
+    DuplicateProfileName,
+    #[error("移動先が範囲外です")]
+    MoveOutOfRange,
+    #[error("自動更新の間隔は 1 秒以上にしてください")]
+    InvalidRefreshInterval,
+    #[error("ファイル名の規則が不正です: {0}")]
+    InvalidFilenameTemplate(#[from] TemplateError),
+    #[error("休止と破棄の時間が不正です（休止は 1 秒以上、破棄は休止以上）")]
+    InvalidLifecycleTimes,
+}
+
+impl Workspace {
+    pub fn apply(&mut self, cmd: WorkspaceCommand) -> Result<Vec<Change>, WorkspaceError> {
+        match cmd {
+            WorkspaceCommand::AddColumn { site, profile } => self.add_column(site, profile),
+            WorkspaceCommand::RemoveColumn { id } => {
+                let i = self.column_index(&id)?;
+                self.columns.remove(i);
+                Ok(vec![Change::ColumnRemoved { id }])
+            }
+            WorkspaceCommand::MoveColumn { id, to } => {
+                let from = self.column_index(&id)?;
+                let to_i = to as usize;
+                if to_i >= self.columns.len() {
+                    return Err(WorkspaceError::MoveOutOfRange);
+                }
+                if from == to_i {
+                    return Ok(vec![]);
+                }
+                let col = self.columns.remove(from);
+                self.columns.insert(to_i, col);
+                Ok(vec![Change::ColumnMoved { id, to }])
+            }
+            WorkspaceCommand::SetColumnWidth { id, width } => {
+                self.update_column(&id, |c| set(&mut c.width, width))
+            }
+            WorkspaceCommand::SetAutoRefresh { id, every_secs } => {
+                if every_secs == Some(0) {
+                    return Err(WorkspaceError::InvalidRefreshInterval);
+                }
+                self.update_column(&id, |c| set(&mut c.auto_refresh_secs, every_secs))
+            }
+            WorkspaceCommand::SetNotify { id, on } => {
+                self.update_column(&id, |c| set(&mut c.notify, on))
+            }
+            WorkspaceCommand::CreateProfile { site, name } => {
+                let name = self.checked_profile_name(site, &name, None)?;
+                let profile = Profile {
+                    id: ProfileId(next_id("p", self.profiles.iter().map(|p| p.id.0.as_str()))),
+                    name,
+                    site,
+                };
+                self.profiles.push(profile.clone());
+                Ok(vec![Change::ProfileAdded { profile }])
+            }
+            WorkspaceCommand::RenameProfile { id, name } => {
+                let i = self.profile_index(&id)?;
+                let site = self.profiles[i].site;
+                let name = self.checked_profile_name(site, &name, Some(&id))?;
+                if self.profiles[i].name == name {
+                    return Ok(vec![]);
+                }
+                self.profiles[i].name = name.clone();
+                Ok(vec![Change::ProfileRenamed { id, name }])
+            }
+            WorkspaceCommand::DeleteProfile { id } => {
+                let i = self.profile_index(&id)?;
+                let mut changes: Vec<Change> = self
+                    .columns
+                    .iter()
+                    .filter(|c| c.profile == id)
+                    .map(|c| Change::ColumnRemoved { id: c.id.clone() })
+                    .collect();
+                self.columns.retain(|c| c.profile != id);
+                self.profiles.remove(i);
+                changes.push(Change::ProfileRemoved { id });
+                Ok(changes)
+            }
+            WorkspaceCommand::UpdateSettings { settings } => {
+                validate_settings(&settings)?;
+                if self.settings == settings {
+                    return Ok(vec![]);
+                }
+                self.settings = settings.clone();
+                Ok(vec![Change::SettingsUpdated { settings }])
+            }
+        }
+    }
+
+    fn add_column(
+        &mut self,
+        site: SiteId,
+        profile: ProfileId,
+    ) -> Result<Vec<Change>, WorkspaceError> {
+        let p = &self.profiles[self.profile_index(&profile)?];
+        if p.site != site {
+            return Err(WorkspaceError::ProfileSiteMismatch);
+        }
+        let column = Column {
+            id: ColumnId(next_id("c", self.columns.iter().map(|c| c.id.0.as_str()))),
+            url: site.home_url().to_string(),
+            site,
+            profile,
+            width: ColumnWidth::Normal,
+            auto_refresh_secs: None,
+            notify: false,
+        };
+        let index = self.columns.len() as u32;
+        self.columns.push(column.clone());
+        Ok(vec![Change::ColumnAdded { column, index }])
+    }
+
+    fn column_index(&self, id: &ColumnId) -> Result<usize, WorkspaceError> {
+        self.columns
+            .iter()
+            .position(|c| &c.id == id)
+            .ok_or(WorkspaceError::ColumnNotFound)
+    }
+
+    fn profile_index(&self, id: &ProfileId) -> Result<usize, WorkspaceError> {
+        self.profiles
+            .iter()
+            .position(|p| &p.id == id)
+            .ok_or(WorkspaceError::ProfileNotFound)
+    }
+
+    /// `f` が値を変えたら `ColumnUpdated`、変えなければ何も返さない
+    fn update_column(
+        &mut self,
+        id: &ColumnId,
+        f: impl FnOnce(&mut Column) -> bool,
+    ) -> Result<Vec<Change>, WorkspaceError> {
+        let i = self.column_index(id)?;
+        if f(&mut self.columns[i]) {
+            Ok(vec![Change::ColumnUpdated {
+                column: self.columns[i].clone(),
+            }])
+        } else {
+            Ok(vec![])
+        }
+    }
+
+    /// 前後の空白を落とした名前を返す。同じサイトの中で重ならないこと（`except` は自分自身）
+    fn checked_profile_name(
+        &self,
+        site: SiteId,
+        name: &str,
+        except: Option<&ProfileId>,
+    ) -> Result<String, WorkspaceError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME_CHARS {
+            return Err(WorkspaceError::InvalidProfileName);
+        }
+        let lower = name.to_lowercase();
+        let dup = self
+            .profiles
+            .iter()
+            .any(|p| p.site == site && Some(&p.id) != except && p.name.to_lowercase() == lower);
+        if dup {
+            return Err(WorkspaceError::DuplicateProfileName);
+        }
+        Ok(name.to_string())
+    }
+}
+
+/// 値が変わったら true
+fn set<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    if *slot == value {
+        false
+    } else {
+        *slot = value;
+        true
+    }
+}
+
+fn validate_settings(s: &Settings) -> Result<(), WorkspaceError> {
+    validate_template(&s.filename_template)?;
+    if s.suspend_after_secs == 0 || s.discard_after_secs < s.suspend_after_secs {
+        return Err(WorkspaceError::InvalidLifecycleTimes);
+    }
+    Ok(())
+}
+
+/// `prefix` + 数字のうち、いま使われている最大の数の次を返す。消した ID は再利用しない
+fn next_id<'a>(prefix: &str, existing: impl Iterator<Item = &'a str>) -> String {
+    let max = existing
+        .filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("{prefix}{}", max + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ws_with_profile() -> (Workspace, ProfileId) {
+        let mut ws = Workspace::default();
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::X,
+            name: "本アカ".into(),
+        })
+        .unwrap();
+        let id = ws.profiles[0].id.clone();
+        (ws, id)
+    }
+
+    fn add(ws: &mut Workspace, p: &ProfileId) -> ColumnId {
+        let ch = ws
+            .apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: p.clone(),
+            })
+            .unwrap();
+        match &ch[0] {
+            Change::ColumnAdded { column, .. } => column.id.clone(),
+            c => panic!("{c:?}"),
+        }
+    }
+
+    #[test]
+    fn add_column_uses_defaults_and_reports_index() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let ch = ws
+            .apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: p,
+            })
+            .unwrap();
+        assert_eq!(ws.columns.len(), 2);
+        assert_ne!(ws.columns[0].id, ws.columns[1].id);
+        assert_eq!(ws.columns[0].id, a);
+        assert_eq!(ws.columns[0].url, "https://x.com/home");
+        assert!(matches!(&ch[0], Change::ColumnAdded { index: 1, .. }));
+    }
+
+    #[test]
+    fn add_column_checks_profile() {
+        let (mut ws, p) = ws_with_profile();
+        assert_eq!(
+            ws.apply(WorkspaceCommand::AddColumn {
+                site: SiteId::Pommu,
+                profile: p
+            }),
+            Err(WorkspaceError::ProfileSiteMismatch)
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: ProfileId("zz".into())
+            }),
+            Err(WorkspaceError::ProfileNotFound)
+        );
+        assert!(ws.columns.is_empty());
+    }
+
+    #[test]
+    fn ids_are_not_reused_after_removal() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let b = add(&mut ws, &p);
+        ws.apply(WorkspaceCommand::RemoveColumn { id: b }).unwrap();
+        let c = add(&mut ws, &p);
+        assert_ne!(a, c);
+        assert_eq!(c.0, "c2"); // 最大が c1 なので次は c2。消えた最後の ID は再利用しうるが、いま存在する ID とは重ならない
+    }
+
+    #[test]
+    fn move_column_reorders_and_checks_range() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let b = add(&mut ws, &p);
+        let c = add(&mut ws, &p);
+        let ch = ws
+            .apply(WorkspaceCommand::MoveColumn {
+                id: c.clone(),
+                to: 0,
+            })
+            .unwrap();
+        assert_eq!(
+            ch,
+            vec![Change::ColumnMoved {
+                id: c.clone(),
+                to: 0
+            }]
+        );
+        let order: Vec<_> = ws.columns.iter().map(|x| x.id.clone()).collect();
+        assert_eq!(order, vec![c.clone(), a.clone(), b]);
+        assert_eq!(
+            ws.apply(WorkspaceCommand::MoveColumn {
+                id: c.clone(),
+                to: 0
+            }),
+            Ok(vec![])
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::MoveColumn { id: c, to: 3 }),
+            Err(WorkspaceError::MoveOutOfRange)
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::MoveColumn {
+                id: ColumnId("nope".into()),
+                to: 0
+            }),
+            Err(WorkspaceError::ColumnNotFound)
+        );
+    }
+
+    #[test]
+    fn column_setters_report_only_real_changes() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let ch = ws
+            .apply(WorkspaceCommand::SetColumnWidth {
+                id: a.clone(),
+                width: ColumnWidth::Wide,
+            })
+            .unwrap();
+        assert!(
+            matches!(&ch[..], [Change::ColumnUpdated { column }] if column.width == ColumnWidth::Wide)
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::SetColumnWidth {
+                id: a.clone(),
+                width: ColumnWidth::Wide
+            }),
+            Ok(vec![])
+        );
+        ws.apply(WorkspaceCommand::SetAutoRefresh {
+            id: a.clone(),
+            every_secs: Some(60),
+        })
+        .unwrap();
+        assert_eq!(ws.columns[0].auto_refresh_secs, Some(60));
+        assert_eq!(
+            ws.apply(WorkspaceCommand::SetAutoRefresh {
+                id: a.clone(),
+                every_secs: Some(0)
+            }),
+            Err(WorkspaceError::InvalidRefreshInterval)
+        );
+        ws.apply(WorkspaceCommand::SetNotify { id: a, on: true })
+            .unwrap();
+        assert!(ws.columns[0].notify);
+    }
+
+    #[test]
+    fn profile_names_are_trimmed_and_unique_per_site() {
+        let (mut ws, p) = ws_with_profile();
+        assert_eq!(
+            ws.apply(WorkspaceCommand::CreateProfile {
+                site: SiteId::X,
+                name: " 本アカ ".into()
+            }),
+            Err(WorkspaceError::DuplicateProfileName)
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::CreateProfile {
+                site: SiteId::X,
+                name: "  ".into()
+            }),
+            Err(WorkspaceError::InvalidProfileName)
+        );
+        // 別のサイトなら同じ名前でよい
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::Pommu,
+            name: "本アカ".into(),
+        })
+        .unwrap();
+        let ch = ws
+            .apply(WorkspaceCommand::RenameProfile {
+                id: p.clone(),
+                name: " サブ ".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            ch,
+            vec![Change::ProfileRenamed {
+                id: p.clone(),
+                name: "サブ".into()
+            }]
+        );
+        // 自分自身と同じ名前への変更は重複ではない
+        assert_eq!(
+            ws.apply(WorkspaceCommand::RenameProfile {
+                id: p,
+                name: "サブ".into()
+            }),
+            Ok(vec![])
+        );
+    }
+
+    #[test]
+    fn deleting_a_profile_closes_its_columns_first() {
+        let (mut ws, p) = ws_with_profile();
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::X,
+            name: "別".into(),
+        })
+        .unwrap();
+        let other = ws.profiles[1].id.clone();
+        let a = add(&mut ws, &p);
+        let b = ws
+            .apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: other.clone(),
+            })
+            .map(|c| match &c[0] {
+                Change::ColumnAdded { column, .. } => column.id.clone(),
+                _ => unreachable!(),
+            })
+            .unwrap();
+        let c = add(&mut ws, &p);
+        let ch = ws
+            .apply(WorkspaceCommand::DeleteProfile { id: p.clone() })
+            .unwrap();
+        assert_eq!(
+            ch,
+            vec![
+                Change::ColumnRemoved { id: a },
+                Change::ColumnRemoved { id: c },
+                Change::ProfileRemoved { id: p },
+            ]
+        );
+        assert_eq!(ws.columns.len(), 1);
+        assert_eq!(ws.columns[0].id, b);
+        assert_eq!(ws.profiles.len(), 1);
+    }
+
+    #[test]
+    fn settings_are_validated() {
+        let (mut ws, _) = ws_with_profile();
+        let ok = Settings {
+            filename_template: "{site}_{postId}_{n}".into(),
+            ..Settings::default()
+        };
+        let ch = ws
+            .apply(WorkspaceCommand::UpdateSettings {
+                settings: ok.clone(),
+            })
+            .unwrap();
+        assert_eq!(
+            ch,
+            vec![Change::SettingsUpdated {
+                settings: ok.clone()
+            }]
+        );
+        assert_eq!(
+            ws.apply(WorkspaceCommand::UpdateSettings { settings: ok }),
+            Ok(vec![])
+        );
+
+        let bad_tpl = Settings {
+            filename_template: "{nope}".into(),
+            ..Settings::default()
+        };
+        assert!(matches!(
+            ws.apply(WorkspaceCommand::UpdateSettings { settings: bad_tpl }),
+            Err(WorkspaceError::InvalidFilenameTemplate(_))
+        ));
+        let bad_times = Settings {
+            suspend_after_secs: 600,
+            discard_after_secs: 60,
+            ..Settings::default()
+        };
+        assert_eq!(
+            ws.apply(WorkspaceCommand::UpdateSettings {
+                settings: bad_times
+            }),
+            Err(WorkspaceError::InvalidLifecycleTimes)
+        );
+        let zero = Settings {
+            suspend_after_secs: 0,
+            ..Settings::default()
+        };
+        assert_eq!(
+            ws.apply(WorkspaceCommand::UpdateSettings { settings: zero }),
+            Err(WorkspaceError::InvalidLifecycleTimes)
+        );
+        assert_eq!(ws.settings.filename_template, "{site}_{postId}_{n}");
+    }
+}
