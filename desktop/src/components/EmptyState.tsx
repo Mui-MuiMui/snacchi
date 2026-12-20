@@ -9,7 +9,6 @@ export function EmptyState({ onPick }: { onPick: (site: SiteId) => void }) {
   return (
     <div className="empty-state">
       <h1>見たいサイトを追加</h1>
-      <p>追加したサイトはカラムとして横に並びます</p>
       <div className="empty-sites">
         {SITES.map((s) => (
           <button key={s} type="button" className="site-row" onClick={() => onPick(s)}>

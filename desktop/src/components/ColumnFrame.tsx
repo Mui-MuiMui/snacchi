@@ -98,20 +98,20 @@ function ProgressRow({ progress }: { progress: DownloadProgress }) {
 
 function Placeholder({ kind, onOpen, onReload }: { kind: ColumnKind; onOpen: () => void; onReload: () => void }) {
   if (kind === "discarded")
-    return <Message icon={<IconBox />} title="しばらく使っていないので閉じました" text="URL は覚えているので、続きから開けます" button="開き直す" onClick={onOpen} />;
+    return <Message icon={<IconBox />} title="閉じています" button="開き直す" onClick={onOpen} />;
   if (kind === "failed")
-    return <Message icon={<IconWarn />} title="ページを読み込めませんでした" text="ネットワークを確認してから、もう一度試してください" button="再試行" onClick={onReload} />;
+    return <Message icon={<IconWarn />} title="読み込めませんでした" button="再試行" onClick={onReload} />;
   if (kind === "suspended")
-    return <Message title="休止中" text="見える位置に戻すと、自動で再開します" />;
+    return <Message title="休止中" />;
   return null;
 }
 
-function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNode; title: string; text: string; button?: string; onClick?: () => void }) {
+function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNode; title: string; text?: string; button?: string; onClick?: () => void }) {
   return (
     <div className="placeholder">
       {icon}
       <div className="placeholder-title">{title}</div>
-      <div className="placeholder-text">{text}</div>
+      {text && <div className="placeholder-text">{text}</div>}
       {button && <button className="secondary" type="button" onClick={onClick}>{button}</button>}
     </div>
   );

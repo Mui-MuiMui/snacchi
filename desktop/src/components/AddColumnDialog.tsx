@@ -55,7 +55,6 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onClose
         </fieldset>
         <fieldset>
           <legend>プロファイル（アカウント）</legend>
-          <p className="hint">ログイン情報はプロファイルごとに分かれます。同じサイトの別アカウントは別のプロファイルで開きます。</p>
           <div className="radio-list">
             {mine.map((p) => (
               <label key={p.id} className="radio-row">

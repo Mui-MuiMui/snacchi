@@ -52,7 +52,6 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
                 <input className="text-input mono" value={root} onChange={(e) => setRoot(e.target.value)} onBlur={() => root !== s.save_root && update({ save_root: root })} />
                 <button type="button" className="secondary" onClick={() => void pick()}>選ぶ</button>
               </span>
-              <span className="hint">この下にサイトごとのフォルダ（X、Pommu、Chiact）を作ります</span>
             </label>
             <label className="field">
               <span>ファイル名</span>
@@ -64,7 +63,6 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
               ))}
             </div>
             <div className="example">例：{SITE_NAME.x}\{fileExample(template)}</div>
-            <div className="hint">同じ名前のファイルがあれば保存しません</div>
           </section>
           <section aria-labelledby="s-mem">
             <h2 id="s-mem">メモリ</h2>
@@ -107,7 +105,6 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
                 );
               })}
             </ul>
-            <div className="hint">自動更新か通知がオンのカラムは休止しないので、メモリを多く使います。</div>
           </section>
         </div>
       </div>
