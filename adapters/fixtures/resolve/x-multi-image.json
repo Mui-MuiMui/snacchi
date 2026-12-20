@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "post": {
+    "site": "x",
+    "postId": "1000000000000000003",
+    "account": "sample_user",
+    "url": "https://x.com/sample_user/status/1000000000000000003",
+    "media": [
+      { "kind": "image", "index": 0, "mediaId": "AAAAAAAAAAAAAAA", "url": "https://pbs.twimg.com/media/AAAAAAAAAAAAAAA?format=jpg&name=orig", "ext": "jpg" },
+      { "kind": "image", "index": 1, "mediaId": "BBBBBBBBBBBBBBB", "url": "https://pbs.twimg.com/media/BBBBBBBBBBBBBBB?format=png&name=orig", "ext": "png" }
+    ]
+  },
+  "hit": null
+}
