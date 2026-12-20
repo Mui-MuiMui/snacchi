@@ -87,6 +87,8 @@ pub(crate) struct Entry {
     pub bounds: PxRect,
     pub applied_bounds: Option<PxRect>,
     pub applied_visible: bool,
+    /// こちらから `Navigate` を呼んだ URL。WebView2 はこれも「利用者が起こした移動」として知らせてくるので、見分けるために覚える
+    pub own_navigation: Option<String>,
     /// WebView2 が実際に休止しているか（`TrySuspend` が通った）
     pub suspended: bool,
     /// WebView を 1 度でも作ったか。まだなら「閉じた」のではなく「まだ開いていない」
@@ -105,6 +107,7 @@ impl Entry {
             bounds: PxRect::default(),
             applied_bounds: None,
             applied_visible: false,
+            own_navigation: None,
             suspended: false,
             ever_created: false,
             page: Page::default(),
@@ -155,6 +158,8 @@ pub(crate) struct Host {
     pub env: EnvState,
     pub container: Option<Container>,
     container_applied: Applied,
+    /// 最後に反映した、見える範囲のウィンドウの領域（帯の位置と、見えている WebView の矩形）
+    region_applied: Option<((i32, i32), Vec<PxRect>)>,
     placement: Option<Placement>,
     pub entries: Vec<Entry>,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
@@ -175,6 +180,7 @@ impl Host {
             env: EnvState::Idle,
             container: None,
             container_applied: Applied::default(),
+            region_applied: None,
             placement: None,
             entries: Vec::new(),
             profiles: Default::default(),
@@ -438,7 +444,7 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
             };
             view::remember_url(id, url.as_str());
             match ready {
-                Some(v) => view::go(&v, url.as_str()),
+                Some(v) => view::go(id, &v, url.as_str()),
                 None => drive(id, LifecycleEvent::Shown),
             }
         }
@@ -529,12 +535,21 @@ pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
 
 /// WebView の位置と見えるかどうかを、いまの状態に合わせる
 pub(crate) fn reconcile(id: &ColumnId) {
+    reconcile_view(id);
+    refresh_region();
+}
+
+fn reconcile_view(id: &ColumnId) {
     let job = with(|h| {
         let overlay = h.overlay;
         let e = h.entry_mut(id)?;
         let ctl = e.view()?.ctl.clone();
-        let visible =
-            e.on_screen && !overlay && matches!(e.life, Lifecycle::Visible) && !e.suspended;
+        // 読み込みに失敗している間は隠して、枠の UI の失敗の表示（再試行ボタン）を見せる
+        let visible = e.on_screen
+            && !overlay
+            && matches!(e.life, Lifecycle::Visible)
+            && !e.suspended
+            && e.page.load_error.is_none();
         let bounds = (e.on_screen && e.applied_bounds != Some(e.bounds)).then_some(e.bounds);
         if bounds.is_some() {
             e.applied_bounds = bounds;
@@ -563,8 +578,32 @@ pub(crate) fn reconcile(id: &ColumnId) {
     }
 }
 
+/// 見える範囲のウィンドウの領域を、いま見えている WebView に合わせる（変わったときだけ反映する）
+fn refresh_region() {
+    let job = with(|h| {
+        let container = h.container?;
+        let placement = h.placement.as_ref()?;
+        let rects: Vec<PxRect> = h
+            .entries
+            .iter()
+            .filter(|e| e.applied_visible)
+            .filter_map(|e| placement.column(&e.column.id).map(|c| c.bounds))
+            .collect();
+        let next = (placement.strip_pos, rects);
+        if h.region_applied.as_ref() == Some(&next) {
+            return None;
+        }
+        h.region_applied = Some(next.clone());
+        Some((container, next))
+    });
+    if let Some((container, (strip_pos, rects))) = job {
+        container.set_region(strip_pos, &rects);
+    }
+}
+
 fn reconcile_all() {
     for id in ids() {
-        reconcile(&id);
+        reconcile_view(&id);
     }
+    refresh_region();
 }

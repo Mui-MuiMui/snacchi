@@ -7,13 +7,15 @@ use windows::{
     core::w,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-        Graphics::Gdi::HBRUSH,
+        Graphics::Gdi::{
+            CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, HBRUSH, HGDIOBJ, RGN_OR,
+        },
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::*,
     },
 };
 
-use super::layout::Placement;
+use super::layout::{Placement, PxRect};
 
 #[derive(Clone, Copy)]
 pub struct Container {
@@ -96,6 +98,27 @@ impl Container {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
+        }
+    }
+
+    /// 見える範囲のウィンドウを、いま見えている WebView の矩形だけにする（`rects` は帯の中の座標）。
+    /// WebView が隠れている場所（失敗や休止の表示を出しているカラムなど）まで最前面のウィンドウが覆うと、
+    /// その下の枠の UI のボタンを押せなくなるため
+    pub fn set_region(&self, strip_pos: (i32, i32), rects: &[PxRect]) {
+        unsafe {
+            let region = CreateRectRgn(0, 0, 0, 0);
+            for r in rects {
+                let part = CreateRectRgn(
+                    r.left + strip_pos.0,
+                    r.top + strip_pos.1,
+                    r.right + strip_pos.0,
+                    r.bottom + strip_pos.1,
+                );
+                CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
+                let _ = DeleteObject(HGDIOBJ(part.0));
+            }
+            // 領域の持ち主はウィンドウに移るので、こちらでは消さない
+            SetWindowRgn(self.window, Some(region), true);
         }
     }
 

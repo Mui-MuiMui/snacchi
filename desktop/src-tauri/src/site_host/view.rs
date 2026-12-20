@@ -286,6 +286,11 @@ unsafe fn configure(
             let wv = wv.clone();
             let id = id.clone();
             move || {
+                with(|h| {
+                    if let Some(e) = h.entry_mut(&id) {
+                        e.own_navigation = Some(url.clone());
+                    }
+                });
                 if let Err(e) = wv.Navigate(&HSTRING::from(url.as_str())) {
                     notice(Some(id.clone()), format!("ページを開けませんでした（{e}）"));
                 }
@@ -321,6 +326,7 @@ fn update_page(id: &ColumnId, generation: u64, f: impl FnOnce(&mut Page)) {
         _ => false,
     });
     if ok {
+        super::reconcile(id);
         emit_status(id);
     }
 }
@@ -346,11 +352,32 @@ unsafe fn on_navigation_starting(
         };
 
         // 利用者がリンクを押したときだけ、サイトの外を別のブラウザへ回す。
-        // 自分で開いたページ（`Navigate`）やサーバーの転送、スクリプトの移動はそのまま通す
+        // 再読み込みと戻る・進む、こちらから開いたページ（`Navigate`）はどちらも利用者の移動として
+        // 知らされるので、見分けて通す。サーバーの転送とスクリプトの移動もそのまま通す
+        let history = args
+            .cast::<ICoreWebView2NavigationStartingEventArgs3>()
+            .is_ok_and(|a| {
+                let mut kind = COREWEBVIEW2_NAVIGATION_KIND(0);
+                a.NavigationKind(&mut kind).is_ok()
+                    && kind != COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT
+            });
+        let own = history
+            || with(|h| {
+                h.entry_mut(id).is_some_and(|e| {
+                    let hit = e
+                        .own_navigation
+                        .as_deref()
+                        .is_some_and(|u| policy::same_url(u, &uri));
+                    if hit {
+                        e.own_navigation = None;
+                    }
+                    hit
+                })
+            });
         let cancel = match policy::classify(site, &uri) {
             LinkTarget::InColumn => false,
             LinkTarget::Block => true,
-            LinkTarget::External(url) if user.as_bool() && !redirected.as_bool() => {
+            LinkTarget::External(url) if user.as_bool() && !redirected.as_bool() && !own => {
                 open_external(&url);
                 true
             }
@@ -463,7 +490,7 @@ unsafe fn on_new_window(
             LinkTarget::InColumn => {
                 if let Some(v) = with(|h| h.entry(id).and_then(|e| e.view().cloned())) {
                     if v.generation == generation {
-                        go(&v, &uri);
+                        go(id, &v, &uri);
                     }
                 }
             }
@@ -474,7 +501,13 @@ unsafe fn on_new_window(
     Ok(())
 }
 
-pub(super) fn go(v: &View, url: &str) {
+/// このカラムで URL を開く。開く前に、自分で開いたことを覚える（`on_navigation_starting`）
+pub(super) fn go(id: &ColumnId, v: &View, url: &str) {
+    with(|h| {
+        if let Some(e) = h.entry_mut(id) {
+            e.own_navigation = Some(url.to_string());
+        }
+    });
     unsafe {
         let _ = v.wv.Navigate(&HSTRING::from(url));
     }
@@ -609,6 +642,7 @@ pub(super) fn destroy(id: &ColumnId) {
             let _ = v.ctl.Close();
         }
     }
+    super::reconcile(id);
 }
 
 /// プロファイルのログイン情報（Cookie など）を消す（architecture.md §4.7）。

@@ -37,6 +37,11 @@ fn in_site(site: SiteId, host: &str) -> bool {
         .any(|h| host == *h || host.strip_suffix(h).is_some_and(|rest| rest.ends_with('.')))
 }
 
+/// 同じ URL か。WebView2 は `http://host` を `http://host/` のように整えて知らせてくるので、解釈してから比べる
+pub fn same_url(a: &str, b: &str) -> bool {
+    matches!((Url::parse(a), Url::parse(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// `navigate` の `Open { url }` に使える URL か（http と https だけ。行き先のホストは問わない）
 pub fn openable(uri: &str) -> Option<Url> {
     Url::parse(uri)
@@ -106,6 +111,17 @@ mod tests {
         ] {
             assert_eq!(classify(SiteId::X, u), LinkTarget::Block, "{u}");
         }
+    }
+
+    #[test]
+    fn same_url_ignores_how_the_url_was_written() {
+        assert!(same_url(
+            "http://127.0.0.1:18765",
+            "http://127.0.0.1:18765/"
+        ));
+        assert!(same_url("https://X.com/home", "https://x.com/home"));
+        assert!(!same_url("https://x.com/home", "https://x.com/home2"));
+        assert!(!same_url("not a url", "not a url"));
     }
 
     #[test]
