@@ -25,7 +25,7 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   ];
   const theme = params.get("theme");
   const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
-  return { columns, profiles, settings };
+  return { columns, profiles, profile_seq: 4, settings };
 }
 
 function sampleStatuses(ws: Workspace): ColumnStatus[] {

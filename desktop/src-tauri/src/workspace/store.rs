@@ -38,8 +38,9 @@ pub fn load(path: &Path) -> Result<Workspace, LoadError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Workspace::default()),
         Err(e) => return Err(e.into()),
     };
-    let ws: Workspace = serde_json::from_str(&text)?;
+    let mut ws: Workspace = serde_json::from_str(&text)?;
     check_consistency(&ws)?;
+    ws.raise_profile_seq();
     Ok(ws)
 }
 
@@ -128,6 +129,27 @@ mod tests {
     fn path_is_under_the_app_identifier() {
         let p = workspace_path(Path::new("C:/Users/u/AppData/Roaming"));
         assert!(p.ends_with("app.snacchi/workspace.json"));
+    }
+
+    #[test]
+    fn old_file_without_profile_seq_loads_and_does_not_reuse_ids() {
+        let d = dir("old-format");
+        fs::create_dir_all(&d).unwrap();
+        let path = d.join("workspace.json");
+        let mut value = serde_json::to_value(sample()).unwrap();
+        value.as_object_mut().unwrap().remove("profile_seq");
+        fs::write(&path, value.to_string()).unwrap();
+        let mut ws = load(&path).unwrap();
+        assert_eq!(ws.profile_seq, 1);
+        let p = ws.profiles[0].id.clone();
+        ws.apply(WorkspaceCommand::DeleteProfile { id: p.clone() })
+            .unwrap();
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::X,
+            name: "新規".into(),
+        })
+        .unwrap();
+        assert_ne!(ws.profiles[0].id, p);
     }
 
     #[test]

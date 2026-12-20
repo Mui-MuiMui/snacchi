@@ -106,7 +106,7 @@ impl Workspace {
             WorkspaceCommand::CreateProfile { site, name } => {
                 let name = self.checked_profile_name(site, &name, None)?;
                 let profile = Profile {
-                    id: ProfileId(next_id("p", self.profiles.iter().map(|p| p.id.0.as_str()))),
+                    id: ProfileId(self.next_profile_id()),
                     name,
                     site,
                 };
@@ -253,7 +253,28 @@ fn validate_settings(s: &Settings) -> Result<(), WorkspaceError> {
     Ok(())
 }
 
-/// `prefix` + 数字のうち、いま使われている最大の数の次を返す。消した ID は再利用しない
+impl Workspace {
+    /// 使った番号より大きい ID を返す。削除された ID も数えるので、使い回さない
+    fn next_profile_id(&mut self) -> String {
+        self.raise_profile_seq();
+        self.profile_seq += 1;
+        format!("p{}", self.profile_seq)
+    }
+
+    /// 今ある ID の最大番号まで `profile_seq` を引き上げる。
+    /// `profile_seq` のない古い保存ファイルを読んだときに呼ぶ
+    pub fn raise_profile_seq(&mut self) {
+        let max = self
+            .profiles
+            .iter()
+            .filter_map(|p| p.id.0.strip_prefix('p')?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        self.profile_seq = self.profile_seq.max(max);
+    }
+}
+
+/// `prefix` + 数字のうち、いま使われている最大の数の次を返す（カラム用）
 fn next_id<'a>(prefix: &str, existing: impl Iterator<Item = &'a str>) -> String {
     let max = existing
         .filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok())
@@ -425,6 +446,19 @@ mod tests {
         ws.apply(WorkspaceCommand::SetNotify { id: a, on: true })
             .unwrap();
         assert!(ws.columns[0].notify);
+    }
+
+    #[test]
+    fn deleted_profile_id_is_not_reused() {
+        let (mut ws, p) = ws_with_profile();
+        ws.apply(WorkspaceCommand::DeleteProfile { id: p.clone() })
+            .unwrap();
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::X,
+            name: "新規".into(),
+        })
+        .unwrap();
+        assert_ne!(ws.profiles[0].id, p);
     }
 
     #[test]
