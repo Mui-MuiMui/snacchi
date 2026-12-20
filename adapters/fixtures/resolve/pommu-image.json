@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "post": {
+    "site": "pommu",
+    "postId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "account": "1000001",
+    "url": "https://ch.dlsite.com/pommu/posts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media": [
+      { "kind": "image", "index": 0, "mediaId": "11111111-1111-4111-8111-111111111111", "url": "https://ch.dlsite.com/pommu/images/11111111-1111-4111-8111-111111111111.webp", "ext": "webp" },
+      { "kind": "image", "index": 1, "mediaId": "22222222-2222-4222-8222-222222222222", "url": "https://ch.dlsite.com/pommu/images/22222222-2222-4222-8222-222222222222.webp", "ext": "webp" }
+    ]
+  },
+  "hit": 1
+}
