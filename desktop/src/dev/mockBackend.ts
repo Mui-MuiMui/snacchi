@@ -38,7 +38,7 @@ function sampleStatuses(ws: Workspace): ColumnStatus[] {
   };
   return ws.columns.map((c) => ({
     column: c.id, url: c.url, title: "", can_go_back: true, can_go_forward: false,
-    loading: false, lifecycle: "live", new_items: 0, ...by[c.id],
+    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...by[c.id],
   }));
 }
 
@@ -88,12 +88,14 @@ export function createMockBackend(): Backend {
       emit("workspace_changed", ws);
       if (cmd.type === "add_column") {
         const c = ws.columns[ws.columns.length - 1];
-        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0 });
+        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null });
       }
     },
     reportLayout: async (r) => { Object.assign(window, { __lastLayout: r }); },
     navigate: async () => {},
     setOverlay: async () => {},
+    shellClicked: async () => {},
+    pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));

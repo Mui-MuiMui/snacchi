@@ -22,6 +22,15 @@ impl SiteId {
         }
     }
 
+    /// カラムの中で移動してよいホスト（サブドメインも含む）。これ以外へのリンクは既定のブラウザで開く（要件 F2-4）
+    pub fn navigation_hosts(&self) -> &'static [&'static str] {
+        match self {
+            SiteId::X => &["x.com", "twitter.com"],
+            SiteId::Pommu => &["pommu.jp"],
+            SiteId::Chiact => &["chiact.net"],
+        }
+    }
+
     /// 投稿 URL に許すホスト
     pub fn post_hosts(&self) -> &'static [&'static str] {
         match self {

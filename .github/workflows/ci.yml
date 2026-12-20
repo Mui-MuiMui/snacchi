@@ -20,6 +20,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # adapters/dist は Rust が include_str! で埋め込むので、Rust より先に作る
       - name: adapters（test・typecheck・build）
         run: |
           pnpm --filter @snacchi/adapters test
