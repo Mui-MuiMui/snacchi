@@ -16,6 +16,7 @@
 mod adapters;
 mod container;
 mod context_menu;
+mod cookies;
 mod env;
 pub mod layout;
 mod menu;
@@ -35,6 +36,7 @@ use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent}
 use crate::state::AppState;
 use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 
+pub(crate) use cookies::cookie_header;
 use container::{Applied, Container};
 use layout::{Placement, PxRect};
 
