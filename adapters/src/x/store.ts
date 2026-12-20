@@ -1,0 +1,106 @@
+// X の API の応答から投稿ごとのメディアを覚える。応答の形は X が決めるので、型を信用せず値を一つずつ確かめる。
+export type StoredMedia =
+  | { kind: "image"; mediaId: string; url: string; ext: string }
+  | { kind: "video"; mediaId: string | null; url: string };
+
+const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+const MAX_DEPTH = 40;
+const MAX_POSTS = 2000;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function bitrateOf(v: Record<string, unknown>): number {
+  return typeof v.bitrate === "number" ? v.bitrate : 0;
+}
+
+// 映像と音声が入った mp4 のうち、いちばんビットレートが高いもの
+function bestMp4(variants: unknown): string | null {
+  if (!Array.isArray(variants)) return null;
+  let best: { url: string; bitrate: number } | null = null;
+  for (const v of variants) {
+    if (!isRecord(v) || v.content_type !== "video/mp4" || typeof v.url !== "string") continue;
+    const bitrate = bitrateOf(v);
+    if (!best || bitrate > best.bitrate) best = { url: v.url, bitrate };
+  }
+  return best?.url ?? null;
+}
+
+// https://pbs.twimg.com/media/<id>.<ext> → 元のサイズの URL
+export function photoFromUrl(raw: string): Extract<StoredMedia, { kind: "image" }> | null {
+  let u: URL;
+  try {
+    u = new URL(raw, "https://pbs.twimg.com");
+  } catch {
+    return null;
+  }
+  const m = /^\/media\/([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9]+))?$/.exec(u.pathname);
+  const mediaId = m?.[1];
+  if (u.hostname !== "pbs.twimg.com" || !mediaId) return null;
+  const ext = m?.[2] ?? u.searchParams.get("format") ?? "jpg";
+  if (!/^[A-Za-z0-9]+$/.test(ext)) return null;
+  return { kind: "image", mediaId, ext, url: `https://pbs.twimg.com/media/${mediaId}?format=${ext}&name=orig` };
+}
+
+function mediaOf(m: unknown): StoredMedia | null {
+  if (!isRecord(m)) return null;
+  if (isRecord(m.video_info)) {
+    const url = bestMp4(m.video_info.variants);
+    if (!url) return null;
+    const key = typeof m.media_key === "string" && SAFE_ID.test(m.media_key) ? m.media_key : null;
+    return { kind: "video", mediaId: key, url };
+  }
+  if (m.type === "photo" && typeof m.media_url_https === "string") return photoFromUrl(m.media_url_https);
+  return null;
+}
+
+export class PostStore {
+  private posts = new Map<string, StoredMedia[]>();
+
+  get(postId: string): StoredMedia[] | undefined {
+    return this.posts.get(postId);
+  }
+
+  get size(): number {
+    return this.posts.size;
+  }
+
+  // 応答の本文（JSON）を取り込む。JSON でなければ何もしない
+  ingest(text: string): void {
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return;
+    }
+    this.walk(data, 0);
+  }
+
+  private walk(node: unknown, depth: number): void {
+    if (typeof node !== "object" || node === null || depth > MAX_DEPTH) return;
+    if (Array.isArray(node)) {
+      for (const n of node) this.walk(n, depth + 1);
+      return;
+    }
+    const rec = node as Record<string, unknown>;
+    if (typeof rec.rest_id === "string" && /^\d+$/.test(rec.rest_id) && isRecord(rec.legacy)) {
+      this.remember(rec.rest_id, rec.legacy);
+    }
+    for (const k in rec) this.walk(rec[k], depth + 1);
+  }
+
+  private remember(postId: string, legacy: Record<string, unknown>): void {
+    const entities = isRecord(legacy.extended_entities) ? legacy.extended_entities : legacy.entities;
+    const list = isRecord(entities) && Array.isArray(entities.media) ? entities.media : [];
+    const media: StoredMedia[] = [];
+    for (const m of list) {
+      const s = mediaOf(m);
+      if (s) media.push(s);
+    }
+    if (media.length === 0) return;
+    this.posts.delete(postId); // 入れ直して新しい順に保つ
+    this.posts.set(postId, media);
+    if (this.posts.size > MAX_POSTS) this.posts.delete(this.posts.keys().next().value as string);
+  }
+}

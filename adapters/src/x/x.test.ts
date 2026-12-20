@@ -1,0 +1,223 @@
+// @vitest-environment-options {"url":"https://x.com/home"}
+import { readFileSync } from "node:fs";
+import { resolve as pathResolve } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { takeBackRightClick } from "../common/take-back-right-click";
+import type { ResolveResult } from "../protocol";
+import { hookNetwork } from "./hooks";
+import { newItems, refresh } from "./new-items";
+import { resolveAt } from "./resolve";
+import { PostStore } from "./store";
+
+const fixture = (name: string): ResolveResult =>
+  JSON.parse(readFileSync(pathResolve(import.meta.dirname, `../../fixtures/resolve/${name}.json`), "utf8"));
+
+// X の応答の構造をまねた合成データ
+const tweet = (restId: string, media: unknown[]) => ({
+  rest_id: restId,
+  legacy: { extended_entities: { media } },
+});
+const photo = (id: string) => ({ type: "photo", media_url_https: `https://pbs.twimg.com/media/${id}.jpg` });
+const video = (key: string, variants: unknown[]) => ({
+  type: "video",
+  media_key: key,
+  video_info: { variants },
+});
+const mp4 = (bitrate: number, name: string) => ({
+  content_type: "video/mp4",
+  bitrate,
+  url: `https://video.twimg.com/ext_tw_video/2000000000000000001/pu/vid/avc1/1280x720/${name}.mp4?tag=12`,
+});
+const hls = { content_type: "application/x-mpegURL", url: "https://video.twimg.com/x.m3u8" };
+const wrap = (...tweets: unknown[]) =>
+  JSON.stringify({ data: { home: { instructions: [{ entries: tweets.map((t) => ({ content: { result: t } })) }] } } });
+
+// X の構造をまねた HTML。status リンクは日時のリンク、画像は tweetPhoto、動画は videoPlayer
+const article = (account: string, id: string, inner: string) =>
+  `<article><a href="/${account}/status/${id}?s=20&t=zzz"><time>1h</time></a>${inner}</article>`;
+const photoHtml = (id: string) =>
+  `<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/${id}?format=jpg&name=small"></div>`;
+
+function at(el: Element | null) {
+  document.elementFromPoint = () => el;
+}
+
+describe("PostStore", () => {
+  it("最高ビットレートの mp4 だけを選ぶ", () => {
+    const s = new PostStore();
+    s.ingest(wrap(tweet("1", [video("13_1", [mp4(256000, "low"), hls, mp4(2176000, "high"), mp4(832000, "mid")])])));
+    const v = s.get("1")?.[0];
+    expect(v).toMatchObject({ kind: "video", mediaId: "13_1" });
+    expect(v?.url).toContain("high.mp4");
+  });
+
+  it("mp4 がない動画は覚えない", () => {
+    const s = new PostStore();
+    s.ingest(wrap(tweet("1", [video("13_1", [hls])])));
+    expect(s.get("1")).toBeUndefined();
+  });
+
+  it("画像は元のサイズの URL と画像 ID を持つ", () => {
+    const s = new PostStore();
+    s.ingest(wrap(tweet("2", [photo("AAA_bbb-1"), photo("CCC")])));
+    expect(s.get("2")).toEqual([
+      { kind: "image", mediaId: "AAA_bbb-1", ext: "jpg", url: "https://pbs.twimg.com/media/AAA_bbb-1?format=jpg&name=orig" },
+      { kind: "image", mediaId: "CCC", ext: "jpg", url: "https://pbs.twimg.com/media/CCC?format=jpg&name=orig" },
+    ]);
+  });
+
+  it("入れ子の投稿（引用・リポスト）も覚え、壊れた JSON は無視する", () => {
+    const s = new PostStore();
+    s.ingest(wrap({ rest_id: "9", legacy: {}, quoted: tweet("3", [photo("QQQ")]) }));
+    s.ingest("not json");
+    expect(s.get("3")).toHaveLength(1);
+  });
+
+  it("危ない形の画像 URL は捨てる", () => {
+    const s = new PostStore();
+    s.ingest(wrap(tweet("4", [{ type: "photo", media_url_https: "https://evil.example/media/AAA.jpg" }])));
+    expect(s.get("4")).toBeUndefined();
+  });
+});
+
+describe("resolveAt", () => {
+  let store: PostStore;
+  beforeEach(() => {
+    store = new PostStore();
+    document.body.innerHTML = "";
+  });
+
+  it("画像の上：投稿 URL を正規化し、押した画像の index を返す", () => {
+    store.ingest(wrap(tweet("1000000000000000001", [photo("AAAAAAAAAAAAAAA"), photo("BBBBBBBBBBBBBBB")])));
+    document.body.innerHTML = article(
+      "sample_user",
+      "1000000000000000001",
+      photoHtml("AAAAAAAAAAAAAAA") + photoHtml("BBBBBBBBBBBBBBB"),
+    );
+    at(document.querySelectorAll("img")[1] ?? null);
+    const r = resolveAt(document, store, 1, 1);
+    expect(r).toMatchObject({ ok: true, hit: 1, post: { url: "https://x.com/sample_user/status/1000000000000000001" } });
+    if (r.ok) expect(r.post.media.map((m) => m.mediaId)).toEqual(["AAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBB"]);
+  });
+
+  it("見本（x-image）と同じ形を返す", () => {
+    store.ingest(wrap(tweet("1000000000000000001", [photo("AAAAAAAAAAAAAAA")])));
+    document.body.innerHTML = article("sample_user", "1000000000000000001", photoHtml("AAAAAAAAAAAAAAA"));
+    at(document.querySelector("img"));
+    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-image"));
+  });
+
+  it("動画の上：最高画質の mp4 を返す（見本 x-video）", () => {
+    const high = "https://video.twimg.com/ext_tw_video/2000000000000000001/pu/vid/avc1/1280x720/sample-high.mp4";
+    store.ingest(
+      wrap(
+        tweet("1000000000000000002", [
+          video("13_2000000000000000001", [
+            { content_type: "video/mp4", bitrate: 832000, url: high.replace("high", "low") },
+            { content_type: "video/mp4", bitrate: 2176000, url: high },
+          ]),
+        ]),
+      ),
+    );
+    document.body.innerHTML = article(
+      "sample_user",
+      "1000000000000000002",
+      '<div data-testid="videoPlayer"><video></video></div>',
+    );
+    at(document.querySelector("video"));
+    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-video"));
+  });
+
+  it("動画の要素があるのに URL がないと data_missing（見本）", () => {
+    document.body.innerHTML = article("u", "5", '<div data-testid="videoPlayer"><video></video></div>');
+    at(document.querySelector("video"));
+    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-data-missing"));
+  });
+
+  it("応答を取れていなくても、画面の画像から返す", () => {
+    document.body.innerHTML = article("u", "6", photoHtml("ZZZ"));
+    at(document.querySelector("img"));
+    const r = resolveAt(document, store, 1, 1);
+    expect(r).toMatchObject({ ok: true, hit: 0 });
+    if (r.ok) expect(r.post.media[0]?.url).toBe("https://pbs.twimg.com/media/ZZZ?format=jpg&name=orig");
+  });
+
+  it("本文など、メディアでないところは hit が null", () => {
+    store.ingest(wrap(tweet("7", [photo("AAA")])));
+    document.body.innerHTML = article("u", "7", `<p id="t">text</p>${photoHtml("AAA")}`);
+    at(document.getElementById("t"));
+    expect(resolveAt(document, store, 1, 1)).toMatchObject({ ok: true, hit: null });
+  });
+
+  it("投稿の外は no_post（見本）", () => {
+    document.body.innerHTML = "<div id='o'></div>";
+    at(document.getElementById("o"));
+    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("no-post"));
+  });
+
+  it("account が不正な status リンクは投稿として扱わない", () => {
+    document.body.innerHTML = `<article><a href="/a%2Fb/status/1"><time>1h</time></a><p id="t">x</p></article>`;
+    at(document.getElementById("t"));
+    expect(resolveAt(document, store, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+});
+
+describe("newItems / refresh", () => {
+  beforeEach(() => (document.body.innerHTML = ""));
+
+  it("ピルがなければ 0、refresh は reload", () => {
+    expect(newItems(document)).toBe(0);
+    expect(refresh(document)).toBe("reload");
+  });
+
+  it("件数を数え、refresh で押す", () => {
+    document.body.innerHTML = '<div role="button"><span data-testid="pillLabel">12 件のポストを表示</span></div>';
+    expect(newItems(document)).toBe(12);
+    let clicked = 0;
+    document.querySelector("div")!.addEventListener("click", () => clicked++);
+    expect(refresh(document)).toBe("done");
+    expect(clicked).toBe(1);
+  });
+
+  it("件数のない文言は 1、英語の文言も読む", () => {
+    document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
+    expect(newItems(document)).toBe(1);
+    document.body.innerHTML = '<div role="button">Show 1,204 posts</div>';
+    expect(newItems(document)).toBe(1204);
+  });
+});
+
+describe("右クリックの取り返し", () => {
+  it("サイトのリスナーに右ボタンのイベントが届かず、左ボタンは届く", () => {
+    takeBackRightClick(window);
+    const seen: string[] = [];
+    for (const t of ["contextmenu", "mousedown", "pointerdown", "mouseup", "pointerup"]) {
+      document.addEventListener(t, (e) => seen.push(`${t}:${(e as MouseEvent).button}`), true);
+    }
+    const fire = (type: string, button: number) =>
+      document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, button }));
+    fire("contextmenu", 2);
+    fire("mousedown", 2);
+    fire("mouseup", 2);
+    fire("mousedown", 0);
+    expect(seen).toEqual(["mousedown:0"]);
+  });
+});
+
+describe("hookNetwork", () => {
+  it("fetch の GraphQL 応答を取り込み、応答はそのまま返す", async () => {
+    const store = new PostStore();
+    const body = wrap(tweet("11", [photo("FFF")]));
+    const fakeWin = {
+      fetch: async () => new Response(body),
+      XMLHttpRequest: window.XMLHttpRequest,
+    } as unknown as Window & typeof globalThis;
+    hookNetwork(fakeWin, store);
+    const res = await fakeWin.fetch("https://x.com/i/api/graphql/abc/HomeTimeline");
+    expect(await res.text()).toBe(body);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.get("11")).toHaveLength(1);
+    await fakeWin.fetch("https://x.com/i/api/1.1/other.json");
+    expect(store.size).toBe(1);
+  });
+});
