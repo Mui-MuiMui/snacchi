@@ -17,6 +17,7 @@ use windows::{
 
 use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
 use crate::lifecycle::Lifecycle;
+use crate::scheduler;
 use crate::state::AppState;
 use crate::workspace::{ColumnId, SiteId};
 
@@ -588,6 +589,109 @@ pub(super) fn poll_page_status(id: &ColumnId) {
             })),
         );
     }
+}
+
+/// 自動更新と新着確認。`tick` から呼ばれる。何をいつするかは `scheduler::due` が決める
+pub(super) fn run_scheduler(id: &ColumnId) {
+    let job = with(|h| {
+        let now = std::time::Instant::now();
+        let e = h.entry_mut(id)?;
+        let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
+        let wv = e.view().map(|v| (v.generation, v.wv.clone()));
+        let ready = wv.is_some()
+            && !e.suspended
+            && !e.page.loading
+            && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
+        let actions = scheduler::due(&mut e.timer, auto, notify, ready, now);
+        if auto.is_none() && !notify {
+            e.page.new_items = 0; // オフにしたらバッジも消す
+        }
+        Some((wv, actions))
+    });
+    emit_status(id);
+    let Some((Some((generation, wv)), actions)) = job else {
+        return;
+    };
+    for action in actions {
+        match action {
+            scheduler::Action::Refresh => run_refresh(id, generation, &wv),
+            scheduler::Action::CheckNewItems => check_new_items(id, generation, &wv),
+        }
+    }
+}
+
+fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    let id = id.clone();
+    let target = wv.clone();
+    unsafe {
+        let _ = wv.ExecuteScript(
+            &HSTRING::from(scheduler::REFRESH_SCRIPT),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
+                if err.is_err() || scheduler::should_reload(&result) {
+                    let current = with(|h| {
+                        h.entry(&id)
+                            .and_then(|e| e.view())
+                            .is_some_and(|v| v.generation == generation)
+                    });
+                    if current {
+                        let _ = target.Reload();
+                    }
+                }
+                Ok(())
+            })),
+        );
+    }
+}
+
+fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    let id = id.clone();
+    unsafe {
+        let _ = wv.ExecuteScript(
+            &HSTRING::from(scheduler::NEW_ITEMS_SCRIPT),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
+                let Some(count) = err
+                    .is_ok()
+                    .then(|| scheduler::parse_count(&result))
+                    .flatten()
+                else {
+                    return Ok(());
+                };
+                let seen = with(|h| {
+                    let e = h.entry_mut(&id)?;
+                    if !e.view().is_some_and(|v| v.generation == generation) {
+                        return None;
+                    }
+                    let notify = e.column.notify;
+                    let o = scheduler::observe(&mut e.timer, count, notify);
+                    e.page.new_items = o.count;
+                    Some((o, e.column.site))
+                });
+                if let Some((o, site)) = seen {
+                    emit_status(&id);
+                    if o.notify {
+                        notify_new_items(site, o.count);
+                    }
+                }
+                Ok(())
+            })),
+        );
+    }
+}
+
+fn notify_new_items(site: SiteId, count: u32) {
+    use tauri_plugin_notification::NotificationExt;
+    let Some(app) = super::app() else { return };
+    let name = match site {
+        SiteId::X => "X",
+        SiteId::Pommu => "Pommu",
+        SiteId::Chiact => "Chiact",
+    };
+    let _ = app
+        .notification()
+        .builder()
+        .title(name)
+        .body(format!("新着 {count} 件"))
+        .show();
 }
 
 // ---------------------------------------------------------------- 休止・再開・破棄

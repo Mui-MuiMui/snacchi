@@ -1,0 +1,337 @@
+//! 自動更新と新着確認のタイマー（architecture.md §4.1、§4.4。要件 F6）。
+//! 時計も WebView も読まない純粋な処理だけを置く。呼び出しは `site_host` がする。
+//!
+//! - 自動更新：カラムが開いているページに対してだけ行う。ユーザーが開いていないページは巡回しない（F6-2）
+//! - 新着確認：自動更新か通知がオンのカラムで、一定間隔でアダプタの `newItems()` を呼ぶ
+//! - 通知：新着の数が前回より増えたときだけ（初回の読み取りは基準にするだけ）
+
+use std::time::{Duration, Instant};
+
+use crate::workspace::Column;
+
+/// 新着を確かめる間隔
+pub const CHECK_EVERY: Duration = Duration::from_secs(30);
+
+/// 自動更新か通知がオンのカラム。動かし続けるので、休止も破棄もしない（`lifecycle::step` の `pinned`）
+pub fn pinned(c: &Column) -> bool {
+    c.auto_refresh_secs.is_some() || c.notify
+}
+
+/// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Timer {
+    last_refresh: Option<Instant>,
+    last_check: Option<Instant>,
+    /// 前回読み取った新着の数。まだ読んでいなければ `None`
+    count: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// アダプタの `refresh()` を呼ぶ。結果が `reload` なら再読み込みする
+    Refresh,
+    /// アダプタの `newItems()` を呼ぶ
+    CheckNewItems,
+}
+
+/// いま何をするか。`ready` は、WebView があって読み込みが終わっているか。
+/// 動かせないときは何も返さず、時計も進めない
+pub fn due(
+    t: &mut Timer,
+    auto_refresh_secs: Option<u32>,
+    notify: bool,
+    ready: bool,
+    now: Instant,
+) -> Vec<Action> {
+    if auto_refresh_secs.is_none() && !notify {
+        *t = Timer::default(); // オフにしたら、次にオンにしたときは基準から取り直す
+        return vec![];
+    }
+    if !ready {
+        return vec![];
+    }
+    // オンにして最初に見たときを起点にする（すぐには更新しない）
+    let last_refresh = *t.last_refresh.get_or_insert(now);
+    let last_check = *t.last_check.get_or_insert(now);
+
+    if let Some(secs) = auto_refresh_secs {
+        if now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into()) {
+            t.last_refresh = Some(now);
+            // 確認の番と重なったら更新を先にする。確認は次の呼び出しで行う（更新が短くても確認は止まらない）
+            return vec![Action::Refresh];
+        }
+    }
+    if now.saturating_duration_since(last_check) >= CHECK_EVERY {
+        t.last_check = Some(now);
+        return vec![Action::CheckNewItems];
+    }
+    vec![]
+}
+
+/// `refresh()` の結果。`done` 以外（アダプタがない、壊れた値）は再読み込みに倒す
+pub fn should_reload(json: &str) -> bool {
+    serde_json::from_str::<String>(json).map_or(true, |s| s != "done")
+}
+
+/// 新着を数える式。アダプタがないときは `null`。`ExecuteScript` が値を JSON にして返すので、値をそのまま返す
+pub const NEW_ITEMS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
+    if (!a || a.protocol !== 1) return null; \
+    try { return a.newItems(); } catch (e) { return null; } })()";
+
+/// `refresh()` を呼ぶ式。アダプタがないときは `reload`
+pub const REFRESH_SCRIPT: &str = "(() => { const a = window.__snacchi; \
+    if (!a || a.protocol !== 1) return \"reload\"; \
+    try { return a.refresh(); } catch (e) { return \"reload\"; } })()";
+
+/// `newItems()` の結果。非負の整数以外は「読めなかった」
+pub fn parse_count(json: &str) -> Option<u32> {
+    let n = serde_json::from_str::<serde_json::Value>(json)
+        .ok()?
+        .as_u64()?;
+    Some(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// 読み取りの結果
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Observed {
+    /// いまの新着の数
+    pub count: u32,
+    /// 通知を出すべきか
+    pub notify: bool,
+}
+
+pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
+    let increased = t.count.is_some_and(|prev| count > prev);
+    t.count = Some(count);
+    Observed {
+        count,
+        notify: notify && increased,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::{ColumnId, ColumnWidth, ProfileId, SiteId};
+
+    fn at(base: Instant, secs: u64) -> Instant {
+        base + Duration::from_secs(secs)
+    }
+
+    fn col(auto: Option<u32>, notify: bool) -> Column {
+        Column {
+            id: ColumnId("c".into()),
+            site: SiteId::X,
+            profile: ProfileId("p".into()),
+            url: "https://x.com/home".into(),
+            width: ColumnWidth::Normal,
+            auto_refresh_secs: auto,
+            notify,
+        }
+    }
+
+    #[test]
+    fn pinned_means_auto_refresh_or_notify() {
+        assert!(!pinned(&col(None, false)));
+        assert!(pinned(&col(Some(60), false)));
+        assert!(pinned(&col(None, true)));
+    }
+
+    #[test]
+    fn a_pinned_column_is_never_suspended_or_discarded() {
+        use crate::lifecycle::{step, Lifecycle, LifecycleConfig, LifecycleEvent};
+        let cfg = LifecycleConfig {
+            suspend_after: Duration::from_secs(300),
+            discard_after: Duration::from_secs(1800),
+        };
+        let t0 = Instant::now();
+        let hidden = Lifecycle::Hidden { since: t0 };
+        for c in [col(Some(60), false), col(None, true)] {
+            let (next, fx) = step(
+                &hidden,
+                pinned(&c),
+                LifecycleEvent::Tick(at(t0, 99999)),
+                &cfg,
+            );
+            assert_eq!((next, fx), (hidden, vec![]));
+        }
+        let c = col(None, false);
+        assert_ne!(
+            step(
+                &hidden,
+                pinned(&c),
+                LifecycleEvent::Tick(at(t0, 99999)),
+                &cfg
+            )
+            .0,
+            hidden
+        );
+    }
+
+    #[test]
+    fn nothing_runs_when_both_are_off_and_the_timer_resets() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        observe(&mut t, 3, false);
+        assert_eq!(due(&mut t, None, false, true, t0), vec![]);
+        assert_eq!(t, Timer::default());
+    }
+
+    #[test]
+    fn the_first_look_is_a_starting_point_not_a_refresh() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        assert_eq!(due(&mut t, Some(60), false, true, t0), vec![]);
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 59)),
+            vec![Action::CheckNewItems]
+        );
+    }
+
+    #[test]
+    fn refresh_runs_at_its_interval_and_the_check_keeps_its_own_pace() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), false, true, t0);
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 30)),
+            vec![Action::CheckNewItems]
+        );
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 60)),
+            vec![Action::Refresh]
+        );
+        // 確認の番と重なったときは更新が先で、確認は次の呼び出しに回る
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 61)),
+            vec![Action::CheckNewItems]
+        );
+        assert_eq!(due(&mut t, Some(60), false, true, at(t0, 62)), vec![]);
+    }
+
+    #[test]
+    fn a_refresh_interval_shorter_than_the_check_does_not_starve_the_check() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(10), false, true, t0);
+        let mut checks = 0;
+        for k in 1..=24 {
+            // 5 秒ごとの呼び出し。2 分間
+            if due(&mut t, Some(10), false, true, at(t0, 5 * k)).contains(&Action::CheckNewItems) {
+                checks += 1;
+            }
+        }
+        assert!(checks >= 3, "{checks}");
+    }
+
+    #[test]
+    fn notify_only_columns_check_but_never_refresh() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, None, true, true, t0);
+        assert_eq!(due(&mut t, None, true, true, at(t0, 29)), vec![]);
+        assert_eq!(
+            due(&mut t, None, true, true, at(t0, 30)),
+            vec![Action::CheckNewItems]
+        );
+        assert_eq!(due(&mut t, None, true, true, at(t0, 59)), vec![]);
+        assert_eq!(
+            due(&mut t, None, true, true, at(t0, 60)),
+            vec![Action::CheckNewItems]
+        );
+    }
+
+    #[test]
+    fn a_column_that_is_not_ready_waits_without_losing_its_turn() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), false, true, t0);
+        assert_eq!(due(&mut t, Some(60), false, false, at(t0, 600)), vec![]);
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 601)),
+            vec![Action::Refresh]
+        );
+    }
+
+    #[test]
+    fn a_clock_that_goes_backwards_does_not_panic() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), true, true, at(t0, 100));
+        assert_eq!(due(&mut t, Some(60), true, true, t0), vec![]);
+    }
+
+    #[test]
+    fn only_done_skips_the_reload() {
+        assert!(!should_reload("\"done\""));
+        assert!(should_reload("\"reload\""));
+        assert!(should_reload("null"));
+        assert!(should_reload("garbage"));
+        assert!(should_reload("\"other\""));
+    }
+
+    #[test]
+    fn counts_must_be_non_negative_integers() {
+        assert_eq!(parse_count("0"), Some(0));
+        assert_eq!(parse_count("12"), Some(12));
+        assert_eq!(parse_count("99999999999"), Some(u32::MAX));
+        for bad in ["null", "-1", "1.5", "\"3\"", "true", "", "x"] {
+            assert_eq!(parse_count(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn notifies_only_when_the_count_goes_up() {
+        let mut t = Timer::default();
+        // 最初の読み取りは基準。すでに 5 件あっても通知しない
+        assert_eq!(
+            observe(&mut t, 5, true),
+            Observed {
+                count: 5,
+                notify: false
+            }
+        );
+        assert_eq!(
+            observe(&mut t, 5, true),
+            Observed {
+                count: 5,
+                notify: false
+            }
+        );
+        assert_eq!(
+            observe(&mut t, 7, true),
+            Observed {
+                count: 7,
+                notify: true
+            }
+        );
+        // 減ったあとの増加は、減った値からの増加として通知する
+        assert_eq!(
+            observe(&mut t, 0, true),
+            Observed {
+                count: 0,
+                notify: false
+            }
+        );
+        assert_eq!(
+            observe(&mut t, 1, true),
+            Observed {
+                count: 1,
+                notify: true
+            }
+        );
+    }
+
+    #[test]
+    fn the_badge_updates_but_nothing_is_shown_when_notify_is_off() {
+        let mut t = Timer::default();
+        observe(&mut t, 0, false);
+        assert_eq!(
+            observe(&mut t, 4, false),
+            Observed {
+                count: 4,
+                notify: false
+            }
+        );
+    }
+}
