@@ -30,6 +30,7 @@ pub fn run() {
                 .ok_or("main ウィンドウがありません")?;
             let main = HWND(window.hwnd()?.0);
             site_host::init(app.handle(), main, &workspace);
+            site_host::listen_for_notification_clicks(app.handle());
 
             let handle = app.handle().clone();
             window.on_window_event(move |event| match event {
