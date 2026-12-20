@@ -16,6 +16,7 @@
 mod adapters;
 mod container;
 mod context_menu;
+mod cookies;
 mod env;
 pub mod layout;
 mod menu;
@@ -36,6 +37,7 @@ use crate::state::AppState;
 use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 
 use container::{Applied, Container};
+pub(crate) use cookies::cookie_header;
 use layout::{Placement, PxRect};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
