@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "post": {
+    "site": "x",
+    "postId": "1000000000000000002",
+    "account": "sample_user",
+    "url": "https://x.com/sample_user/status/1000000000000000002",
+    "media": [
+      {
+        "kind": "video",
+        "index": 0,
+        "mediaId": "13_2000000000000000001",
+        "url": "https://video.twimg.com/ext_tw_video/2000000000000000001/pu/vid/avc1/1280x720/sample-high.mp4",
+        "ext": "mp4"
+      }
+    ]
+  },
+  "hit": 0
+}
