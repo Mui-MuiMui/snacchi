@@ -48,12 +48,6 @@ impl SiteId {
             SiteId::Chiact => &["cdn.private.chiact.net"],
         }
     }
-
-    /// 画像・動画の保存の項目を出してよいか。Chiact は規約を確かめてユーザーが判断するまで出さない（要件 F5-8、Issue #9）。
-    /// URL のコピーはこの設定にかかわらず出せる
-    pub fn save_allowed(&self) -> bool {
-        !matches!(self, SiteId::Chiact)
-    }
 }
 
 #[cfg(test)]
@@ -61,10 +55,8 @@ mod tests {
     use super::SiteId;
 
     #[test]
-    fn chiact_hosts_and_save_gate() {
+    fn chiact_hosts() {
         assert_eq!(SiteId::Chiact.home_url(), "https://chiact.net/home");
         assert_eq!(SiteId::Chiact.media_hosts(), &["cdn.private.chiact.net"]);
-        assert!(!SiteId::Chiact.save_allowed());
-        assert!(SiteId::X.save_allowed() && SiteId::Pommu.save_allowed());
     }
 }
