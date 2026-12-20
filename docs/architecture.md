@@ -134,6 +134,7 @@ export interface AdapterApi {
 
 - カラムのサイトは決まっているので、アダプタはサイトごとに別ファイル（`dist/x.js` など）にし、そのサイトのものだけを注入する
 - 注入はページの読み込み開始時（WebView2 の `AddScriptToExecuteOnDocumentCreated`、Android の `addDocumentStartJavaScript`）。API の応答を横取りするために必要
+- **右クリックの取り返し**：サイトが右クリックを横取りして自前のメニューを出すと、WebView2 は `ContextMenuRequested` を出さない（X は画像の上でこれをする）。その場合、アダプタは `window` に capture 段階のリスナーを置き、`contextmenu` と右ボタンの押下・解放で `stopImmediatePropagation()` を呼ぶ。アダプタはサイトのスクリプトより先に動くので、サイトの処理より先に止められる。サイト独自の右クリックメニュー（X の「写真をポスト」など）は出なくなる。2026-12-20 に試作の X で確かめた
 - アプリはアダプタを次の形で呼ぶ。アダプタがないときや約束のバージョンが違うときも、必ず JSON が返る
 
 ```js
