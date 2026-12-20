@@ -135,13 +135,21 @@ fn notice(app: &AppHandle, column: &ColumnId, message: String) {
 pub fn request_save(app: &AppHandle, req: SaveRequest) {
     let settings = app.state::<AppState>().snapshot().settings;
     let Some(root) = resolve_save_root(app, &settings.save_root) else {
-        return notice(app, &req.column, "保存先のフォルダを決められませんでした".into());
+        return notice(
+            app,
+            &req.column,
+            "保存先のフォルダを決められませんでした".into(),
+        );
     };
     let files = match plan(&req, &root, &settings.filename_template, &today()) {
         Ok(f) if !f.is_empty() => f,
         Ok(_) => return notice(app, &req.column, "保存するものがありません".into()),
         Err(e) => {
-            return notice(app, &req.column, format!("ファイル名の規則が使えません（{e}）"))
+            return notice(
+                app,
+                &req.column,
+                format!("ファイル名の規則が使えません（{e}）"),
+            )
         }
     };
     let app = app.clone();
@@ -265,25 +273,56 @@ mod tests {
 
     #[test]
     fn all_images_skip_the_video_and_go_under_the_site_folder() {
-        let files = plan(&req(SaveSelection::AllImages), Path::new("R"), "{account}_{mediaId}", "20261220").unwrap();
+        let files = plan(
+            &req(SaveSelection::AllImages),
+            Path::new("R"),
+            "{account}_{mediaId}",
+            "20261220",
+        )
+        .unwrap();
         assert_eq!(names(&files), ["alice_AAA.jpg", "alice_BBB.png"]);
-        assert_eq!(files[0].dest, Path::new("R").join("X").join("alice_AAA.jpg"));
+        assert_eq!(
+            files[0].dest,
+            Path::new("R").join("X").join("alice_AAA.jpg")
+        );
     }
 
     #[test]
     fn one_and_video_pick_only_the_matching_kind() {
-        let one = plan(&req(SaveSelection::One(1)), Path::new("R"), "{account}_{mediaId}", "d").unwrap();
+        let one = plan(
+            &req(SaveSelection::One(1)),
+            Path::new("R"),
+            "{account}_{mediaId}",
+            "d",
+        )
+        .unwrap();
         assert_eq!(names(&one), ["alice_BBB.png"]);
         // 画像の番号に動画は選べない
-        assert!(plan(&req(SaveSelection::One(2)), Path::new("R"), "{n}", "d").unwrap().is_empty());
+        assert!(
+            plan(&req(SaveSelection::One(2)), Path::new("R"), "{n}", "d")
+                .unwrap()
+                .is_empty()
+        );
         // 画像 ID のない動画は {postId}_{n}（n は 1 から）
-        let v = plan(&req(SaveSelection::Video(2)), Path::new("R"), "{account}_{mediaId}", "d").unwrap();
+        let v = plan(
+            &req(SaveSelection::Video(2)),
+            Path::new("R"),
+            "{account}_{mediaId}",
+            "d",
+        )
+        .unwrap();
         assert_eq!(names(&v), ["alice_99_3.mp4"]);
     }
 
     #[test]
     fn bad_template_is_reported() {
-        assert!(plan(&req(SaveSelection::AllImages), Path::new("R"), "{nope}", "d").is_err());
+        assert!(plan(
+            &req(SaveSelection::AllImages),
+            Path::new("R"),
+            "{nope}",
+            "d"
+        )
+        .is_err());
     }
 
     #[test]
@@ -291,9 +330,18 @@ mod tests {
         let p = Some(PathBuf::from("D:/x/a.jpg"));
         assert_eq!(summary(1, 1, 0, None, p.clone()), "保存しました：a.jpg");
         assert_eq!(summary(1, 0, 1, None, p.clone()), "保存済みです：a.jpg");
-        assert_eq!(summary(3, 2, 1, None, p.clone()), "2 件を保存しました（1 件は保存済み）");
         assert_eq!(
-            summary(1, 0, 0, Some(("a.mp4".into(), DownloadError::Status(403))), None),
+            summary(3, 2, 1, None, p.clone()),
+            "2 件を保存しました（1 件は保存済み）"
+        );
+        assert_eq!(
+            summary(
+                1,
+                0,
+                0,
+                Some(("a.mp4".into(), DownloadError::Status(403))),
+                None
+            ),
             "a.mp4 を保存できませんでした（サーバーが 403 を返しました）"
         );
     }

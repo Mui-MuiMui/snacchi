@@ -47,11 +47,18 @@ pub fn ensure() {
 fn start_creating() -> Result<(), String> {
     let dir = user_data_dir().ok_or("保存先のフォルダを決められません")?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let options = CoreWebView2EnvironmentOptions::default();
+    // 動作確認用（debug ビルドだけ）。WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS は枠の UI の WebView2 にも効いて
+    // 起動中の別の snacchi とぶつかるので、サイト用だけに渡す口を別に持つ
+    #[cfg(debug_assertions)]
+    if let Ok(args) = std::env::var("SNACCHI_SITE_BROWSER_ARGS") {
+        unsafe { options.set_additional_browser_arguments(args) };
+    }
     unsafe {
         CreateCoreWebView2EnvironmentWithOptions(
             PCWSTR::null(),
             &HSTRING::from(dir.as_os_str()),
-            &ICoreWebView2EnvironmentOptions::from(CoreWebView2EnvironmentOptions::default()),
+            &ICoreWebView2EnvironmentOptions::from(options),
             &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|err, env| {
                 match (err, env) {
                     (Ok(()), Some(env)) => ready(env),

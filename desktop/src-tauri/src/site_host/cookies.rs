@@ -15,10 +15,7 @@ pub(crate) fn cookie_header(
     url: &Url,
     done: impl FnOnce(Option<String>) + Send + 'static,
 ) {
-    let wv = with(|h| {
-        h.entry(column)
-            .and_then(|e| e.view().map(|v| v.wv.clone()))
-    });
+    let wv = with(|h| h.entry(column).and_then(|e| e.view().map(|v| v.wv.clone())));
     let Some(wv) = wv else { return done(None) };
     let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
     let finish = {

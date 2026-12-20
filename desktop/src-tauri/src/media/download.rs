@@ -43,6 +43,28 @@ pub enum DownloadError {
     Truncated,
 }
 
+/// 動作確認用（debug ビルドだけ）。`SNACCHI_MEDIA_ORIGIN=http://127.0.0.1:ポート` を付けると、
+/// 取得先のスキームとホストをそこへ差し替える。ログインの要る実サイトを使わずに通しで確かめるため
+#[cfg(debug_assertions)]
+fn request_url(url: &Url) -> Url {
+    let Some(origin) = std::env::var("SNACCHI_MEDIA_ORIGIN")
+        .ok()
+        .and_then(|o| Url::parse(&o).ok())
+    else {
+        return url.clone();
+    };
+    let mut u = url.clone();
+    let _ = u.set_scheme(origin.scheme());
+    let _ = u.set_host(origin.host_str());
+    let _ = u.set_port(origin.port());
+    u
+}
+
+#[cfg(not(debug_assertions))]
+fn request_url(url: &Url) -> Url {
+    url.clone()
+}
+
 fn part_path(dest: &Path) -> PathBuf {
     let mut s = dest.as_os_str().to_owned();
     s.push(".part");
@@ -89,7 +111,8 @@ fn fetch_into(
         .timeout_connect(CONNECT_TIMEOUT)
         .timeout_read(READ_TIMEOUT)
         .build();
-    let mut req = agent.get(job.url.as_str());
+    let url = request_url(&job.url);
+    let mut req = agent.get(url.as_str());
     if let Some(c) = &job.cookies {
         req = req.set("Cookie", c);
     }
@@ -164,16 +187,15 @@ mod tests {
                     }
                     head.push_str(&line);
                 }
-                let path = head
-                    .split_whitespace()
-                    .nth(1)
-                    .unwrap_or("/")
-                    .to_string();
+                let path = head.split_whitespace().nth(1).unwrap_or("/").to_string();
                 log.lock().unwrap().push(head.clone());
                 let _ = stream.write_all(&handler(&path, &head));
             }
         });
-        (Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap(), seen)
+        (
+            Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap(),
+            seen,
+        )
     }
 
     fn ok(body: &[u8]) -> Vec<u8> {
@@ -238,7 +260,10 @@ mod tests {
         });
         let dir = tmp("404");
         let dest = dir.join("a.jpg");
-        assert_eq!(run(&job(&base, "a", dest.clone())), Err(DownloadError::Status(404)));
+        assert_eq!(
+            run(&job(&base, "a", dest.clone())),
+            Err(DownloadError::Status(404))
+        );
         assert!(!dest.exists() && !part_path(&dest).exists());
         fs::remove_dir_all(dir).unwrap();
     }
@@ -254,7 +279,10 @@ mod tests {
         assert!(!dest.exists() && !part_path(&dest).exists());
         // 直したサーバーでやり直せば保存できる（やり直しても同じ結果）
         let (base2, _) = serve(|_, _| ok(b"complete"));
-        assert!(matches!(run(&job(&base2, "a", dest.clone())), Ok(DownloadOutcome::Saved(_))));
+        assert!(matches!(
+            run(&job(&base2, "a", dest.clone())),
+            Ok(DownloadOutcome::Saved(_))
+        ));
         fs::remove_dir_all(dir).unwrap();
     }
 
