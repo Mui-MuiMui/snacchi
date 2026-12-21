@@ -13,13 +13,13 @@ import { SiteMark } from "./SiteMark";
 type Props = { workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void; onClose: () => void };
 
 const VARS = ["{site}", "{account}", "{postId}", "{mediaId}", "{n}", "{date}"];
-const SAMPLE: Record<string, string> = { "{site}": "X", "{account}": "hobby_acct", "{postId}": "1790001", "{mediaId}": "F9xQ2aBc", "{n}": "1", "{date}": "20261220" };
+const SAMPLE: Record<string, string> = { "{site}": "x", "{account}": "hobby_acct", "{postId}": "1790001", "{mediaId}": "F9xQ2aBc", "{n}": "1", "{date}": "20261220" };
 const SUSPEND = [60, 180, 300, 600, 900];
 const DISCARD = [600, 1800, 3600, 7200];
 const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 分ごと"], [300, "5 分ごと"], [900, "15 分ごと"]];
 const THEMES: Array<[Theme, string]> = [["light", "ライト"], ["dark", "ダーク"], ["system", "OS に合わせる"]];
 
-const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) => s.replaceAll(k, v), tpl) + ".jpg";
+const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) => s.replaceAll(k, v), tpl).replaceAll("/", "\\") + ".jpg";
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? `${secs / 3600} 時間` : secs % 60 === 0 ? `${secs / 60} 分` : `${secs} 秒`);
 
 /** 設定。カラムの場所に全面で出すので、サイトのページは隠す */
@@ -62,7 +62,7 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
                 <button key={v} type="button" className="chip-button" onClick={() => { const t = template + v; setTemplate(t); update({ filename_template: t }); }}>{v}</button>
               ))}
             </div>
-            <div className="example">例：{SITE_NAME.x}\{fileExample(template)}</div>
+            <div className="example">例：{fileExample(template)}</div>
           </section>
           <section aria-labelledby="s-mem">
             <h2 id="s-mem">メモリ</h2>
