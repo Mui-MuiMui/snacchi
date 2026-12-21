@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
-import type { ColumnWidth } from "../bindings/ColumnWidth";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
@@ -20,16 +19,19 @@ type Props = {
   failed?: boolean;
   onApply: (cmd: WorkspaceCommand) => void;
   onNavigate: (action: NavigateAction) => void;
-  /** ヘッダーを別のカラムの上に落としたとき、落とされたカラムの位置へ動かす */
-  onReorder?: (draggedId: string) => void;
+  /** 幅をドラッグしている間の幅（px）。離すまで保存はしない */
+  widthPx?: number;
+  /** 並べ替えのドラッグの様子。`state` は持ち上げているカラム、`drop` は落とす位置の線 */
+  drag?: { state?: "dragging"; drop?: "before" | "after" };
+  /** ヘッダーのつかみ口に付けるポインタのイベント（並べ替え） */
+  titleProps?: React.HTMLAttributes<HTMLDivElement>;
 };
 
-const WIDTHS: Array<[ColumnWidth, string]> = [["narrow", "狭い"], ["normal", "標準"], ["wide", "広い"]];
 const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 分ごと"], [300, "5 分ごと"], [900, "15 分ごと"]];
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
 
-export function ColumnFrame({ column, profileName, status, notice, progress, failed, onApply, onNavigate, onReorder }: Props) {
+export function ColumnFrame({ column, profileName, status, notice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   useOverlay(menuOpen);
@@ -40,12 +42,11 @@ export function ColumnFrame({ column, profileName, status, notice, progress, fai
 
   return (
     <section
-      className="column" data-kind={kind} data-width={column.width} aria-label={profileName}
-      onDragOver={onReorder ? (e) => e.preventDefault() : undefined}
-      onDrop={onReorder ? (e) => onReorder(e.dataTransfer.getData("text/plain")) : undefined}
+      className="column" data-kind={kind} data-column={column.id} data-dragging={drag?.state} data-drop={drag?.drop}
+      style={{ width: widthPx ?? column.width_px }} aria-label={profileName}
     >
       <header className="column-header">
-        <div className="column-title" draggable={onReorder !== undefined} onDragStart={(e) => e.dataTransfer.setData("text/plain", column.id)}>
+        <div className="column-title" {...titleProps}>
           <SiteMark site={column.site} size={22} />
           <span className="column-name">{profileName}</span>
           {status?.account && <span className="column-account" title="ページにログインしているアカウント">@{status.account}</span>}
@@ -134,12 +135,6 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
 
   return (
     <div className="menu" role="menu" ref={ref}>
-      <div className="menu-label">幅</div>
-      <div className="menu-row" role="group" aria-label="幅">
-        {WIDTHS.map(([w, label]) => (
-          <button key={w} type="button" role="menuitemradio" aria-checked={column.width === w} onClick={() => onApply({ type: "set_column_width", id: column.id, width: w })}>{label}</button>
-        ))}
-      </div>
       <div className="menu-label">自動更新</div>
       <div className="menu-row wrap" role="group" aria-label="自動更新">
         {REFRESH.map(([secs, label]) => (

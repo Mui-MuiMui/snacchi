@@ -5,8 +5,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::{
-    Column, ColumnId, ColumnWidth, Profile, ProfileId, Settings, SiteId, Workspace,
-    WorkspaceCommand,
+    clamp_column_width, Column, ColumnId, Profile, ProfileId, Settings, SiteId, Workspace,
+    WorkspaceCommand, COLUMN_WIDTH_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
 
@@ -91,8 +91,9 @@ impl Workspace {
                 self.columns.insert(to_i, col);
                 Ok(vec![Change::ColumnMoved { id, to }])
             }
-            WorkspaceCommand::SetColumnWidth { id, width } => {
-                self.update_column(&id, |c| set(&mut c.width, width))
+            WorkspaceCommand::SetColumnWidth { id, width_px } => {
+                let width_px = clamp_column_width(width_px);
+                self.update_column(&id, |c| set(&mut c.width_px, width_px))
             }
             WorkspaceCommand::SetAutoRefresh { id, every_secs } => {
                 if every_secs == Some(0) {
@@ -173,7 +174,7 @@ impl Workspace {
             url: site.home_url().to_string(),
             site,
             profile,
-            width: ColumnWidth::Normal,
+            width_px: COLUMN_WIDTH_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
         };
@@ -286,6 +287,7 @@ fn next_id<'a>(prefix: &str, existing: impl Iterator<Item = &'a str>) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::{COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN};
 
     fn ws_with_profile() -> (Workspace, ProfileId) {
         let mut ws = Workspace::default();
@@ -417,19 +419,29 @@ mod tests {
         let ch = ws
             .apply(WorkspaceCommand::SetColumnWidth {
                 id: a.clone(),
-                width: ColumnWidth::Wide,
+                width_px: 500,
             })
             .unwrap();
-        assert!(
-            matches!(&ch[..], [Change::ColumnUpdated { column }] if column.width == ColumnWidth::Wide)
-        );
+        assert!(matches!(&ch[..], [Change::ColumnUpdated { column }] if column.width_px == 500));
         assert_eq!(
             ws.apply(WorkspaceCommand::SetColumnWidth {
                 id: a.clone(),
-                width: ColumnWidth::Wide
+                width_px: 500
             }),
             Ok(vec![])
         );
+        ws.apply(WorkspaceCommand::SetColumnWidth {
+            id: a.clone(),
+            width_px: 1,
+        })
+        .unwrap();
+        assert_eq!(ws.columns[0].width_px, COLUMN_WIDTH_MIN);
+        ws.apply(WorkspaceCommand::SetColumnWidth {
+            id: a.clone(),
+            width_px: 99999,
+        })
+        .unwrap();
+        assert_eq!(ws.columns[0].width_px, COLUMN_WIDTH_MAX);
         ws.apply(WorkspaceCommand::SetAutoRefresh {
             id: a.clone(),
             every_secs: Some(60),

@@ -14,9 +14,9 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
   const columns: Column[] = [
     ...base.columns,
-    { id: "c3", site: "x", profile: "p3", url: "https://x.com/home", width: "normal", auto_refresh_secs: null, notify: false },
-    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width: "normal", auto_refresh_secs: null, notify: false },
-    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width: "narrow", auto_refresh_secs: null, notify: false },
+    { id: "c3", site: "x", profile: "p3", url: "https://x.com/home", width_px: 380, auto_refresh_secs: null, notify: false },
+    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, auto_refresh_secs: null, notify: false },
+    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, auto_refresh_secs: null, notify: false },
   ];
   const profiles = [
     ...base.profiles,
@@ -54,14 +54,14 @@ export function createMockBackend(): Backend {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
     switch (cmd.type) {
       case "add_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width: "normal", auto_refresh_secs: null, notify: false }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, auto_refresh_secs: null, notify: false }] };
       case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
       case "move_column": {
         const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
         const [m] = list.splice(i, 1); if (m) list.splice(cmd.to, 0, m);
         return { ...ws, columns: list };
       }
-      case "set_column_width": return { ...ws, columns: cols((c) => ({ ...c, width: cmd.width }), cmd.id) };
+      case "set_column_width": return { ...ws, columns: cols((c) => ({ ...c, width_px: cmd.width_px }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
