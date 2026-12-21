@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::Workspace;
+use super::{clamp_column_width, Workspace, COLUMN_WIDTH_DEFAULT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -38,10 +38,34 @@ pub fn load(path: &Path) -> Result<Workspace, LoadError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Workspace::default()),
         Err(e) => return Err(e.into()),
     };
-    let mut ws: Workspace = serde_json::from_str(&text)?;
+    let mut value: serde_json::Value = serde_json::from_str(&text)?;
+    migrate_column_widths(&mut value);
+    let mut ws: Workspace = serde_json::from_value(value)?;
+    for c in &mut ws.columns {
+        c.width_px = clamp_column_width(c.width_px);
+    }
     check_consistency(&ws)?;
     ws.raise_profile_seq();
     Ok(ws)
+}
+
+/// 古い版は幅を `"width": "narrow" | "normal" | "wide"` で保存していた。300 / 380 / 480 px の `width_px` に直す
+/// （読めずに設定が消えないように）。読めない値は既定の幅にする
+fn migrate_column_widths(value: &mut serde_json::Value) {
+    let Some(columns) = value.get_mut("columns").and_then(|c| c.as_array_mut()) else {
+        return;
+    };
+    for c in columns.iter_mut().filter_map(|c| c.as_object_mut()) {
+        let Some(old) = c.remove("width") else {
+            continue;
+        };
+        let px = match old.as_str() {
+            Some("narrow") => 300,
+            Some("wide") => 480,
+            _ => COLUMN_WIDTH_DEFAULT,
+        };
+        c.entry("width_px").or_insert(px.into());
+    }
 }
 
 pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
@@ -150,6 +174,60 @@ mod tests {
         })
         .unwrap();
         assert_ne!(ws.profiles[0].id, p);
+    }
+
+    #[test]
+    fn old_file_with_named_widths_loads_as_px() {
+        let d = dir("legacy-width");
+        fs::create_dir_all(&d).unwrap();
+        let path = d.join("workspace.json");
+        let mut ws = sample();
+        let base = ws.columns[0].clone();
+        for i in 0..3 {
+            let mut c = base.clone();
+            c.id = crate::workspace::ColumnId(format!("c{}", i + 10));
+            ws.columns.push(c);
+        }
+        let mut value = serde_json::to_value(&ws).unwrap();
+        for (c, name) in value["columns"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .skip(1)
+            .zip(["narrow", "normal", "wide"])
+        {
+            let o = c.as_object_mut().unwrap();
+            o.remove("width_px");
+            o.insert("width".into(), name.into());
+        }
+        fs::write(&path, value.to_string()).unwrap();
+        let loaded = load(&path).unwrap();
+        let px: Vec<u32> = loaded.columns.iter().skip(1).map(|c| c.width_px).collect();
+        assert_eq!(px, vec![300, 380, 480]);
+    }
+
+    #[test]
+    fn out_of_range_width_is_clamped_on_load() {
+        let d = dir("clamp-width");
+        fs::create_dir_all(&d).unwrap();
+        let path = d.join("workspace.json");
+        let mut value = serde_json::to_value(sample()).unwrap();
+        value["columns"][0]["width_px"] = 5.into();
+        fs::write(&path, value.to_string()).unwrap();
+        assert_eq!(
+            load(&path).unwrap().columns[0].width_px,
+            crate::workspace::COLUMN_WIDTH_MIN
+        );
+    }
+
+    #[test]
+    fn width_limits_match_the_design_tokens() {
+        let t: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../design/tokens.json")).unwrap();
+        let w = &t["size"]["column-width"];
+        assert_eq!(w["min"], crate::workspace::COLUMN_WIDTH_MIN);
+        assert_eq!(w["max"], crate::workspace::COLUMN_WIDTH_MAX);
+        assert_eq!(w["default"], crate::workspace::COLUMN_WIDTH_DEFAULT);
     }
 
     #[test]

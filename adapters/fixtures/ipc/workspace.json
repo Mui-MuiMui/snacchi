@@ -5,7 +5,7 @@
       "site": "x",
       "profile": "p1",
       "url": "https://x.com/home",
-      "width": "normal",
+      "width_px": 380,
       "auto_refresh_secs": 300,
       "notify": true
     },
@@ -14,7 +14,7 @@
       "site": "pommu",
       "profile": "p2",
       "url": "https://pommu.example/",
-      "width": "wide",
+      "width_px": 480,
       "auto_refresh_secs": null,
       "notify": false
     }

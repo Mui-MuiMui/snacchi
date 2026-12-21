@@ -112,7 +112,7 @@ pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::{ColumnId, ColumnWidth, ProfileId, SiteId};
+    use crate::workspace::{ColumnId, ProfileId, SiteId};
 
     fn at(base: Instant, secs: u64) -> Instant {
         base + Duration::from_secs(secs)
@@ -124,7 +124,7 @@ mod tests {
             site: SiteId::X,
             profile: ProfileId("p".into()),
             url: "https://x.com/home".into(),
-            width: ColumnWidth::Normal,
+            width_px: 380,
             auto_refresh_secs: auto,
             notify,
         }

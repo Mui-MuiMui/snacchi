@@ -203,7 +203,7 @@ pub struct Column {
     pub site: SiteId,
     pub profile: ProfileId,
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
-    pub width: ColumnWidth,     // Narrow / Normal / Wide（または px。デザインで決める）
+    pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
 }
@@ -223,7 +223,7 @@ pub enum WorkspaceCommand {
     AddColumn { site: SiteId, profile: ProfileId },
     RemoveColumn { id: ColumnId },
     MoveColumn { id: ColumnId, to: usize },
-    SetColumnWidth { id: ColumnId, width: ColumnWidth },
+    SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
     CreateProfile { site: SiteId, name: String },
@@ -239,6 +239,8 @@ impl Workspace {
 
 - `apply` は純粋な処理で、`Change`（カラムの追加・削除など）を返す。`site_host` は `Change` を見て WebView を作ったり消したりする
 - 保存は一時ファイルに書いてから置き換える。途中で落ちても壊れたファイルが残らない
+- 幅は px の数値（下限 240・上限 960・既定 380。`design/tokens.json` の `size.column-width` と同じ値で、テストで突き合わせる）。古い保存ファイルの `"width": "narrow" | "normal" | "wide"` は、読み込み時に 300 / 380 / 480 px の `width_px` に直す
+- 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
 - 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
 
 ### 4.3 枠の UI との境界（`commands.rs`）

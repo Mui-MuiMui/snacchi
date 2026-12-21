@@ -19,13 +19,13 @@ pub struct ColumnId(pub String);
 #[ts(export)]
 pub struct ProfileId(pub String);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum ColumnWidth {
-    Narrow,
-    Normal,
-    Wide,
+/// カラム幅（px）の下限・上限・既定。`design/tokens.json` の `size.column-width` と同じ値（テストで突き合わせる）
+pub const COLUMN_WIDTH_MIN: u32 = 240;
+pub const COLUMN_WIDTH_MAX: u32 = 960;
+pub const COLUMN_WIDTH_DEFAULT: u32 = 380;
+
+pub fn clamp_column_width(px: u32) -> u32 {
+    px.clamp(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -46,7 +46,8 @@ pub struct Column {
     pub profile: ProfileId,
     /// 最後に開いていた URL。破棄後の復元にも使う
     pub url: String,
-    pub width: ColumnWidth,
+    /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
+    pub width_px: u32,
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
@@ -117,7 +118,7 @@ pub enum WorkspaceCommand {
     },
     SetColumnWidth {
         id: ColumnId,
-        width: ColumnWidth,
+        width_px: u32,
     },
     SetAutoRefresh {
         id: ColumnId,
