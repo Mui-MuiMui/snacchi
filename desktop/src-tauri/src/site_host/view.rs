@@ -162,9 +162,9 @@ unsafe fn configure(
         wv.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new({
                 let id = key.clone();
-                move |_, args| match args {
-                    Some(args) => on_navigation_starting(&id, generation, &args),
-                    None => Ok(()),
+                move |wv, args| match (wv, args) {
+                    (Some(wv), Some(args)) => on_navigation_starting(&id, generation, &wv, &args),
+                    _ => Ok(()),
                 }
             })),
             &mut token,
@@ -224,9 +224,9 @@ unsafe fn configure(
         wv.add_NewWindowRequested(
             &NewWindowRequestedEventHandler::create(Box::new({
                 let id = key.clone();
-                move |_, args| match args {
-                    Some(args) => on_new_window(&id, generation, &args),
-                    None => Ok(()),
+                move |wv, args| match (wv, args) {
+                    (Some(wv), Some(args)) => on_new_window(&id, generation, &wv, &args),
+                    _ => Ok(()),
                 }
             })),
             &mut token,
@@ -350,6 +350,7 @@ fn site_of(id: &ColumnId) -> Option<SiteId> {
 unsafe fn on_navigation_starting(
     id: &ColumnId,
     generation: u64,
+    wv: &ICoreWebView2,
     args: &ICoreWebView2NavigationStartingEventArgs,
 ) -> windows::core::Result<()> {
     unsafe {
@@ -386,7 +387,7 @@ unsafe fn on_navigation_starting(
                     hit
                 })
             });
-        let cancel = match policy::classify(site, &uri) {
+        let cancel = match policy::classify(site, current_url(wv).as_deref(), &uri) {
             LinkTarget::InColumn => false,
             LinkTarget::Block => true,
             LinkTarget::External(url) if user.as_bool() && !redirected.as_bool() && !own => {
@@ -405,6 +406,15 @@ unsafe fn on_navigation_starting(
         }
     }
     Ok(())
+}
+
+/// カラムが今開いている URL
+unsafe fn current_url(wv: &ICoreWebView2) -> Option<String> {
+    unsafe {
+        let mut p = PWSTR::null();
+        wv.Source(&mut p).ok()?;
+        Some(take_pwstr(p))
+    }
 }
 
 unsafe fn on_navigation_completed(
@@ -493,6 +503,7 @@ pub(super) fn remember_url(id: &ColumnId, url: &str) {
 unsafe fn on_new_window(
     id: &ColumnId,
     generation: u64,
+    wv: &ICoreWebView2,
     args: &ICoreWebView2NewWindowRequestedEventArgs,
 ) -> windows::core::Result<()> {
     unsafe {
@@ -511,7 +522,7 @@ unsafe fn on_new_window(
         let Some(site) = site_of(id) else {
             return Ok(());
         };
-        match policy::classify(site, &uri) {
+        match policy::classify(site, current_url(wv).as_deref(), &uri) {
             LinkTarget::InColumn => {
                 if let Some(v) = with(|h| h.entry(id).and_then(|e| e.view().cloned())) {
                     if v.generation == generation {

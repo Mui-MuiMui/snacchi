@@ -4,6 +4,31 @@
 
 use super::SiteId;
 
+/// ログインの入口。`host` はサブドメインも含み、`path_prefix` が空ならパスは問わない
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoginEntrance {
+    pub host: &'static str,
+    pub path_prefix: &'static str,
+}
+
+const CHIACT_LOGIN_ENTRANCES: &[LoginEntrance] = &[
+    LoginEntrance::host("accounts.clip-studio.com"),
+    LoginEntrance::host("accounts.google.com"),
+    LoginEntrance {
+        host: "x.com",
+        path_prefix: "/i/oauth2/",
+    },
+];
+
+impl LoginEntrance {
+    const fn host(host: &'static str) -> Self {
+        Self {
+            host,
+            path_prefix: "",
+        }
+    }
+}
+
 impl SiteId {
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -28,6 +53,16 @@ impl SiteId {
             SiteId::X => &["x.com", "twitter.com"],
             SiteId::Pommu => &["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"], // ログインは DLsite のログイン画面を経由する
             SiteId::Chiact => &["chiact.net"],
+        }
+    }
+
+    /// ログインの入口（ホストとパスの先頭）。サイトのホストの外にあるが、ここへの移動はカラムの中で開く。
+    /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
+    pub fn login_entrances(&self) -> &'static [LoginEntrance] {
+        match self {
+            SiteId::X | SiteId::Pommu => &[],
+            // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
+            SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
         }
     }
 
@@ -68,5 +103,14 @@ mod tests {
     fn chiact_hosts() {
         assert_eq!(SiteId::Chiact.home_url(), "https://chiact.net/home");
         assert_eq!(SiteId::Chiact.media_hosts(), &["cdn.private.chiact.net"]);
+        let hosts: Vec<_> = SiteId::Chiact
+            .login_entrances()
+            .iter()
+            .map(|e| e.host)
+            .collect();
+        assert_eq!(
+            hosts,
+            ["accounts.clip-studio.com", "accounts.google.com", "x.com"]
+        );
     }
 }
