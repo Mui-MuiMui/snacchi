@@ -3,14 +3,14 @@
 //! 右クリックで選ばれた保存の命令（`request_save`）を、保存するファイルの一覧（`plan`）にして、
 //! そのカラムのプロファイルの Cookie を取り、別スレッドでダウンロードする。
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::adapter_bridge::{MediaKind, MediaRef, PostRef};
 use crate::ipc::{event, DownloadProgress, Notice};
 use crate::state::AppState;
-use crate::workspace::{ColumnId, SiteId};
+use crate::workspace::ColumnId;
 
 pub mod download;
 pub mod filename;
@@ -44,15 +44,8 @@ pub struct PlannedFile {
     pub dest: PathBuf,
     pub file_name: String,
     pub kind: MediaKind,
-}
-
-/// サイトごとのサブフォルダ名（F5-4）
-fn site_folder(site: SiteId) -> &'static str {
-    match site {
-        SiteId::X => "X",
-        SiteId::Pommu => "Pommu",
-        SiteId::Chiact => "Chiact",
-    }
+    /// 取得した WebP を PNG に変えて保存する
+    pub webp_to_png: bool,
 }
 
 fn selected(post: &PostRef, selection: SaveSelection) -> Vec<&MediaRef> {
@@ -73,18 +66,20 @@ fn selected(post: &PostRef, selection: SaveSelection) -> Vec<&MediaRef> {
     }
 }
 
-/// 保存先とファイル名を決める。`date` は `YYYYMMDD`
+/// 保存先とファイル名を決める。`date` は `YYYYMMDD`。
+/// 規則の `/` はフォルダの区切り。どの保存先も `save_root` の下に収まる
 pub fn plan(
     req: &SaveRequest,
     save_root: &Path,
     template: &str,
     date: &str,
 ) -> Result<Vec<PlannedFile>, TemplateError> {
-    let dir = save_root.join(site_folder(req.post.site));
     selected(&req.post, req.selection)
         .into_iter()
         .map(|m| {
-            let file_name = render_filename(
+            // Pommu の画像は WebP でしか取れない。保存するときに PNG にする
+            let webp_to_png = m.kind == MediaKind::Image && m.ext.eq_ignore_ascii_case("webp");
+            let rel = render_filename(
                 template,
                 &FilenameVars {
                     site: req.post.site,
@@ -93,14 +88,34 @@ pub fn plan(
                     media_id: m.media_id.clone(),
                     n: m.index as u32 + 1,
                     date: date.to_string(),
-                    ext: m.ext.clone(),
+                    ext: if webp_to_png {
+                        "png".into()
+                    } else {
+                        m.ext.clone()
+                    },
                 },
             )?;
+            let mut dest = save_root.to_path_buf();
+            let mut file_name = String::new();
+            for seg in rel.split('/') {
+                // 部分は render_filename が整えているが、外に出ないことをここでも確かめる
+                let mut comps = Path::new(seg).components();
+                match (comps.next(), comps.next()) {
+                    (Some(Component::Normal(_)), None) => {}
+                    _ => return Err(TemplateError::OutsideRoot),
+                }
+                dest.push(seg);
+                file_name = seg.to_string();
+            }
+            if !dest.starts_with(save_root) {
+                return Err(TemplateError::OutsideRoot);
+            }
             Ok(PlannedFile {
                 url: m.url.clone(),
-                dest: dir.join(&file_name),
+                dest,
                 file_name,
                 kind: m.kind.clone(),
+                webp_to_png,
             })
         })
         .collect()
@@ -179,6 +194,7 @@ fn run_all(
             dest: f.dest.clone(),
             cookies: cookies.clone(),
             referer: Some(referer.clone()),
+            webp_to_png: f.webp_to_png,
         };
         let show_progress = f.kind == MediaKind::Video;
         let result = download(&job, &mut |got, total| {
@@ -245,6 +261,7 @@ fn summary(
 mod tests {
     use super::*;
     use crate::adapter_bridge::{parse_resolve, Resolved};
+    use crate::workspace::SiteId;
 
     fn post() -> PostRef {
         let json = r#"{"ok":true,"post":{"site":"x","postId":"99","account":"alice",
@@ -272,7 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn all_images_skip_the_video_and_go_under_the_site_folder() {
+    fn all_images_skip_the_video_and_go_directly_under_the_root() {
         let files = plan(
             &req(SaveSelection::AllImages),
             Path::new("R"),
@@ -281,10 +298,66 @@ mod tests {
         )
         .unwrap();
         assert_eq!(names(&files), ["alice_AAA.jpg", "alice_BBB.png"]);
+        assert_eq!(files[0].dest, Path::new("R").join("alice_AAA.jpg"));
+        assert!(files.iter().all(|f| !f.webp_to_png));
+    }
+
+    #[test]
+    fn slash_in_the_template_makes_folders_under_the_root() {
+        let files = plan(
+            &req(SaveSelection::AllImages),
+            Path::new("R"),
+            "{site}/{account}/{mediaId}",
+            "d",
+        )
+        .unwrap();
+        assert_eq!(names(&files), ["AAA.jpg", "BBB.png"]);
         assert_eq!(
             files[0].dest,
-            Path::new("R").join("X").join("alice_AAA.jpg")
+            Path::new("R").join("x").join("alice").join("AAA.jpg")
         );
+    }
+
+    #[test]
+    fn destinations_never_leave_the_root() {
+        let mut r = req(SaveSelection::AllImages);
+        r.post.account = "..\\..\\evil/../x".into();
+        r.post.media[0].media_id = Some("/etc/passwd".into());
+        r.post.media[1].media_id = Some("C:\\win".into());
+        let root = Path::new("R");
+        for t in [
+            "{account}/{mediaId}",
+            "{site}/{account}_{mediaId}",
+            "C:/{mediaId}",
+            "{mediaId}",
+        ] {
+            for f in plan(&r, root, t, "d").unwrap() {
+                let rel = f.dest.strip_prefix(root).expect(t);
+                assert!(
+                    rel.components().all(|c| matches!(c, Component::Normal(_))),
+                    "{t}: {:?}",
+                    f.dest
+                );
+            }
+        }
+        for t in [
+            "/{mediaId}",
+            "../{mediaId}",
+            "a/../{mediaId}",
+            "a//b",
+            "{mediaId}/..",
+        ] {
+            assert!(plan(&r, root, t, "d").is_err(), "{t}");
+        }
+    }
+
+    #[test]
+    fn webp_images_are_planned_as_png() {
+        let mut r = req(SaveSelection::One(0));
+        r.post.media[0].ext = "webp".into();
+        let files = plan(&r, Path::new("R"), "{account}_{mediaId}", "d").unwrap();
+        assert_eq!(names(&files), ["alice_AAA.png"]);
+        assert!(files[0].webp_to_png);
     }
 
     #[test]

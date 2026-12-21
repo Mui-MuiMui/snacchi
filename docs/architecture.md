@@ -299,11 +299,13 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
 ### 4.6 保存（`media/`）
 
 ```rust
+/// `/` 区切りの相対パスを返す。規則の `/` がフォルダの区切り（変数の値の区切り文字は `_` にする）
 pub fn render_filename(template: &str, vars: &FilenameVars) -> Result<String, TemplateError>;
 
 pub struct DownloadJob {
     pub url: Url,
-    pub dest: PathBuf,              // save_root / サイト名 / ファイル名
+    pub dest: PathBuf,              // save_root の下。フォルダは規則の `/` で決まる
+    pub webp_to_png: bool,          // 取得した WebP を PNG にして置く
     pub cookies: Option<String>,    // そのカラムのプロファイルの Cookie
     pub referer: Option<String>,
 }
@@ -311,6 +313,8 @@ pub struct DownloadJob {
 pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 ```
 
+- 保存先は `save_root` + 規則の出力。既定の規則ではサイトごとのフォルダを作らない。`plan()` は各部分が通常の名前であること（`..`・ドライブ名・区切りを含まない）と、`save_root` の下に収まることを確かめる。`validate_template` は仮の値で組み立てて、空の部分・`.`・`..`・先頭の `/` を設定の保存前に弾く
+- Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける

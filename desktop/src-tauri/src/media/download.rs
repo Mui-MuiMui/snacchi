@@ -18,11 +18,13 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 #[derive(Debug, Clone)]
 pub struct DownloadJob {
     pub url: Url,
-    /// save_root / サイト名 / ファイル名
+    /// 保存先の完全なパス（save_root の下。フォルダは規則で決まる）
     pub dest: PathBuf,
     /// そのカラムのプロファイルの Cookie（`name=value; name=value`）
     pub cookies: Option<String>,
     pub referer: Option<String>,
+    /// 取得した WebP を PNG に変えてから `dest` に置く
+    pub webp_to_png: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub enum DownloadError {
     Io(String),
     #[error("途中で切れました")]
     Truncated,
+    #[error("画像を PNG に変えられませんでした（{0}）")]
+    Convert(String),
 }
 
 /// 動作確認用（debug ビルドだけ）。`SNACCHI_MEDIA_ORIGIN=http://127.0.0.1:ポート` を付けると、
@@ -83,7 +87,14 @@ pub fn download(
         fs::create_dir_all(dir).map_err(|e| DownloadError::Io(e.to_string()))?;
     }
     let part = part_path(&job.dest);
-    if let Err(e) = fetch_into(job, &part, on_progress) {
+    let fetched = fetch_into(job, &part, on_progress).and_then(|()| {
+        if job.webp_to_png {
+            webp_file_to_png(&part)
+        } else {
+            Ok(())
+        }
+    });
+    if let Err(e) = fetched {
         let _ = fs::remove_file(&part);
         return Err(e);
     }
@@ -99,6 +110,15 @@ pub fn download(
             Err(DownloadError::Io(e.to_string()))
         }
     }
+}
+
+/// `path` の WebP（非可逆も可）を、画素のまま PNG にして同じ場所へ書き直す
+fn webp_file_to_png(path: &Path) -> Result<(), DownloadError> {
+    let bytes = fs::read(path).map_err(|e| DownloadError::Io(e.to_string()))?;
+    let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::WebP)
+        .map_err(|e| DownloadError::Convert(e.to_string()))?;
+    img.save_with_format(path, image::ImageFormat::Png)
+        .map_err(|e| DownloadError::Convert(e.to_string()))
 }
 
 fn fetch_into(
@@ -220,11 +240,48 @@ mod tests {
             dest,
             cookies: None,
             referer: None,
+            webp_to_png: false,
         }
     }
 
     fn run(j: &DownloadJob) -> Result<DownloadOutcome, DownloadError> {
         download(j, &mut |_, _| {})
+    }
+
+    /// 1x1 の非可逆 WebP（`VP8 `）
+    const LOSSY_WEBP: &[u8] = &[
+        0x52, 0x49, 0x46, 0x46, 0x22, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+        0x20, 0x16, 0x00, 0x00, 0x00, 0x30, 0x01, 0x00, 0x9d, 0x01, 0x2a, 0x01, 0x00, 0x01, 0x00,
+        0x0e, 0xc0, 0xfe, 0x25, 0xa4, 0x00, 0x03, 0x70, 0x00, 0x00, 0x00, 0x00,
+    ];
+
+    #[test]
+    fn converts_lossy_webp_to_png_and_leaves_no_part() {
+        let (base, _) = serve(|_, _| ok(LOSSY_WEBP));
+        let dir = tmp("webp");
+        let dest = dir.join("sub").join("a.png");
+        let mut j = job(&base, "a", dest.clone());
+        j.webp_to_png = true;
+        assert_eq!(run(&j).unwrap(), DownloadOutcome::Saved(dest.clone()));
+        let bytes = fs::read(&dest).unwrap();
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+        let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
+        assert_eq!((img.width(), img.height()), (1, 1));
+        assert!(!part_path(&dest).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn broken_webp_is_an_error_and_leaves_nothing() {
+        let (base, _) = serve(|_, _| ok(b"not a webp"));
+        let dir = tmp("badwebp");
+        let dest = dir.join("a.png");
+        let mut j = job(&base, "a", dest.clone());
+        j.webp_to_png = true;
+        assert!(matches!(run(&j), Err(DownloadError::Convert(_))));
+        assert!(!dest.exists());
+        assert!(!part_path(&dest).exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

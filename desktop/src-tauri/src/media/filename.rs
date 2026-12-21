@@ -3,8 +3,10 @@
 //! 変数：`{site}` `{account}` `{postId}` `{mediaId}` `{n}` `{date}`。
 //! - 画像 ID がない（`media_id` が `None`）ときは `{mediaId}` を `{postId}_{n}` に置き換える。
 //!   既定の `{account}_{mediaId}` が `{account}_{postId}_{n}` になる
-//! - ファイル名に使えない文字は `_` にする。`/` や `\` が入っても、フォルダを作れる名前にはならない
-//! - 戻り値は拡張子つきのファイル名。拡張子は `vars.ext`（英数字以外は落とす）
+//! - 規則に書いた `/` はフォルダの区切りになる（`{site}/{account}_{mediaId}`）。
+//!   変数の値の中の `/` `\` は区切りにせず `_` にする。規則の中の `\` も `_` にする
+//! - 区切った各部分は同じ決まりで安全な名前にする。空・`.`・`..`・先頭の `/` は規則として受け付けない
+//! - 戻り値は `/` 区切りの相対パス。最後の部分が拡張子つきのファイル名。拡張子は `vars.ext`（英数字以外は落とす）
 
 use serde::Deserialize;
 
@@ -41,6 +43,10 @@ pub enum TemplateError {
     StrayBrace,
     #[error("ファイル名が空になります")]
     Empty,
+    #[error("フォルダ名が空になります（先頭の / や //、. や .. は使えません）")]
+    BadFolder,
+    #[error("保存先のフォルダの外に出ます")]
+    OutsideRoot,
 }
 
 impl TemplateError {
@@ -50,6 +56,8 @@ impl TemplateError {
             Self::Unclosed => "unclosed",
             Self::StrayBrace => "stray_brace",
             Self::Empty => "empty",
+            Self::BadFolder => "bad_folder",
+            Self::OutsideRoot => "outside_root",
         }
     }
 }
@@ -107,9 +115,18 @@ fn parse(template: &str) -> Result<Vec<Part<'_>>, TemplateError> {
     Ok(parts)
 }
 
-/// 設定を保存する前の検査用。変数の綴りと括弧だけを見る
+/// 設定を保存する前の検査用。仮の値で組み立てて、括弧・変数の綴り・フォルダの区切りを見る
 pub fn validate_template(template: &str) -> Result<(), TemplateError> {
-    parse(template).map(|_| ())
+    let sample = FilenameVars {
+        site: SiteId::X,
+        account: "a".into(),
+        post_id: "1".into(),
+        media_id: Some("m".into()),
+        n: 1,
+        date: "20000101".into(),
+        ext: "jpg".into(),
+    };
+    render_filename(template, &sample).map(|_| ())
 }
 
 fn sanitize(s: &str) -> String {
@@ -124,36 +141,66 @@ fn sanitize(s: &str) -> String {
         .collect()
 }
 
+/// 1 つの部分（フォルダ名か、拡張子の前のファイル名）を整える
+fn finish_segment(raw: &str, err: TemplateError) -> Result<String, TemplateError> {
+    let cut: String = raw.chars().take(MAX_STEM_CHARS).collect();
+    // Windows は末尾の . と空白を落とす。`.` `..` はここで空になる
+    let mut seg = cut.trim_end_matches(['.', ' ']).to_string();
+    if seg.is_empty() {
+        return Err(err);
+    }
+    let base = seg.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if RESERVED.contains(&base.as_str()) {
+        seg.insert(0, '_');
+    }
+    Ok(seg)
+}
+
+/// 規則から `/` 区切りの相対パスを作る。各部分は `_` 置換・予約名・長さの決まりを通す
 pub fn render_filename(template: &str, vars: &FilenameVars) -> Result<String, TemplateError> {
-    let mut stem = String::new();
+    // 規則の `/` だけが区切り。変数の値は区切りを含められない
+    let mut segments = vec![String::new()];
     for part in parse(template)? {
+        if let Part::Text(t) = part {
+            for (i, piece) in t.split('/').enumerate() {
+                if i > 0 {
+                    segments.push(String::new());
+                }
+                segments
+                    .last_mut()
+                    .expect("never empty")
+                    .push_str(&sanitize(piece));
+            }
+            continue;
+        }
+        let cur = segments.last_mut().expect("never empty");
         match part {
-            Part::Text(t) => stem.push_str(&sanitize(t)),
-            Part::Var(Var::Site) => stem.push_str(vars.site.as_str()),
-            Part::Var(Var::Account) => stem.push_str(&sanitize(&vars.account)),
-            Part::Var(Var::PostId) => stem.push_str(&sanitize(&vars.post_id)),
+            Part::Text(_) => unreachable!(),
+            Part::Var(Var::Site) => cur.push_str(vars.site.as_str()),
+            Part::Var(Var::Account) => cur.push_str(&sanitize(&vars.account)),
+            Part::Var(Var::PostId) => cur.push_str(&sanitize(&vars.post_id)),
             Part::Var(Var::MediaId) => match &vars.media_id {
-                Some(id) => stem.push_str(&sanitize(id)),
+                Some(id) => cur.push_str(&sanitize(id)),
                 None => {
-                    stem.push_str(&sanitize(&vars.post_id));
-                    stem.push('_');
-                    stem.push_str(&vars.n.to_string());
+                    cur.push_str(&sanitize(&vars.post_id));
+                    cur.push('_');
+                    cur.push_str(&vars.n.to_string());
                 }
             },
-            Part::Var(Var::N) => stem.push_str(&vars.n.to_string()),
-            Part::Var(Var::Date) => stem.push_str(&sanitize(&vars.date)),
+            Part::Var(Var::N) => cur.push_str(&vars.n.to_string()),
+            Part::Var(Var::Date) => cur.push_str(&sanitize(&vars.date)),
         }
     }
 
-    let stem: String = stem.chars().take(MAX_STEM_CHARS).collect();
-    // Windows は末尾の . と空白を落とす
-    let mut stem = stem.trim_end_matches(['.', ' ']).to_string();
-    if stem.is_empty() {
-        return Err(TemplateError::Empty);
-    }
-    let base = stem.split('.').next().unwrap_or("").to_ascii_uppercase();
-    if RESERVED.contains(&base.as_str()) {
-        stem.insert(0, '_');
+    let last = segments.len() - 1;
+    let mut out = Vec::with_capacity(segments.len());
+    for (i, raw) in segments.iter().enumerate() {
+        let err = if i == last {
+            TemplateError::Empty
+        } else {
+            TemplateError::BadFolder
+        };
+        out.push(finish_segment(raw, err)?);
     }
 
     let ext: String = vars
@@ -161,11 +208,12 @@ pub fn render_filename(template: &str, vars: &FilenameVars) -> Result<String, Te
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .collect();
-    Ok(if ext.is_empty() {
-        stem
-    } else {
-        format!("{stem}.{ext}")
-    })
+    if !ext.is_empty() {
+        let file = out.last_mut().expect("never empty");
+        file.push('.');
+        file.push_str(&ext);
+    }
+    Ok(out.join("/"))
 }
 
 #[cfg(test)]
@@ -215,14 +263,96 @@ mod tests {
     #[test]
     fn forbidden_characters_become_underscores() {
         assert_eq!(
-            render_filename("a/b:c?{account}", &vars()).unwrap(),
-            "a_b_c_alice.jpg"
+            render_filename("a:b?{account}", &vars()).unwrap(),
+            "a_b_alice.jpg"
         );
+        assert_eq!(render_filename("a\\b", &vars()).unwrap(), "a_b.jpg");
         let v = FilenameVars {
             account: "..\\evil".into(),
             ..vars()
         };
         assert_eq!(render_filename("{account}", &v).unwrap(), ".._evil.jpg");
+    }
+
+    #[test]
+    fn slash_in_template_makes_folders() {
+        assert_eq!(
+            render_filename("{site}/{account}_{mediaId}", &vars()).unwrap(),
+            "x/alice_MID.jpg"
+        );
+        assert_eq!(
+            render_filename("{account}/{date}/{n}", &vars()).unwrap(),
+            "alice/20261220/2.jpg"
+        );
+        // 予約名はフォルダにも効く。末尾のドットを落とした結果が空なら受け付けない
+        assert_eq!(render_filename("aux/{n}", &vars()).unwrap(), "_aux/2.jpg");
+        assert_eq!(
+            render_filename("./{n}", &vars()),
+            Err(TemplateError::BadFolder)
+        );
+    }
+
+    #[test]
+    fn slashes_in_values_never_separate() {
+        let v = FilenameVars {
+            account: "../../evil/x\\y".into(),
+            post_id: "a/b".into(),
+            media_id: Some("c/d".into()),
+            date: "/".into(),
+            ..vars()
+        };
+        assert_eq!(
+            render_filename("{account}/{postId}_{mediaId}{date}", &v).unwrap(),
+            ".._.._evil_x_y/a_b_c_d_.jpg"
+        );
+    }
+
+    #[test]
+    fn value_that_is_only_dots_is_rejected() {
+        for bad in ["..", ".", " . "] {
+            let v = FilenameVars {
+                account: bad.into(),
+                ..vars()
+            };
+            assert_eq!(
+                render_filename("{account}/{n}", &v),
+                Err(TemplateError::BadFolder),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn bad_folders_are_rejected() {
+        for t in [
+            "/{n}", "a//{n}", "./{n}", "../{n}", "a/../{n}", "a/ ./{n}", "{n}/..", "/",
+        ] {
+            let r = validate_template(t);
+            assert!(
+                matches!(r, Err(TemplateError::BadFolder | TemplateError::Empty)),
+                "{t:?} -> {r:?}"
+            );
+        }
+        // 末尾の / はファイル名が空
+        assert_eq!(validate_template("a/"), Err(TemplateError::Empty));
+        assert_eq!(validate_template("/a"), Err(TemplateError::BadFolder));
+    }
+
+    #[test]
+    fn drive_names_cannot_make_absolute_paths() {
+        assert_eq!(render_filename("C:/x/{n}", &vars()).unwrap(), "C_/x/2.jpg");
+        let v = FilenameVars {
+            account: "D:".into(),
+            ..vars()
+        };
+        assert_eq!(render_filename("{account}/x", &v).unwrap(), "D_/x.jpg");
+    }
+
+    #[test]
+    fn validate_accepts_folder_templates() {
+        assert!(validate_template("{site}/{account}_{mediaId}").is_ok());
+        assert!(validate_template("{account}_{mediaId}").is_ok());
+        assert!(validate_template("{nope}/a").is_err());
     }
 
     #[test]
