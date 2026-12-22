@@ -179,6 +179,17 @@ describe("newItems / refresh", () => {
     expect(clicked).toBe(1);
   });
 
+  it("押しても残っている部品は、次は押さずに reload。新しい部品はまた押す", () => {
+    document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
+    let clicked = 0;
+    document.querySelector("div")!.addEventListener("click", () => clicked++);
+    expect(refresh(document)).toBe("done");
+    expect(refresh(document)).toBe("reload");
+    expect(clicked).toBe(1);
+    document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
+    expect(refresh(document)).toBe("done");
+  });
+
   it("件数のない文言は 1、英語の文言も読む", () => {
     document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
     expect(newItems(document)).toBe(1);

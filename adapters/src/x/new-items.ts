@@ -1,3 +1,5 @@
+import { pressPill } from "../common/pill";
+
 // タイムラインの上に出る「新しいポストを表示」「N 件のポストを表示」の部品。
 // 文言と部品の属性は X の画面に依存する。実機での確認は #6。
 const LABEL = /新しいポスト|件のポストを表示|Show (new|\d[\d,]*) posts?/i;
@@ -17,8 +19,5 @@ export function newItems(doc: Document): number {
 }
 
 export function refresh(doc: Document): "done" | "reload" {
-  const pill = findPill(doc);
-  if (!pill) return "reload";
-  pill.click();
-  return "done";
+  return pressPill(findPill(doc));
 }

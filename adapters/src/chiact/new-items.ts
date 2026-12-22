@@ -1,3 +1,5 @@
+import { pressPill } from "../common/pill";
+
 // 新着の部品。ゲストの画面には出ないので、文言は推測。ログインして確かめる（#9 のコメント）
 const LABEL = /新着|新しい(作品|投稿)/;
 
@@ -16,8 +18,5 @@ export function newItems(doc: Document): number {
 }
 
 export function refresh(doc: Document): "done" | "reload" {
-  const pill = findPill(doc);
-  if (!pill) return "reload";
-  pill.click();
-  return "done";
+  return pressPill(findPill(doc));
 }
