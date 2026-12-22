@@ -256,6 +256,7 @@ describe("hookNetwork", () => {
     const store = new PostStore();
     const body = wrap(tweet("11", [photo("FFF")]));
     const fakeWin = {
+      location: window.location,
       fetch: async () => new Response(body),
       XMLHttpRequest: window.XMLHttpRequest,
     } as unknown as Window & typeof globalThis;

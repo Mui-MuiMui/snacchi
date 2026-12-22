@@ -1,4 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
+import type { PostStore } from "./store";
 
 // 調べた Chiact の画面（2026-12-20、ゲストで確認）：
 // - フィードの投稿は <article data-signed-image-post-uuid="<uuid>" data-post-id="<数値>">
@@ -6,7 +7,7 @@ import type { MediaRef, PostRef, ResolveResult } from "../protocol";
 // - 画像は https://cdn.private.chiact.net/posts/<postId>/media/<mediaId>/<種類>/<ハッシュ>?…署名。
 //   種類は thumbnail_timeline_960 や original。署名つきで期限があり、種類を差し替えられない
 // - 画像の上に data-testid="image-save-guard-overlay" の透明画像が重なっている
-// - アカウント名（ID）は画面に出ていない（表示名だけ）。ブリッジは ASCII の ID しか通さないので、account は "chiact" の固定にする
+// - アカウント名（ID）は画面に出ていない（表示名だけ）。ページが受け取ったデータから読む（store.ts）。分からなければ "chiact" にする
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEDIA = /^\/posts\/(\d+)\/media\/(\d+)\/([^/]+)\/[^/]+$/;
 const CDN = "cdn.private.chiact.net";
@@ -23,7 +24,7 @@ function pagePostUuid(loc: Location): string | null {
   return q && UUID.test(q) ? q : null;
 }
 
-function mediaOf(img: HTMLImageElement, index: number): MediaRef | null {
+function mediaOf(img: HTMLImageElement, index: number, store?: PostStore): MediaRef | null {
   let u: URL;
   try {
     u = new URL(img.getAttribute("src") ?? "");
@@ -34,7 +35,7 @@ function mediaOf(img: HTMLImageElement, index: number): MediaRef | null {
   const mediaId = m?.[2];
   if (!m || !mediaId) return null;
   // 配信は avif。元画像の形式は画面から分からないので、アプリは拡張子を信用せず中身で決める
-  return { kind: "image", index, mediaId, url: u.href, ext: "avif" };
+  return { kind: "image", index, mediaId, url: store?.original(mediaId) ?? u.href, ext: "avif" };
 }
 
 function imagesIn(root: Element): HTMLImageElement[] {
@@ -43,7 +44,7 @@ function imagesIn(root: Element): HTMLImageElement[] {
   );
 }
 
-export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
+export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
   if (!/(^|\.)chiact\.net$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
   const el = doc.elementFromPoint(x, y);
   if (!el) return { ok: false, reason: "no_post" };
@@ -57,7 +58,7 @@ export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   const media: MediaRef[] = [];
   let hit: number | null = null;
   for (const img of imgs) {
-    const ref = mediaOf(img, media.length);
+    const ref = mediaOf(img, media.length, store);
     if (!ref || media.some((m) => m.mediaId === ref.mediaId)) continue;
     media.push(ref);
   }
@@ -67,7 +68,8 @@ export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   const underRef = under ? mediaOf(under, 0) : null;
   if (underRef) hit = media.find((m) => m.mediaId === underRef.mediaId)?.index ?? null;
 
-  const post: PostRef = { site: "chiact", postId: uuid, account: "chiact", url: postUrl(uuid), media };
+  const account = store.account(uuid.toLowerCase()) ?? "chiact";
+  const post: PostRef = { site: "chiact", postId: uuid, account, url: postUrl(uuid), media };
   return { ok: true, post, hit };
 }
 

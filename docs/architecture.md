@@ -318,6 +318,7 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 
 - 保存先は `save_root` + 規則の出力。既定の規則ではサイトごとのフォルダを作らない。`plan()` は各部分が通常の名前であること（`..`・ドライブ名・区切りを含まない）と、`save_root` の下に収まることを確かめる。`validate_template` は仮の値で組み立てて、空の部分・`.`・`..`・先頭の `/` を設定の保存前に弾く
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
+- Chiact の投稿者の ID は画面に出ないので、ページが受け取ったデータ（一覧の API の応答、投稿ページの埋め込み）から読む。分からないときは `chiact` にする。元のサイズの画像の URL は投稿ページのデータにだけあり、一覧から保存すると幅 960 px の縮小版になる
 - Chiact の画像は AVIF でしか取れない。AVIF を読む Rust の部品は C のライブラリが要るので、取得した中身をカラムのページに渡し、`createImageBitmap` と `OffscreenCanvas` で PNG にさせる（`site_host::run_in_page`）
 - 新着の数：X はサイトが出す部品を読む。Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
