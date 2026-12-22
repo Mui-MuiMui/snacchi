@@ -75,14 +75,6 @@ fn part_path(dest: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// `on_progress(受け取った量, 全体)` は間引いて呼ぶ。最後に必ず 1 度呼ぶ
-pub fn download(
-    job: &DownloadJob,
-    on_progress: &mut dyn FnMut(u64, Option<u64>),
-) -> Result<DownloadOutcome, DownloadError> {
-    store(job, |part| fetch_into(job, part, on_progress))
-}
-
 /// `fetch` に `.part` を書かせて、本名で置く。取り方（自分で取る、ページに取らせる）は `fetch` が決める
 pub fn store(
     job: &DownloadJob,
@@ -129,7 +121,8 @@ fn webp_file_to_png(path: &Path) -> Result<(), DownloadError> {
         .map_err(|e| DownloadError::Convert(e.to_string()))
 }
 
-fn fetch_into(
+/// 自分で取って `part` に書く。`on_progress(受け取った量, 全体)` は間引いて呼ぶ。最後に必ず 1 度呼ぶ
+pub fn fetch_into(
     job: &DownloadJob,
     part: &Path,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
@@ -253,7 +246,7 @@ mod tests {
     }
 
     fn run(j: &DownloadJob) -> Result<DownloadOutcome, DownloadError> {
-        download(j, &mut |_, _| {})
+        store(j, |part| fetch_into(j, part, &mut |_, _| {}))
     }
 
     /// 1x1 の非可逆 WebP（`VP8 `）
@@ -413,8 +406,9 @@ mod tests {
         let (base, _) = serve(move |_, _| ok(&body));
         let dir = tmp("progress");
         let mut events = Vec::new();
-        let out = download(&job(&base, "a", dir.join("v.mp4")), &mut |got, total| {
-            events.push((got, total))
+        let j = job(&base, "a", dir.join("v.mp4"));
+        let out = store(&j, |part| {
+            fetch_into(&j, part, &mut |got, total| events.push((got, total)))
         });
         assert!(matches!(out, Ok(DownloadOutcome::Saved(_))));
         assert_eq!(events.last(), Some(&(300_000, Some(300_000))));
