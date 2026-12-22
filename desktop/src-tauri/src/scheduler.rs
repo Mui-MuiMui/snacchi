@@ -22,13 +22,22 @@ pub fn pinned(c: &Column) -> bool {
 pub struct Timer {
     last_refresh: Option<Instant>,
     last_check: Option<Instant>,
+    /// 更新の番だったが、読んでいる途中などで見送った。次の呼び出しでまた試す
+    postponed: bool,
     /// 前回読み取った新着の数。まだ読んでいなければ `None`
     count: Option<u32>,
 }
 
+impl Timer {
+    /// 更新を見送った。間隔を待たず、次の呼び出しでまた試す
+    pub fn postpone(&mut self) {
+        self.postponed = true;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// アダプタの `refresh()` を呼ぶ。結果が `reload` なら再読み込みする
+    /// アダプタの `refresh()` を呼ぶ。結果は `parse_refreshed` で読む
     Refresh,
     /// アダプタの `newItems()` を呼ぶ
     CheckNewItems,
@@ -54,23 +63,42 @@ pub fn due(
     let last_refresh = *t.last_refresh.get_or_insert(now);
     let last_check = *t.last_check.get_or_insert(now);
 
+    let check_due = now.saturating_duration_since(last_check) >= CHECK_EVERY;
     if let Some(secs) = auto_refresh_secs {
-        if now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into()) {
+        let due = t.postponed
+            || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
+        // 見送りが続いている間も、新着の確認は止めない
+        if due && !(t.postponed && check_due) {
             t.last_refresh = Some(now);
+            t.postponed = false;
             // 確認の番と重なったら更新を先にする。確認は次の呼び出しで行う（更新が短くても確認は止まらない）
             return vec![Action::Refresh];
         }
     }
-    if now.saturating_duration_since(last_check) >= CHECK_EVERY {
+    if check_due {
         t.last_check = Some(now);
         return vec![Action::CheckNewItems];
     }
     vec![]
 }
 
-/// `refresh()` の結果。`done` 以外（アダプタがない、壊れた値）は再読み込みに倒す
-pub fn should_reload(json: &str) -> bool {
-    serde_json::from_str::<String>(json).map_or(true, |s| s != "done")
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refreshed {
+    /// アダプタがサイトの操作で更新した
+    Done,
+    /// アプリが再読み込みする
+    Reload,
+    /// 読んでいる途中か書きかけなので、見送る
+    Busy,
+}
+
+/// `refresh()` の結果。知らない値（アダプタがない、壊れた値）は再読み込みに倒す
+pub fn parse_refreshed(json: &str) -> Refreshed {
+    match serde_json::from_str::<String>(json).as_deref() {
+        Ok("done") => Refreshed::Done,
+        Ok("busy") => Refreshed::Busy,
+        _ => Refreshed::Reload,
+    }
 }
 
 /// 新着を数える式。アダプタがないときは `null`。`ExecuteScript` が値を JSON にして返すので、値をそのまま返す
@@ -225,6 +253,28 @@ mod tests {
     }
 
     #[test]
+    fn a_postponed_refresh_is_retried_soon_and_does_not_starve_the_check() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), false, true, t0);
+        let (mut refreshes, mut checks) = (0, 0);
+        for k in 1..=24 {
+            // 5 秒ごとの呼び出し。2 分間ずっと見送る
+            for a in due(&mut t, Some(60), false, true, at(t0, 5 * k)) {
+                match a {
+                    Action::Refresh => {
+                        refreshes += 1;
+                        t.postpone();
+                    }
+                    Action::CheckNewItems => checks += 1,
+                }
+            }
+        }
+        assert!(refreshes >= 9, "{refreshes}");
+        assert!(checks >= 3, "{checks}");
+    }
+
+    #[test]
     fn notify_only_columns_check_but_never_refresh() {
         let t0 = Instant::now();
         let mut t = Timer::default();
@@ -263,11 +313,11 @@ mod tests {
 
     #[test]
     fn only_done_skips_the_reload() {
-        assert!(!should_reload("\"done\""));
-        assert!(should_reload("\"reload\""));
-        assert!(should_reload("null"));
-        assert!(should_reload("garbage"));
-        assert!(should_reload("\"other\""));
+        assert_eq!(parse_refreshed("\"done\""), Refreshed::Done);
+        assert_eq!(parse_refreshed("\"busy\""), Refreshed::Busy);
+        for other in ["\"reload\"", "null", "garbage", "\"other\""] {
+            assert_eq!(parse_refreshed(other), Refreshed::Reload, "{other}");
+        }
     }
 
     #[test]

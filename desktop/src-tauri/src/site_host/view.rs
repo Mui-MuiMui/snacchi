@@ -17,7 +17,7 @@ use windows::{
 
 use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
 use crate::lifecycle::Lifecycle;
-use crate::scheduler;
+use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
 use crate::workspace::{ColumnId, SiteId};
 
@@ -638,16 +638,27 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
         let _ = wv.ExecuteScript(
             &HSTRING::from(scheduler::REFRESH_SCRIPT),
             &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
-                if err.is_err() || scheduler::should_reload(&result) {
-                    let current = with(|h| {
-                        h.entry(&id)
-                            .and_then(|e| e.view())
-                            .is_some_and(|v| v.generation == generation)
-                    });
-                    if current {
-                        let _ = target.Reload();
+                let refreshed = match err {
+                    Ok(()) => scheduler::parse_refreshed(&result),
+                    Err(_) => Refreshed::Reload,
+                };
+                let current = with(|h| {
+                    let Some(e) = h.entry_mut(&id) else {
+                        return false;
+                    };
+                    if !e.view().is_some_and(|v| v.generation == generation) {
+                        return false;
                     }
+                    match refreshed {
+                        Refreshed::Busy => e.timer.postpone(),
+                        Refreshed::Done | Refreshed::Reload => e.page.new_items = 0,
+                    }
+                    true
+                });
+                if current && refreshed == Refreshed::Reload {
+                    let _ = target.Reload();
                 }
+                emit_status(&id);
                 Ok(())
             })),
         );

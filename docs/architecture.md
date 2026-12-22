@@ -131,7 +131,7 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number;                             // 未読の新着の数
-  refresh(): "done" | "reload";                   // "reload" ならアプリが再読み込みする。前回押した部品が残っていれば、効かなかったので "reload"
+  refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
 ```
 

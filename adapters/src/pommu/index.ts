@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { refreshPage } from "../common/refresh";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { hookNetwork } from "./hooks";
 import { resolveAt } from "./resolve";
@@ -37,7 +38,7 @@ export function install(win: Window & typeof globalThis): void {
     },
     newItems: () => timeline.newItems(),
     // Pommu のタイムラインは自動更新されず、画面の操作で取り直せる箇所がない（同じタブを選び直してもキャッシュが出る）ので、再読み込みに任せる
-    refresh: () => "reload",
+    refresh: () => refreshPage(win.document),
   };
 }
 

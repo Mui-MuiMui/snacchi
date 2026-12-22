@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
 import { newItems, refresh } from "./new-items";
+import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
@@ -88,6 +89,7 @@ describe("resolveAt", () => {
 });
 
 describe("newItems / refresh", () => {
+  beforeEach(() => layout());
   it("新着の部品がなければ 0 と reload", () => {
     expect(newItems(document)).toBe(0);
     expect(refresh(document)).toBe("reload");

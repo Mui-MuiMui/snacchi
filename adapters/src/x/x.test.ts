@@ -1,11 +1,12 @@
 // @vitest-environment-options {"url":"https://x.com/home"}
 import { readFileSync } from "node:fs";
 import { resolve as pathResolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { newItems, refresh } from "./new-items";
+import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -163,7 +164,11 @@ describe("resolveAt", () => {
 });
 
 describe("newItems / refresh", () => {
-  beforeEach(() => (document.body.innerHTML = ""));
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    layout();
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("ピルがなければ 0、refresh は reload", () => {
     expect(newItems(document)).toBe(0);
@@ -177,6 +182,37 @@ describe("newItems / refresh", () => {
     document.querySelector("div")!.addEventListener("click", () => clicked++);
     expect(refresh(document)).toBe("done");
     expect(clicked).toBe(1);
+  });
+
+  it("見えていない部品は新着とみなさず、押さずに reload", () => {
+    document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
+    const pill = document.querySelector("div")!;
+    pill.addEventListener("click", () => { throw new Error("押してはいけない"); });
+    layout({ top: -80 });
+    expect(newItems(document)).toBe(0);
+    expect(refresh(document)).toBe("reload");
+    layout({ top: 60, visible: false });
+    expect(newItems(document)).toBe(0);
+    expect(refresh(document)).toBe("reload");
+  });
+
+  it("読んでいる途中は busy で、部品も押さない。先頭に戻れば更新する", () => {
+    document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
+    vi.stubGlobal("scrollY", 2000);
+    expect(refresh(document)).toBe("busy");
+    expect(newItems(document)).toBe(3);
+    vi.stubGlobal("scrollY", 0);
+    expect(refresh(document)).toBe("done");
+  });
+
+  it("書きかけの文があれば再読み込みせず busy。空の入力欄は気にしない", () => {
+    document.body.innerHTML = '<div contenteditable="true">\n</div><textarea></textarea>';
+    expect(refresh(document)).toBe("reload");
+    document.querySelector("div")!.textContent = "書きかけ";
+    expect(refresh(document)).toBe("busy");
+    document.querySelector("div")!.textContent = "";
+    document.querySelector("textarea")!.value = "返信";
+    expect(refresh(document)).toBe("busy");
   });
 
   it("押しても残っている部品は、次は押さずに reload。新しい部品はまた押す", () => {
