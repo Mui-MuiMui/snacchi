@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -33,6 +35,8 @@ import app.snacchi.AppState
 import app.snacchi.media.PostAction
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** カラムの中身。画面を開閉してもページを貼り直さず、同じものを動かす（貼り直すと、描き直すまで白くなる） */
 private typealias Bodies = (Column) -> @Composable (Boolean, Modifier) -> Unit
@@ -117,11 +121,17 @@ private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit)
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(!app.barHidden) { PhoneBar(app, current) { onMenu(current.id) } }
         NoticeBar(app.host(current))
-        Box(Modifier.fillMaxSize()) {
+        val at = columns.indexOf(current)
+        // 指が動くたびに全体を組み直さないように、出し入れが変わるときだけ読む
+        val side by remember { derivedStateOf { sign(app.drag).toInt() } }
+        Box(Modifier.fillMaxSize().clipToBounds()) {
             // 触った合図は一番上のカラムにだけ届くので、見せるカラムを一番上に置く
-            columns.forEach { c ->
-                val on = c.id == current.id
-                key(c.id) { bodies(c)(on, Modifier.fillMaxSize().zIndex(if (on) 1f else 0f)) }
+            columns.forEachIndexed { i, c ->
+                val place = i - at
+                val on = place == 0 || (place == 1 && side < 0) || (place == -1 && side > 0)
+                key(c.id) {
+                    bodies(c)(on, Modifier.fillMaxSize().zIndex(if (place == 0) 2f else if (on) 1f else 0f).graphicsLayer { translationX = if (on) app.drag + place * size.width else 0f })
+                }
             }
         }
     }
@@ -215,6 +225,8 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
     val width = fittedWidth(maxWidth, columns.size)
     val step = with(LocalDensity.current) { (width + GAP).toPx() }
     // 選んだときと、画面の幅が変わったときに、いまのカラムを見せる
+    SideEffect { app.overflowing = scroll.maxValue in 1 until Int.MAX_VALUE }
+    LaunchedEffect(app.nudge) { if (app.nudge.second != 0) scroll.animateScrollTo(((scroll.value / step).roundToInt() + app.nudge.second).coerceAtLeast(0).let { (it * step).toInt() }) }
     LaunchedEffect(app.reveal, width) { scroll.animateScrollTo((columns.indexOfFirst { it.id == app.currentId }.coerceAtLeast(0) * step).toInt()) }
     Row(Modifier.fillMaxSize().horizontalScroll(scroll), Arrangement.spacedBy(GAP)) {
         columns.forEach { c ->
