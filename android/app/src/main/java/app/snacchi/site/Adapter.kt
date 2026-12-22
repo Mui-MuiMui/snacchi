@@ -1,0 +1,101 @@
+package app.snacchi.site
+
+import app.snacchi.workspace.SiteId
+import java.net.URI
+import java.net.URISyntaxException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+/** アダプタが返す値の型（`adapters/src/protocol.ts`）と、その検査。ページの中で作られた値なので信用しない */
+@Serializable
+enum class MediaKind {
+    @SerialName("image") Image,
+    @SerialName("video") Video,
+}
+
+@Serializable
+data class MediaRef(val kind: MediaKind, val index: Int, val mediaId: String?, val url: String, val ext: String)
+
+@Serializable
+data class PostRef(val site: SiteId, val postId: String, val account: String, val url: String, val media: List<MediaRef>)
+
+@Serializable
+enum class FailReason {
+    @SerialName("no_post") NoPost,
+    @SerialName("unsupported_page") UnsupportedPage,
+    @SerialName("data_missing") DataMissing,
+    @SerialName("adapter_missing") AdapterMissing,
+}
+
+sealed interface Resolved {
+    data class Found(val post: PostRef, val hit: Int?) : Resolved
+    data class NotFound(val reason: FailReason) : Resolved
+}
+
+class BridgeException(val code: String) : Exception(code)
+
+object Adapter {
+    private val json = Json
+
+    @Serializable private data class RawOk(val ok: Boolean, val post: PostRef, val hit: Int?)
+    @Serializable private data class RawFail(val ok: Boolean, val reason: FailReason)
+
+    private const val HAVE = "const a = window.__snacchi; const ok = a && a.protocol === 1;"
+
+    /** 座標は CSS ピクセル。アダプタがなくても必ず JSON が返る */
+    fun resolveScript(x: Float, y: Float) =
+        "(() => { $HAVE return JSON.stringify(ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }); })()"
+
+    const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
+    const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
+
+    fun parseResolve(expected: SiteId, text: String): Resolved {
+        try {
+            val o = json.parseToJsonElement(text) as? JsonObject ?: throw BridgeException("malformed")
+            val ok = o["ok"]?.jsonPrimitive?.booleanOrNull ?: throw BridgeException("malformed")
+            if (!ok) return Resolved.NotFound(json.decodeFromJsonElement(RawFail.serializer(), o).reason)
+            val raw = json.decodeFromJsonElement(RawOk.serializer(), o)
+            check(expected, raw.post)
+            if (raw.hit != null && raw.hit !in raw.post.media.indices) throw BridgeException("hit_out_of_range")
+            return Resolved.Found(raw.post, raw.hit)
+        } catch (_: SerializationException) {
+            throw BridgeException("malformed")
+        } catch (_: IllegalArgumentException) {
+            throw BridgeException("malformed")
+        }
+    }
+
+    private fun check(expected: SiteId, p: PostRef) {
+        if (p.site != expected) throw BridgeException("site_mismatch")
+        checkId(p.postId)
+        checkId(p.account)
+        checkUrl(p.url, listOf(expected.postHost))
+        p.media.forEachIndexed { i, m ->
+            if (m.index != i) throw BridgeException("bad_media_index")
+            m.mediaId?.let(::checkId)
+            checkUrl(m.url, expected.mediaHosts)
+            val ext = if (m.kind == MediaKind.Video) m.ext == "mp4" else m.ext.matches(Regex("[a-z0-9]{1,5}"))
+            if (!ext) throw BridgeException("bad_ext")
+        }
+    }
+
+    /** ファイル名に使うので、使える文字を絞る */
+    private fun checkId(s: String) {
+        if (!s.matches(Regex("[A-Za-z0-9_-]{1,128}"))) throw BridgeException("bad_id")
+    }
+
+    private fun checkUrl(s: String, hosts: List<String>) {
+        val u = try {
+            URI(s)
+        } catch (_: URISyntaxException) {
+            throw BridgeException("bad_url")
+        }
+        if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1 || u.host == null) throw BridgeException("bad_url")
+        if (u.host !in hosts) throw BridgeException("host_not_allowed")
+    }
+}

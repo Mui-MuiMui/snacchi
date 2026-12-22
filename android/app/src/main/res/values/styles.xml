@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Snacchi" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- 明るさは OS の仕組み（setApplicationNightMode）で切り替える。サイトの prefers-color-scheme もこれに従う -->
+    <style name="Theme.Snacchi" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
     <color name="icon_background">#E6EAF5</color>
+    <color name="indigo">#2F4377</color>
 </resources>

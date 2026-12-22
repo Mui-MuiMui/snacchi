@@ -4,16 +4,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- ログイン状態を端末の外に出さないので、バックアップの対象にしない -->
     <application
+        android:name=".SnacchiApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="snacchi"
         android:theme="@style/Theme.Snacchi">
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|touchscreen|colorMode|uiMode"
+            android:resizeableActivity="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -30,5 +33,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="開いているページの新着を確かめる" />
         </service>
+        <receiver android:name=".WakeReceiver" android:exported="false" />
     </application>
 </manifest>

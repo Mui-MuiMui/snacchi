@@ -1,0 +1,177 @@
+package app.snacchi.ui
+
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.snacchi.AppState
+import app.snacchi.site.ColumnHost
+import app.snacchi.workspace.Column
+import app.snacchi.workspace.Command
+import app.snacchi.workspace.SiteId
+import kotlinx.coroutines.delay
+
+/** サイトの丸いアイコン。新着があれば右上に点を付ける */
+@Composable
+fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+    val p = LocalPalette.current
+    Box(modifier.size(size)) {
+        Box(Modifier.fillMaxSize().clip(CircleShape).background(siteColor(site, LocalDark.current)), Alignment.Center) {
+            Text(site.mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+        }
+        if (unread) Box(Modifier.align(Alignment.TopEnd).size(size * 0.36f).clip(CircleShape).background(p.surface).padding(2.dp).clip(CircleShape).background(p.accent))
+    }
+}
+
+/** 保存の進み具合と、結果や失敗の知らせ。サイトの上に少しだけ重ねる */
+@Composable
+fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val notice = host.state.notice
+    val progress = host.state.progress
+    LaunchedEffect(notice) {
+        if (notice != null && !notice.failed) {
+            delay(3000)
+            host.state.notice = null
+        }
+    }
+    if (progress != null) {
+        Column(modifier.fillMaxWidth().background(p.surface)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
+                Text(progress.fileName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                Text(progress.total?.let { "${mb(progress.received)} / ${mb(it)} MB" } ?: "${mb(progress.received)} MB", fontSize = 13.sp, color = p.textMuted)
+            }
+            val total = progress.total
+            if (total != null && total > 0) {
+                LinearProgressIndicator({ (progress.received.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    } else if (notice != null) {
+        Row(
+            modifier.fillMaxWidth().background(if (notice.failed) p.surface else p.successBg).padding(start = 16.dp, end = 4.dp)
+                .heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            val tint = if (notice.failed) p.danger else p.text
+            GlyphIcon(if (notice.failed) Glyph.Warn else Glyph.Check, null, Modifier.size(18.dp), tint)
+            Text(notice.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, fontSize = 13.sp)
+            if (notice.failed) IconButton({ host.state.notice = null }) { GlyphIcon(Glyph.Close, "閉じる", Modifier.size(18.dp)) }
+        }
+    }
+}
+
+private fun mb(bytes: Long) = "%.1f".format(bytes / 1_000_000.0)
+
+/** カラムの中身。WebView の持ち主は `ColumnHost` で、ここは置き場所を貸すだけ */
+@Composable
+fun SiteBody(host: ColumnHost, visible: Boolean, modifier: Modifier = Modifier) {
+    val generation = host.state.generation
+    // 隠れているカラムも重ねて置いてある（止めずに動かすため）。背景を塗ると、手前のカラムを覆ってしまう
+    Box(if (visible) modifier.background(LocalPalette.current.surface) else modifier) {
+        key(generation) {
+            AndroidView(
+                factory = { ctx ->
+                    FrameLayout(ctx).also { slot ->
+                        host.web?.let { w ->
+                            (w.parent as? ViewGroup)?.removeView(w)
+                            host.attach(ctx)
+                            slot.addView(w, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { it.removeAllViews() },
+            ) { it.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE }
+        }
+        if (!visible) return@Box
+        if (host.state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        host.state.error?.let { error ->
+            Column(Modifier.fillMaxSize().background(LocalPalette.current.surface).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                GlyphIcon(Glyph.Warn, null, Modifier.size(32.dp), LocalPalette.current.textMuted)
+                Text("読み込めませんでした", fontWeight = FontWeight.Bold)
+                Text(error, color = LocalPalette.current.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                OutlinedButton({ host.reload() }) { Text("再試行") }
+            }
+        }
+    }
+}
+
+private val REFRESH = listOf(null to "しない", 60 to "1 分", 300 to "5 分", 900 to "15 分")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        REFRESH.forEach { (secs, label) ->
+            FilterChip(column.autoRefreshSecs == secs, { onPick(secs) }, { Text(label) })
+        }
+    }
+}
+
+@Composable
+fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("新着を通知する", color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
+        Switch(column.notify && column.canNotify, onChange, enabled = column.canNotify)
+    }
+}
+
+/** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit, onAdd: () -> Unit, onSettings: () -> Unit) {
+    val host = app.host(column)
+    val index = app.workspace.columns.indexOfFirst { it.id == column.id }
+    val last = app.workspace.columns.lastIndex
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SiteMark(column.site, 36.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(name, fontWeight = FontWeight.Bold)
+                    Text(host.state.url.removePrefix("https://").removeSuffix("/"), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton({ host.back() }, enabled = host.state.canGoBack) { GlyphIcon(Glyph.Back, "戻る", tint = LocalContentColor.current) }
+                IconButton({ host.forward() }, enabled = host.state.canGoForward) { GlyphIcon(Glyph.Forward, "進む", tint = LocalContentColor.current) }
+                IconButton({ host.reload(); onClose() }) { GlyphIcon(Glyph.Reload, "再読み込み") }
+                TextButton({ host.navigate(column.site.home); onClose() }) { Text("ホーム") }
+            }
+            HorizontalDivider()
+            Text("自動更新", color = LocalPalette.current.textMuted, fontSize = 13.sp)
+            RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
+            NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
+            HorizontalDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text("左へ移す") }
+                TextButton({ app.dispatch(Command.MoveColumn(column.id, index + 1)) }, enabled = index < last) { Text("右へ移す") }
+                Spacer(Modifier.weight(1f))
+                TextButton({ onClose(); app.dispatch(Command.RemoveColumn(column.id)) }) { Text("閉じる", color = LocalPalette.current.danger) }
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text("カラムを追加") }
+                OutlinedButton({ onClose(); onSettings() }, Modifier.weight(1f)) { Text("設定") }
+            }
+        }
+    }
+}
