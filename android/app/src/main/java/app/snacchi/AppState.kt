@@ -6,6 +6,7 @@ import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -175,7 +176,7 @@ class AppState(private val app: Application) : HostEvents {
                 app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("URL", action.url))
                 notice(host, Notice("URL をコピーしました"))
             }
-            is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings.filenameTemplate)
+            is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
         }
     }
 
@@ -206,6 +207,18 @@ class AppState(private val app: Application) : HostEvents {
         if (screen !== activity) return
         screen = null
         hosts.values.forEach { it.attach(null) }
+    }
+
+    fun pickSaveFolder() = screen?.pickFolder()
+
+    /** 保存先を決める。null なら最初の場所（`Pictures/snacchi`）に戻す */
+    fun setSaveFolder(folder: Uri?) {
+        val resolver = app.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // 端末を再起動しても使えるように、許可を持ち続ける。前のフォルダの分は返す
+        if (folder != null) resolver.takePersistableUriPermission(folder, flags)
+        resolver.persistedUriPermissions.filter { it.uri != folder }.forEach { resolver.releasePersistableUriPermission(it.uri, flags) }
+        dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
     }
 
     fun closeFullscreen() {
