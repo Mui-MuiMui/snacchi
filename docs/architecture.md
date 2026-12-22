@@ -364,6 +364,19 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 | `media` | `media`（保存先は MediaStore） |
 | 右クリック | 長押し（`HitTestResult` と座標をアダプタへ） |
 
+試作（2026-12-22、エミュレーターの Android 17、WebView 149）で確かめたこと：
+
+| 確認したこと | 結果 |
+|---|---|
+| 同じサイトの別アカウント | `ProfileStore` と `WebViewCompat.setProfile` で、Cookie と localStorage が分かれる |
+| アダプタの共有 | `adapters/dist/*.js` を assets に入れ、`addDocumentStartJavaScript` で注入する。Windows 版と同じものがそのまま動く。座標は「タッチした位置 ÷ `WebView.scale`」 |
+| 長押し | Chiact の画像で、投稿の URL、投稿者の ID、押した画像の番号が取れる。入力欄では OS の文字選択に任せる |
+| 裏に回したとき | 常駐サービス（`specialUse` の Foreground Service）があれば、Doze 中でも通信、再読み込み、`newItems()` が動く。なければ、数秒で通信が止まり、ほかのアプリを使って画面を消すとプロセスが凍結される |
+
+- 新着の通知か自動更新がオンのカラムがある間だけ、常駐サービスを動かす。常駐中は通知が 1 つ出る（OS の決まりで消せない）
+- 裏に回ったあとの電池の減り方と、メーカー独自の省電力の影響は、実機で確かめる
+- 日本語入力は、実機とエミュレーターで人が確かめる
+
 ## 7. テスト
 
 - **アダプタ**：各サイトのページを保存した HTML と API の応答を見本にして、`resolveAt` などの結果を確かめる（vitest + jsdom）。サイトの仕様が変わったら、見本を撮り直してテストを直す
