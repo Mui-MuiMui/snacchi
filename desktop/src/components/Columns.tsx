@@ -20,7 +20,7 @@ const DRAG_START_PX = 5;
  * サイトの WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。
  */
 export function Columns({ shell, columns, scroller, visible }: Props) {
-  const { workspace, statuses, notices, progress, apply } = shell;
+  const { workspace, statuses, notices, closeNotice, progress, apply } = shell;
   const [live, setLive] = useState<{ id: string; px: number } | null>(null);
   const [reorder, setReorder] = useState<{ id: string; to: number } | null>(null);
   const start = useRef<{ x: number; started: boolean } | null>(null);
@@ -111,6 +111,7 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
             profileName={workspace?.profiles.find((p) => p.id === c.profile)?.name ?? ""}
             status={statuses[c.id]}
             notice={notices[c.id]}
+            onCloseNotice={() => closeNotice(c.id)}
             progress={progress[c.id]}
             widthPx={live?.id === c.id ? live.px : undefined}
             drag={{ state: reorder?.id === c.id ? "dragging" : undefined, drop: dropTarget?.id === c.id ? dropTarget.side : undefined }}

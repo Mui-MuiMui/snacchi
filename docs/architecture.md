@@ -70,7 +70,7 @@ snacchi/
 - 見た目のずれは、コンテナ方式で最大 1 フレーム分（11px 以下）
 - **重なり順**：自前の WebView は、そのままだと Tauri（wry）の WebView の下に入って見えない。見える範囲の子ウィンドウを `HWND_TOP` で最前面に置く。wry の内部のウィンドウには触らない
 - **入力先の復元**：ウィンドウを最小化から戻すと、wry が入力先を枠の UI に移してしまう。最後に入力先になったカラムを覚えておき、Tauri の `Focused(true)` で `MoveFocus` を呼んでそこへ戻す。枠の UI を押したときは覚えたものを捨てる（UI が `shell_clicked` を送る）ので、枠の UI で作業していたのにサイトへ入力先が飛ぶことはない
-- **覆う範囲**：見える範囲の子ウィンドウは最前面にあるので、そのままだと WebView が載っていない場所（失敗・休止・破棄の表示を出しているカラム）でも下の枠の UI のクリックを奪う。ウィンドウ領域（`SetWindowRgn`）を、いま見えている WebView の矩形の和集合にして覆わない。`WM_NCHITTEST` で `HTTRANSPARENT` を返す方法は、枠の UI の WebView（別プロセス）まで届かず使えなかった。ダイアログを開いている間は、見える範囲ごと隠す
+- **覆う範囲**：見える範囲の子ウィンドウは最前面にあるので、そのままだと WebView が載っていない場所（失敗・休止・破棄の表示を出しているカラム）でも下の枠の UI のクリックを奪う。ウィンドウ領域（`SetWindowRgn`）を、いま見えている WebView の矩形の和集合にして覆わない。`WM_NCHITTEST` で `HTTRANSPARENT` を返す方法は、枠の UI の WebView（別プロセス）まで届かず使えなかった。カラムのメニューを開いている間は、メニューの場所だけ領域から切り抜き、サイトを表示したまま下の枠の UI を見せる。ダイアログを開いている間は、見える範囲ごと隠す
 - **移動の種類**：`NavigationStarting` の `IsUserInitiated` は、再読み込み、戻る・進む、こちらが呼んだ `Navigate` でも真になる。サイトの外へのリンクを既定のブラウザへ回す判断は、`NavigationKind` が新しい文書で、こちらが開いたものでもない移動だけに使う
 - **リンクの振り分け（要件 F2-4）**：行き先は `policy::classify(site, 今いる URL, 行き先 URL)` で決める（純粋な関数）。サイトのホスト（`navigation_hosts`）と、サイトごとの「ログインの入口」（`login_entrances`。ホストとパスの先頭。Chiact は `accounts.clip-studio.com`、`accounts.google.com`、`x.com` の `/i/oauth2/`）への移動はカラムの中で開く。今いる URL がサイトのホストの外なら、ログインの途中とみなして、行き先がどこでもカラムの中で開く。サイトのホストに戻れば元の決まりに戻る。それ以外の外のリンクは既定のブラウザで開く（Chiact の投稿の中の x.com へのリンクはカラムで開かない）。今いる URL は `NavigationStarting` と `NewWindowRequested` の時点の `Source`。ポップアップで始まるログインは対象外（既定のブラウザへ回す）
 - Tauri の同期コマンドはメインスレッドで動くので、WebView2 の COM オブジェクトをそのまま使える
@@ -97,6 +97,7 @@ snacchi/
 
 - トーストはカラムの上に重ねず、カラムのヘッダーかサイドバーに出す
 - ダイアログ（カラムの追加、設定）を開いている間は、サイト用の WebView を隠す
+- カラムのメニューは、サイトの WebView に穴を開けて見せる（§2.2.1）。影は穴の外に出るので見えない
 - 右クリックメニューは WebView2 の標準メニュー（Chromium のもの）に snacchi の項目を足す。見た目は Chromium のまま
 - カラムの横スクロールは、ヘッダー上のホイール、下部のスクロールバー、サイドバーで操作する。サイトの上のホイールはサイト内の縦スクロールに使う
 
@@ -131,7 +132,7 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number;                             // 未読の新着の数
-  refresh(): "done" | "reload";                   // "reload" ならアプリが再読み込みする
+  refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
 ```
 
@@ -250,7 +251,7 @@ impl Workspace {
 |---|---|---|
 | UI → Rust | `get_workspace()` | 起動時に全体を取る |
 | UI → Rust | `apply(cmd)` | `WorkspaceCommand` を送る |
-| UI → Rust | `report_layout(rects, viewport)` | 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送る |
+| UI → Rust | `report_layout(rects, viewport, cutouts)` | 各カラム本体の位置と大きさと、メニューを見せるために切り抜く場所。ResizeObserver とスクロールのたびに送る |
 | UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
@@ -316,6 +317,8 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 
 - 保存先は `save_root` + 規則の出力。既定の規則ではサイトごとのフォルダを作らない。`plan()` は各部分が通常の名前であること（`..`・ドライブ名・区切りを含まない）と、`save_root` の下に収まることを確かめる。`validate_template` は仮の値で組み立てて、空の部分・`.`・`..`・先頭の `/` を設定の保存前に弾く
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
+- Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
+- 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける

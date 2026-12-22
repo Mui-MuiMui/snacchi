@@ -21,6 +21,7 @@ mod env;
 pub mod layout;
 mod menu;
 mod notify;
+mod page_fetch;
 mod policy;
 mod status;
 mod view;
@@ -40,7 +41,8 @@ use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
-use layout::{Placement, PxRect};
+use layout::{Placement, PxCutout, PxRect};
+pub(crate) use page_fetch::{fetch_in_page, PageFetchError};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
@@ -160,14 +162,17 @@ impl Entry {
     }
 }
 
+/// 見える範囲のウィンドウの領域。帯の位置、見えている WebView の矩形、枠の UI のメニューのための穴
+type Region = ((i32, i32), Vec<PxRect>, Vec<PxCutout>);
+
 pub(crate) struct Host {
     pub app: Option<AppHandle>,
     pub main: HWND,
     pub env: EnvState,
     pub container: Option<Container>,
     container_applied: Applied,
-    /// 最後に反映した、見える範囲のウィンドウの領域（帯の位置と、見えている WebView の矩形）
-    region_applied: Option<((i32, i32), Vec<PxRect>)>,
+    /// 最後に反映した、見える範囲のウィンドウの領域
+    region_applied: Option<Region>,
     placement: Option<Placement>,
     pub entries: Vec<Entry>,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
@@ -273,7 +278,14 @@ fn lifecycle_config(s: &Settings) -> LifecycleConfig {
 
 pub(crate) fn notice(column: Option<ColumnId>, message: String) {
     if let Some(app) = app() {
-        let _ = app.emit(event::NOTICE, Notice { column, message });
+        let _ = app.emit(
+            event::NOTICE,
+            Notice {
+                column,
+                message,
+                failed: false,
+            },
+        );
     }
 }
 
@@ -605,15 +617,15 @@ fn refresh_region() {
             .filter(|e| e.applied_visible)
             .filter_map(|e| placement.column(&e.column.id).map(|c| c.bounds))
             .collect();
-        let next = (placement.strip_pos, rects);
+        let next = (placement.strip_pos, rects, placement.cutouts.clone());
         if h.region_applied.as_ref() == Some(&next) {
             return None;
         }
         h.region_applied = Some(next.clone());
         Some((container, next))
     });
-    if let Some((container, (strip_pos, rects))) = job {
-        container.set_region(strip_pos, &rects);
+    if let Some((container, (strip_pos, rects, cutouts))) = job {
+        container.set_region(strip_pos, &rects, &cutouts);
     }
 }
 

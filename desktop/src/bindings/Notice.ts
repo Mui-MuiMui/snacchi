@@ -4,4 +4,8 @@ import type { ColumnId } from "./ColumnId";
 /**
  * `notice` イベント。トーストに出す文
  */
-export type Notice = { column: ColumnId | null, message: string, };
+export type Notice = { column: ColumnId | null, message: string, 
+/**
+ * 保存の失敗。読めるように、閉じるまで出す
+ */
+failed: boolean, };

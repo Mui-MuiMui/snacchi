@@ -1,10 +1,15 @@
-// タイムラインの上に出る「新しいポストを表示」「N 件のポストを表示」の部品。
-// 文言と部品の属性は X の画面に依存する。実機での確認は #6。
-const LABEL = /新しいポスト|件のポストを表示|Show (new|\d[\d,]*) posts?/i;
+import { isOnScreen, isShown, refreshPage } from "../common/refresh";
+import type { RefreshResult } from "../protocol";
 
+// タイムラインの上に出る「新しいポストを表示」「N 件のポストを表示」の部品。文言と属性は X の画面に依存する
+const LABEL = /新しいポスト|件のポストを表示|Show (new|\d[\d,]*) posts?/i;
+const COUNT = /\d[\d,]*/;
+
+// 件数のない部品は、新着がなくても見えない場所に置かれていることがあるので、画面の中にあるものだけを信じる
 function findPill(doc: Document): HTMLElement | null {
   for (const el of Array.from(doc.querySelectorAll<HTMLElement>('[data-testid="pillLabel"], [role="button"]'))) {
-    if (LABEL.test(el.textContent ?? "")) return el;
+    const text = el.textContent ?? "";
+    if (LABEL.test(text) && (COUNT.test(text) ? isShown(el) : isOnScreen(el))) return el;
   }
   return null;
 }
@@ -12,13 +17,10 @@ function findPill(doc: Document): HTMLElement | null {
 export function newItems(doc: Document): number {
   const pill = findPill(doc);
   if (!pill) return 0;
-  const n = /\d[\d,]*/.exec(pill.textContent ?? "");
+  const n = COUNT.exec(pill.textContent ?? "");
   return n ? Number(n[0].replace(/,/g, "")) : 1; // 件数が書かれていなければ 1 件以上あるとみなす
 }
 
-export function refresh(doc: Document): "done" | "reload" {
-  const pill = findPill(doc);
-  if (!pill) return "reload";
-  pill.click();
-  return "done";
+export function refresh(doc: Document): RefreshResult {
+  return refreshPage(doc, findPill(doc));
 }

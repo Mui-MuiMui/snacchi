@@ -18,11 +18,14 @@ export type ResolveResult =
   | { ok: true; post: PostRef; hit: number | null } // hit: 座標の下にあったメディアの index
   | { ok: false; reason: "no_post" | "unsupported_page" | "data_missing" };
 
+// done: サイトの操作で更新した。reload: アプリが再読み込みする。busy: いまは更新しない（読んでいる途中、書きかけ）。すぐにまた聞く
+export type RefreshResult = "done" | "reload" | "busy";
+
 // アダプタが window.__snacchi に置くもの。すべて同期関数
 export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number; // 未読の新着の数
-  refresh(): "done" | "reload"; // "reload" ならアプリが再読み込みする
+  refresh(): RefreshResult;
 }

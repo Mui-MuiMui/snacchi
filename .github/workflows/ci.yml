@@ -8,6 +8,10 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    # 既定の pwsh は、複数行の run の途中で失敗しても、最後のコマンドが通れば成功にしてしまう
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 

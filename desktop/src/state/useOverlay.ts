@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { getBackend } from "../ipc";
 
-/** サイトの上には何も重ねられない（architecture.md §2.4）ので、重ねて描くものを開いている間はサイト用 WebView を隠してもらう */
+/** 画面全体を使うもの（ダイアログ、設定）を開いている間は、サイト用 WebView を隠してもらう（architecture.md §2.4） */
 export function useOverlay(open: boolean): void {
   useEffect(() => {
     if (!open) return;

@@ -17,6 +17,11 @@ fn override_root() -> Option<PathBuf> {
     None
 }
 
+/// 枠の UI の WebView2 のフォルダ。`None` なら Tauri の既定（普段のデータの中）
+pub fn shell_data_dir() -> Option<PathBuf> {
+    override_root().map(|root| root.join("local"))
+}
+
 /// 設定ファイルの置き場所の元（`%APPDATA%`）。この下に `<識別子>\workspace.json` ができる
 pub fn config_root(app: &AppHandle) -> tauri::Result<PathBuf> {
     match override_root() {

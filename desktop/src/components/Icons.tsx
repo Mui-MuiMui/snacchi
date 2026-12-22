@@ -18,5 +18,6 @@ export const IconReload = () => <Svg size={14} width={1.6}><path d="M13 8a5 5 0 
 export const IconMore = () => <Svg fill="currentColor" width={0}><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></Svg>;
 export const IconClock = () => <Svg size={12}><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.5 1.5" /></Svg>;
 export const IconCheck = () => <Svg size={14} width={1.8}><path d="M3 8.5l3.2 3L13 4.5" /></Svg>;
-export const IconWarn = () => <Svg size={28} width={1.2}><path d="M8 4.5v4M8 11.2v.3M8 1.5l6.5 12h-13z" /></Svg>;
+export const IconClose = () => <Svg size={14} width={1.6}><path d="M4 4l8 8M12 4l-8 8" /></Svg>;
+export const IconWarn = ({ size = 28 }: { size?: number }) => <Svg size={size} width={1.2}><path d="M8 4.5v4M8 11.2v.3M8 1.5l6.5 12h-13z" /></Svg>;
 export const IconBox = () => <Svg size={28} width={1.2}><path d="M2.5 4.5h11v8h-11zM2.5 7h11" /></Svg>;

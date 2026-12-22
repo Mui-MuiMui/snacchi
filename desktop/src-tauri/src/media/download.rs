@@ -80,6 +80,14 @@ pub fn download(
     job: &DownloadJob,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<DownloadOutcome, DownloadError> {
+    store(job, |part| fetch_into(job, part, on_progress))
+}
+
+/// `fetch` に `.part` を書かせて、本名で置く。取り方（自分で取る、ページに取らせる）は `fetch` が決める
+pub fn store(
+    job: &DownloadJob,
+    fetch: impl FnOnce(&Path) -> Result<(), DownloadError>,
+) -> Result<DownloadOutcome, DownloadError> {
     if job.dest.exists() {
         return Ok(DownloadOutcome::AlreadyExists(job.dest.clone()));
     }
@@ -87,7 +95,7 @@ pub fn download(
         fs::create_dir_all(dir).map_err(|e| DownloadError::Io(e.to_string()))?;
     }
     let part = part_path(&job.dest);
-    let fetched = fetch_into(job, &part, on_progress).and_then(|()| {
+    let fetched = fetch(&part).and_then(|()| {
         if job.webp_to_png {
             webp_file_to_png(&part)
         } else {
@@ -268,6 +276,26 @@ mod tests {
         let img = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
         assert_eq!((img.width(), img.height()), (1, 1));
         assert!(!part_path(&dest).exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stores_what_the_page_fetched_and_skips_the_fetch_when_it_exists() {
+        let dir = tmp("page");
+        let dest = dir.join("a.png");
+        let mut j = job(
+            &Url::parse("https://example.com/").unwrap(),
+            "a",
+            dest.clone(),
+        );
+        j.webp_to_png = true;
+        let saved = store(&j, |part| {
+            fs::write(part, LOSSY_WEBP).map_err(|e| DownloadError::Io(e.to_string()))
+        });
+        assert_eq!(saved.unwrap(), DownloadOutcome::Saved(dest.clone()));
+        assert_eq!(&fs::read(&dest).unwrap()[..8], b"\x89PNG\r\n\x1a\n");
+        let again = store(&j, |_| panic!("取りに行かない"));
+        assert_eq!(again.unwrap(), DownloadOutcome::AlreadyExists(dest));
         fs::remove_dir_all(dir).unwrap();
     }
 

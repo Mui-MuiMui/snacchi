@@ -36,7 +36,7 @@ async function tauriBackend(): Promise<Backend> {
   return {
     getWorkspace: () => invoke<Workspace>("get_workspace"),
     apply: (cmd) => invoke("apply", { cmd }),
-    reportLayout: ({ rects, viewport }) => invoke("report_layout", { rects, viewport }),
+    reportLayout: ({ rects, viewport, cutouts }) => invoke("report_layout", { rects, viewport, cutouts }),
     navigate: (column, action) => invoke("navigate", { column, action }),
     setOverlay: (open) => invoke("set_overlay", { open }),
     shellClicked: () => invoke("shell_clicked"),

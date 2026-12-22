@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
+import type { Notice } from "../bindings/Notice";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
@@ -12,8 +13,9 @@ const PROGRESS_IDLE_MS = 8000;
 export type Shell = {
   workspace: Workspace | null;
   statuses: Record<ColumnId, ColumnStatus>;
-  /** カラムのヘッダーに 3 秒出す知らせ */
-  notices: Record<ColumnId, string>;
+  /** カラムのヘッダーに 3 秒出す知らせ。保存の失敗は閉じるまで出す */
+  notices: Record<ColumnId, Notice>;
+  closeNotice: (id: ColumnId) => void;
   /** バーに出す、カラムに結び付かない知らせ */
   globalNotice: string | null;
   progress: Record<ColumnId, DownloadProgress>;
@@ -37,6 +39,8 @@ export function useShell(): Shell {
     timers.current[key] = window.setTimeout(fn, ms);
   }, []);
 
+  const closeNotice = useCallback((id: ColumnId) => setNotices(({ [id]: _, ...rest }) => rest), []);
+
   useEffect(() => {
     let disposed = false;
     const unlisten: Array<() => void> = [];
@@ -56,8 +60,9 @@ export function useShell(): Shell {
             return;
           }
           const id = n.column;
-          setNotices((m) => ({ ...m, [id]: n.message }));
-          later(`n:${id}`, NOTICE_MS, () => setNotices(({ [id]: _, ...rest }) => rest));
+          setNotices((m) => ({ ...m, [id]: n }));
+          if (n.failed) window.clearTimeout(timers.current[`n:${id}`]);
+          else later(`n:${id}`, NOTICE_MS, () => closeNotice(id));
         }),
         b.listen("download_progress", (p) => {
           setProgress((m) => ({ ...m, [p.column]: p }));
@@ -78,7 +83,7 @@ export function useShell(): Shell {
       unlisten.forEach((u) => u());
       Object.values(t).forEach((id) => window.clearTimeout(id));
     };
-  }, [later]);
+  }, [later, closeNotice]);
 
   const apply = useCallback(async (cmd: WorkspaceCommand) => (await getBackend()).apply(cmd), []);
   const nextWorkspace = useCallback(
@@ -86,5 +91,5 @@ export function useShell(): Shell {
     [],
   );
 
-  return { workspace, statuses, notices, globalNotice, progress, apply, nextWorkspace };
+  return { workspace, statuses, notices, closeNotice, globalNotice, progress, apply, nextWorkspace };
 }
