@@ -80,6 +80,13 @@ export function createMockBackend(): Backend {
           emit("notice", { column: "c1", message: "URL をコピーしました", failed: false });
           emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
         }
+        // 動画の保存が終わったところ（?scenario=saved）。進み具合の最後と結果の知らせは続けて届く
+        if (params.get("scenario") === "saved") {
+          setTimeout(() => {
+            emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 30_000_000, total_bytes: 30_000_000 });
+            emit("notice", { column: "c2", message: "保存しました：video.mp4", failed: false });
+          }, 1500);
+        }
       }, 50);
       return ws;
     },

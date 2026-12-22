@@ -61,6 +61,8 @@ export function useShell(): Shell {
           }
           const id = n.column;
           setNotices((m) => ({ ...m, [id]: n }));
+          // 進み具合は知らせと同じ場所に出る。保存の結果が届いたら、進み具合を片付けて結果を見せる
+          setProgress(({ [id]: _, ...rest }) => rest);
           if (n.failed) window.clearTimeout(timers.current[`n:${id}`]);
           else later(`n:${id}`, NOTICE_MS, () => closeNotice(id));
         }),
