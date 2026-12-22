@@ -5,6 +5,7 @@ X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows
 ## 進め方
 
 - **dev が本線（既定ブランチ）**。PR は dev 向け。main はリリース用
+- **GitHub の CI は、リポジトリを public にするまで止めている**（非公開だと無料枠の時間を使うため、2026-12-22 ユーザーの判断）。代わりに、マージの前に手元で `pnpm check` を通す。public にしたら `gh workflow enable CI` で戻す
 - Issue は `Refs #n` で参照する。`Closes` は使わない。Issue は、マージ後に確かめ方をコメントして指示役が閉じる（人の確認が要るものは Project の Status を「人間確認待ち」にする）
 - 文書は `docs/` に置く。設計は `docs/architecture.md`、要件は `docs/requirements.md`、画面案の依頼書は `docs/design-brief.md`
 - PR の本文は `.github/pull_request_template.md` の見出し（対応する Issue / 変更点 / 確認したこと / 人間が確認すること）に沿って書く
@@ -22,6 +23,7 @@ X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows
 
 ```powershell
 pnpm install
+pnpm check                                  # CI と同じ検査をまとめて回す。マージの前に必ず通す
 pnpm --filter @snacchi/adapters test        # アダプタのテスト（vitest + jsdom）
 pnpm --filter @snacchi/adapters build       # adapters/dist/<site>.js を作る。Rust のビルドより先に要る
 pnpm --filter @snacchi/desktop build        # 枠の UI（tsc + vite build）
