@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 // サイトに注入するアダプタ。Windows 版と同じものを使うので、先に `pnpm --filter @snacchi/adapters build` で作る
@@ -14,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "app.snacchi"
-        minSdk = 29
+        minSdk = 31 // AVIF を OS だけで読める最初の版
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
@@ -46,4 +47,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.webkit:webkit:1.18.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    testImplementation("junit:junit:4.13.2")
 }

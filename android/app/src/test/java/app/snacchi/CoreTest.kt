@@ -1,0 +1,99 @@
+package app.snacchi
+
+import app.snacchi.media.actionsFor
+import app.snacchi.site.*
+import app.snacchi.site.Scheduler.Action
+import app.snacchi.workspace.*
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreTest {
+    private fun ws() = Workspace().apply(Command.CreateProfile(SiteId.X, " 本アカ ")).apply(Command.AddColumn(SiteId.X, "p1"))
+    private fun rejected(block: () -> Unit) = assertThrows(WorkspaceException::class.java, block)
+
+    @Test fun columnsAndProfiles() {
+        var w = ws().apply(Command.AddColumn(SiteId.X, "p1"))
+        assertEquals(listOf("c1", "c2"), w.columns.map { it.id })
+        assertEquals("本アカ", w.profiles.single().name)
+        w = w.apply(Command.MoveColumn("c1", 1))
+        assertEquals(listOf("c2", "c1"), w.columns.map { it.id })
+        rejected { w.apply(Command.MoveColumn("c1", 2)) }
+        rejected { w.apply(Command.AddColumn(SiteId.Pommu, "p1")) }
+        rejected { w.apply(Command.CreateProfile(SiteId.X, "本アカ")) }
+        w = w.apply(Command.DeleteProfile("p1"))
+        assertTrue(w.columns.isEmpty())
+        // 消した番号は使い回さない。前の人のログインが残っていても混ざらない
+        assertEquals("p2", w.apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
+    }
+
+    @Test fun badSettingsAreRejected() {
+        rejected { ws().apply(Command.UpdateSettings(Settings(filenameTemplate = "{nope}"))) }
+        rejected { ws().apply(Command.UpdateSettings(Settings(suspendAfterSecs = 60, discardAfterSecs = 30))) }
+        rejected { ws().apply(Command.SetAutoRefresh("c1", 0)) }
+    }
+
+    @Test fun storeSurvivesARoundTrip() {
+        val f = File.createTempFile("workspace", ".json").apply { delete() }
+        val store = Store(f)
+        assertEquals(Workspace(), store.load())
+        store.save(ws())
+        assertEquals(ws(), store.load())
+        f.writeText("{broken")
+        assertTrue(runCatching { store.load() }.isFailure)
+        f.delete()
+    }
+
+    @Test fun links() {
+        fun x(uri: String, current: String? = "https://x.com/home") = classify(SiteId.X, current, uri)
+        assertEquals(LinkTarget.InColumn, x("https://x.com/a/status/1?s=20"))
+        assertEquals(LinkTarget.InColumn, x("https://mobile.twitter.com/a"))
+        assertEquals(LinkTarget.External, x("https://evilx.com/"))
+        assertEquals(LinkTarget.External, x("https://example.com/a b|c?q=[1]".replace(" ", "%20").replace("|", "%7C")))
+        assertEquals(LinkTarget.Block, x("javascript:alert(1)"))
+        assertEquals(LinkTarget.Block, x("intent://x#Intent;end"))
+        fun chiact(uri: String, current: String) = classify(SiteId.Chiact, current, uri)
+        val home = "https://chiact.net/home"
+        assertEquals(LinkTarget.InColumn, chiact("https://accounts.clip-studio.com/login", home))
+        assertEquals(LinkTarget.InColumn, chiact("https://x.com/i/oauth2/authorize?x=1", home))
+        assertEquals(LinkTarget.External, chiact("https://x.com/someone", home))
+        // ログインの途中は、どこへでもカラムの中で移る
+        assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
+    }
+
+    @Test fun refreshAndCheck() {
+        val s = Scheduler()
+        fun due(sec: Int, refresh: Int? = 60, ready: Boolean = true) = s.due(refresh, false, ready, sec * 1000L)
+        assertNull(due(0))
+        assertEquals(Action.CheckNewItems, due(30))
+        assertEquals(Action.Refresh, due(60))
+        s.refreshed()
+        assertEquals(Action.CheckNewItems, due(65))
+        assertEquals(Action.CheckNewItems, due(70)) // 数えられるまで聞き直す
+        s.observe(2, false)
+        assertNull(due(75))
+        assertNull(due(600, ready = false))
+        assertEquals(Action.Refresh, due(601))
+        s.postpone()
+        assertEquals(Action.CheckNewItems, due(640))
+        assertEquals(Action.Refresh, due(641))
+        assertNull(due(700, refresh = null))
+        assertNull(due(701)) // オフにしたら基準から取り直す
+    }
+
+    @Test fun notifiesOnlyWhenTheCountGoesUp() {
+        val s = Scheduler()
+        assertEquals(listOf(false, true, false, false, true), listOf(5, 7, 7, 0, 1).map { s.observe(it, true) })
+        assertFalse(s.observe(9, false))
+    }
+
+    @Test fun actions() {
+        fun media(vararg k: MediaKind) = k.mapIndexed { i, kind -> MediaRef(kind, i, "m$i", "https://pbs.twimg.com/$i", "jpg") }
+        fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit).map { it.label }
+        assertEquals(listOf("URL をコピー"), labels(null))
+        assertEquals(listOf("URL をコピー", "この画像を保存"), labels(null, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "すべての画像を保存"), labels(null, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
+    }
+}

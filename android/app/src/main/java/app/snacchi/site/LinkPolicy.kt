@@ -1,0 +1,29 @@
+package app.snacchi.site
+
+import app.snacchi.workspace.SiteId
+import java.net.URI
+import java.net.URISyntaxException
+
+enum class LinkTarget { InColumn, External, Block }
+
+/** リンクの行き先の振り分け（要件 F2-4）。決まりは `desktop/src-tauri/src/site_host/policy.rs` と同じ */
+fun classify(site: SiteId, current: String?, uri: String): LinkTarget {
+    if (uri == "about:blank") return LinkTarget.InColumn
+    val url = httpUrl(uri) ?: return LinkTarget.Block
+    val host = url.host
+    val entrance = site.loginEntrances.any { matches(host, it.host) && (url.rawPath ?: "").startsWith(it.pathPrefix) }
+    // サイトの外にいるのは、ログインの入口から出たときだけ。戻るまではカラムの中で移動させる
+    val inLogin = current?.let(::httpUrl)?.let { !inSite(site, it.host) } ?: false
+    return if (inSite(site, host) || entrance || inLogin) LinkTarget.InColumn else LinkTarget.External
+}
+
+private fun httpUrl(s: String): URI? = try {
+    // ページのリンクには、空白や | などそのままの文字が入ることがある。ホストとパスの先頭だけ見られればよい
+    URI(s.substringBefore('#').substringBefore('?')).takeIf { it.scheme?.lowercase() in setOf("http", "https") && it.host != null }
+} catch (_: URISyntaxException) {
+    null
+}
+
+private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matches(host, it) }
+
+private fun matches(host: String, base: String) = host.lowercase().let { it == base || it.endsWith(".$base") }

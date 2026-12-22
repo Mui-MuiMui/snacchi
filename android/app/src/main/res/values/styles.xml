@@ -2,4 +2,5 @@
 <resources>
     <style name="Theme.Snacchi" parent="android:Theme.Material.Light.NoActionBar" />
     <color name="icon_background">#E6EAF5</color>
+    <color name="indigo">#2F4377</color>
 </resources>

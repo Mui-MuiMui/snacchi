@@ -1,0 +1,89 @@
+package app.snacchi.workspace
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じ */
+@Serializable
+enum class SiteId(
+    val id: String,
+    val label: String,
+    val mono: String,
+    val home: String,
+    val navigationHosts: List<String>,
+    val postHost: String,
+    val mediaHosts: List<String>,
+    val loginEntrances: List<LoginEntrance> = emptyList(),
+) {
+    @SerialName("x")
+    X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com")),
+
+    @SerialName("pommu")
+    Pommu(
+        "pommu", "Pommu", "P", "https://ch.dlsite.com/pommu/",
+        listOf("ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"), "ch.dlsite.com", listOf("ch.dlsite.com"),
+    ),
+
+    @SerialName("chiact")
+    Chiact(
+        "chiact", "Chiact", "C", "https://chiact.net/home", listOf("chiact.net"), "chiact.net", listOf("cdn.private.chiact.net"),
+        listOf(LoginEntrance("accounts.clip-studio.com"), LoginEntrance("accounts.google.com"), LoginEntrance("x.com", "/i/oauth2/")),
+    ),
+    ;
+
+    /** 自分では一覧を更新しないサイト。自動更新がないと新着が分からない */
+    val needsRefresh: Boolean get() = this != X
+}
+
+/** ログインの入口。サイトのホストの外にあるが、カラムの中で開く */
+data class LoginEntrance(val host: String, val pathPrefix: String = "")
+
+@Serializable
+enum class Theme {
+    @SerialName("light") Light,
+    @SerialName("dark") Dark,
+    @SerialName("system") System,
+}
+
+@Serializable
+data class Column(
+    val id: String,
+    val site: SiteId,
+    val profile: String,
+    val url: String,
+    @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
+    @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
+    val notify: Boolean = false,
+) {
+    val canNotify: Boolean get() = !site.needsRefresh || autoRefreshSecs != null
+
+    /** 動かし続けるカラム。休止も破棄もせず、裏に回っても新着を確かめる */
+    val pinned: Boolean get() = autoRefreshSecs != null || notify
+}
+
+@Serializable
+data class Profile(val id: String, val name: String, val site: SiteId)
+
+@Serializable
+data class Settings(
+    @SerialName("save_root") val saveRoot: String = "",
+    @SerialName("filename_template") val filenameTemplate: String = "{account}_{mediaId}",
+    @SerialName("suspend_after_secs") val suspendAfterSecs: Int = 5 * 60,
+    @SerialName("discard_after_secs") val discardAfterSecs: Int = 30 * 60,
+    val theme: Theme = Theme.System,
+)
+
+/** 保存する形は Windows 版の `workspace.json` と同じ */
+@Serializable
+data class Workspace(
+    val columns: List<Column> = emptyList(),
+    val profiles: List<Profile> = emptyList(),
+    @SerialName("profile_seq") val profileSeq: Int = 0,
+    val settings: Settings = Settings(),
+) {
+    fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
+}
+
+const val COLUMN_WIDTH_MIN = 240
+const val COLUMN_WIDTH_MAX = 960
+const val COLUMN_WIDTH_DEFAULT = 380

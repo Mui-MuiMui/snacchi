@@ -1,0 +1,292 @@
+package app.snacchi.site
+
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Message
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.net.toUri
+import androidx.webkit.WebViewCompat
+import app.snacchi.workspace.Column
+
+/** `ColumnHost` が外に頼むこと */
+interface HostEvents {
+    fun urlChanged(column: Column, url: String)
+    fun resolved(column: Column, result: Result<Resolved>)
+    fun newItems(column: Column, count: Int)
+    fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
+    fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
+    fun scrolled(column: Column, dy: Int)
+    fun touched(column: Column)
+}
+
+/** 1 カラムの WebView の持ち主。作成、休止、破棄、自動更新、新着の確認をする。メインスレッドで使う */
+class ColumnHost(private val app: Context, column: Column, private val events: HostEvents) {
+    var column = column
+        private set
+    val state = ColumnState().apply { url = column.url }
+    var web: WebView? = null
+        private set
+    private var context: MutableContextWrapper? = null
+    private val scheduler = Scheduler()
+    private var hiddenSince: Long? = SystemClock.elapsedRealtime()
+    private var paused = false
+
+    fun update(column: Column) {
+        this.column = column
+        if (column.pinned) open()
+    }
+
+    /** 見えているかどうか。見えたら、破棄していても開き直す */
+    fun setVisible(visible: Boolean) {
+        if (visible) {
+            hiddenSince = null
+            open()
+            resume()
+        } else if (hiddenSince == null) {
+            hiddenSince = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** 選択肢やダイアログを出せるように、いまの Activity を渡す */
+    fun attach(activity: Context?) {
+        context?.baseContext = activity ?: app
+    }
+
+    fun open() {
+        if (web == null) create()
+    }
+
+    fun navigate(url: String) {
+        state.error = null
+        web?.loadUrl(url) ?: open()
+    }
+
+    fun reload() {
+        state.error = null
+        web?.reload() ?: open()
+    }
+
+    fun back() { web?.goBack() }
+    fun forward() { web?.goForward() }
+
+    fun destroy() {
+        val w = web ?: return
+        web = null
+        (w.parent as? ViewGroup)?.removeView(w)
+        w.destroy()
+        state.generation++
+        state.loading = false
+        state.newItems = 0
+    }
+
+    /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
+    fun tick(now: Long, suspendAfterSecs: Int, discardAfterSecs: Int) {
+        if (column.pinned) {
+            open()
+            resume()
+        } else {
+            state.newItems = 0
+            val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
+            if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
+        }
+        val w = web ?: return
+        val ready = !state.loading && state.error == null && !paused
+        when (scheduler.due(column.autoRefreshSecs, column.notify && column.canNotify, ready, now)) {
+            Scheduler.Action.Refresh -> refresh(w)
+            Scheduler.Action.CheckNewItems -> checkNewItems()
+            null -> Unit
+        }
+    }
+
+    /** 新着を数え直す。バッジが出ている間は 1 秒ごとに呼ばれ、触ったらすぐに消える */
+    fun checkNewItems() {
+        val w = web ?: return
+        w.evaluateJavascript(Adapter.NEW_ITEMS) { raw ->
+            val n = raw?.toIntOrNull()
+            if (n == null || n < 0 || w !== web) return@evaluateJavascript
+            state.newItems = n
+            if (scheduler.observe(n, column.notify && column.canNotify)) events.newItems(column, n)
+        }
+    }
+
+    /** アプリが裏に回ったとき。動かし続ける必要のないカラムは止める */
+    fun appHidden() {
+        if (!column.pinned) pause()
+    }
+
+    private fun refresh(w: WebView) {
+        w.evaluateJavascript(Adapter.REFRESH) { raw ->
+            if (w !== web) return@evaluateJavascript
+            when (raw) {
+                "\"done\"" -> state.newItems = 0
+                "\"busy\"" -> scheduler.postpone()
+                else -> {
+                    scheduler.refreshed()
+                    w.reload()
+                }
+            }
+        }
+    }
+
+    private fun pause() {
+        if (!paused) web?.onPause()
+        paused = true
+    }
+
+    private fun resume() {
+        if (paused) web?.onResume()
+        paused = false
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create() {
+        val ctx = MutableContextWrapper(app).also { context = it }
+        val w = SiteWebView(ctx)
+        WebViewCompat.setProfile(w, column.profile) // 設定や読み込みより先に決める決まり
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
+        WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf("https://${column.site.postHost}"))
+        w.webViewClient = Client()
+        w.webChromeClient = Chrome()
+        w.setOnLongClickListener { longPressed(w) }
+        web = w
+        paused = false
+        state.generation++
+        state.error = null
+        w.loadUrl(column.url)
+    }
+
+    private fun longPressed(w: SiteWebView): Boolean {
+        // 入力欄では、文字の選択と貼り付けのメニューを残す
+        if (w.hitTestResult.type == WebView.HitTestResult.EDIT_TEXT_TYPE) return false
+        val (x, y) = w.touchedCss()
+        w.evaluateJavascript(Adapter.resolveScript(x, y)) { raw ->
+            events.resolved(column, runCatching { Adapter.parseResolve(column.site, unquote(raw)) })
+        }
+        return true
+    }
+
+    private fun openOutside(url: String) {
+        try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            state.notice = Notice("開けるアプリがありません", failed = true)
+        }
+    }
+
+    /** true なら、カラムの中では開かない */
+    private fun divert(url: String, byUser: Boolean): Boolean = when (classify(column.site, web?.url, url)) {
+        LinkTarget.InColumn -> false
+        LinkTarget.Block -> true
+        LinkTarget.External -> byUser.also { if (it) openOutside(url) }
+    }
+
+    private inner class SiteWebView(context: Context) : WebView(context) {
+        private var touch = 0f to 0f
+
+        fun touchedCss(): Pair<Float, Float> {
+            @Suppress("DEPRECATION")
+            val s = scale.takeIf { it > 0f } ?: 1f
+            return touch.first / s to touch.second / s
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            touch = event.x to event.y
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
+            return super.onTouchEvent(event)
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            events.scrolled(column, if (t <= 0) Int.MIN_VALUE else t - oldt)
+        }
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            request.isForMainFrame && divert(request.url.toString(), request.hasGesture())
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            state.loading = true
+            state.error = null
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            state.loading = false
+        }
+
+        /** 画面の中だけで URL が変わるサイトでも呼ばれる */
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            state.canGoBack = view.canGoBack()
+            state.canGoForward = view.canGoForward()
+            state.url = url
+            if (url.startsWith("https://") && classify(column.site, null, url) == LinkTarget.InColumn) events.urlChanged(column, url)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            state.loading = false
+            state.error = error.description.toString()
+        }
+
+        /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            destroy()
+            if (hiddenSince == null || column.pinned) state.error = "ページが止まりました"
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams) =
+            events.chooseFiles(params, done)
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) = events.fullscreen(view, callback)
+
+        override fun onHideCustomView() = events.fullscreen(null, null)
+
+        /** 新しい窓で開くリンク。行き先だけを受け取って、同じカラムか既定のブラウザで開く */
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (!isUserGesture) return false
+            val catcher = WebView(app)
+            catcher.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    if (!divert(url, byUser = true)) navigate(url)
+                    v.post { v.destroy() }
+                    return true
+                }
+            }
+            (resultMsg.obj as WebView.WebViewTransport).webView = catcher
+            resultMsg.sendToTarget()
+            return true
+        }
+    }
+}
+
+/** `evaluateJavascript` が返す JSON の文字列リテラルを、中身の文字列に戻す */
+fun unquote(raw: String?): String =
+    runCatching { kotlinx.serialization.json.Json.decodeFromString<String?>(raw ?: "null") }.getOrNull() ?: ""
