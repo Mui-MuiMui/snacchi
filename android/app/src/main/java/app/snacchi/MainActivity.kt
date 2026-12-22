@@ -63,13 +63,23 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        if (intent.getBooleanExtra("watch", false)) startForegroundService(Intent(this, WatchService::class.java))
+        startWatch(intent)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = INDIGO)) {
                 App(COLUMNS, ::viewOf, ::copy)
             }
         }
         if (BuildConfig.DEBUG) clock.postDelayed(probe, 10_000)
+    }
+
+    // 前の画面を復元して開いたときは、新しい指示は onCreate ではなくこちらに届く
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startWatch(intent)
+    }
+
+    private fun startWatch(intent: Intent) {
+        if (intent.getBooleanExtra("watch", false)) startForegroundService(Intent(this, WatchService::class.java))
     }
 
     override fun onStart() { super.onStart(); shown = true }
@@ -104,7 +114,9 @@ private fun App(columns: List<Column>, viewOf: (Column, (Adapter.Resolved) -> Un
                                 SiteMark(c, false)
                                 Text(c.name, fontWeight = FontWeight.Bold)
                             }
-                            key(c.id) { AndroidView({ viewOf(c) { sheet = it } }, Modifier.fillMaxSize()) }
+                            key(c.id) {
+                                AndroidView({ viewOf(c) { sheet = it } }, Modifier.fillMaxSize()) { it.visibility = View.VISIBLE }
+                            }
                         }
                     }
                 }
