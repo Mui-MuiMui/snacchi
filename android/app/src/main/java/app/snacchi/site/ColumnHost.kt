@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewStructure
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -22,9 +23,15 @@ import android.webkit.WebViewClient
 import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
 import app.snacchi.workspace.Column
+import app.snacchi.workspace.SiteId
 
 /** `ColumnHost` が外に頼むこと */
 interface HostEvents {
+    /** いまの画面。裏で動いているだけなら null */
+    fun screen(): Context?
+
+    /** いま使っているカラムか */
+    fun inUse(column: Column): Boolean
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
@@ -42,6 +49,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     var web: WebView? = null
         private set
     private var context: MutableContextWrapper? = null
+
+    /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
+    private var builtFor: Context? = null
     private val scheduler = Scheduler()
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
@@ -78,7 +88,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     fun reload() {
         state.error = null
+        // 裏で作ったページなどは、いまの画面で作り直す（入力補助が効くように）
+        if (web != null && builtFor !== events.screen()) destroy()
         web?.reload() ?: open()
+    }
+
+    /** 画面が作り直された。動かし続けるカラムは、新着の記録が消えるので作り直さない */
+    fun screenReplaced() {
+        if (web != null && !column.pinned && builtFor !== events.screen()) destroy()
     }
 
     fun back() { web?.goBack() }
@@ -155,7 +172,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create() {
-        val ctx = MutableContextWrapper(app).also { context = it }
+        builtFor = events.screen()
+        val ctx = MutableContextWrapper(builtFor ?: app).also { context = it }
         val w = SiteWebView(ctx)
         WebViewCompat.setProfile(w, column.profile) // 設定や読み込みより先に決める決まり
         w.settings.apply {
@@ -166,6 +184,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             allowFileAccess = false
             allowContentAccess = false
         }
+        // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない
+        if (column.site == SiteId.Chiact) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf("https://${column.site.postHost}"))
         w.webViewClient = Client()
@@ -217,6 +238,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             touch = event.x to event.y
             if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
             return super.onTouchEvent(event)
+        }
+
+        /**
+         * パスワードの入力補助は、画面にあるページを全部読む。ほかのカラムのログイン欄や、別のサイトの ID が混ざらないように、
+         * いま使っているカラムだけを見せる（`importantForAutofill` は、新しい Android では無視される）
+         */
+        override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {
+            if (events.inUse(column)) super.onProvideAutofillVirtualStructure(structure, flags)
         }
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {

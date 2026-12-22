@@ -376,6 +376,9 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - WebView の持ち主は Activity ではなく `AppState`（アプリと同じ寿命）。折りたたみの開閉や画面の作り直しでも、ページを読み込み直さない
 - 幅 600dp 以上は横並び、未満は 1 カラム。横並びのカラムの幅は、1 本 300dp 以上で画面にちょうど収まる数に割る（Windows 版の `width_px` は使わない）。横並びで最後に触ったカラムを、閉じたときに見せる
 - 画面の作り直しでは、新しい Activity の `onStart` が古いほうの `onStop` より先に来ることがある。表に出ているかは数で数える
+- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact のカラムだけ `setAcceptThirdPartyCookies` をオンにする
+- パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
+- 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で間隔ごとに短く起こす。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
 - 保存先は `Pictures/snacchi`（MediaStore）。同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
 - 新着の通知か自動更新がオンのカラムがある間だけ、常駐サービスを動かす。常駐中は通知が 1 つ出る（OS の決まりで消せない）

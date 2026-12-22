@@ -93,12 +93,13 @@ class AppState(private val app: Application) : HostEvents {
     init {
         applyTheme()
         main.post { forgetDeletedProfiles() }
-        main.post(object : Runnable {
+        // 最初の 1 回は待つ。起動したばかりの画面より先に、裏のものとしてページを作らないため
+        main.postDelayed(object : Runnable {
             override fun run() {
                 tick()
                 main.postDelayed(this, 1000)
             }
-        })
+        }, 1000)
     }
 
     private fun load(): Workspace = try {
@@ -180,7 +181,12 @@ class AppState(private val app: Application) : HostEvents {
 
     fun activityCreated(activity: MainActivity) {
         screen = activity
+        hosts.values.forEach { it.screenReplaced() }
     }
+
+    override fun screen(): Context? = screen
+
+    override fun inUse(column: Column): Boolean = currentId == column.id
 
     /** 作り直しのときは、新しい画面がもう使っているので触らない */
     fun activityDestroyed(activity: MainActivity) {
