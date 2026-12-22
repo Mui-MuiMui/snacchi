@@ -28,6 +28,19 @@ pub fn clamp_column_width(px: u32) -> u32 {
     px.clamp(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)
 }
 
+/// カラムの拡大率（%）の範囲
+pub const ZOOM_MIN: u32 = 50;
+pub const ZOOM_MAX: u32 = 300;
+pub const ZOOM_DEFAULT: u32 = 100;
+
+pub fn clamp_zoom(percent: u32) -> u32 {
+    percent.clamp(ZOOM_MIN, ZOOM_MAX)
+}
+
+fn default_zoom() -> u32 {
+    ZOOM_DEFAULT
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -48,6 +61,9 @@ pub struct Column {
     pub url: String,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
+    /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
+    #[serde(default = "default_zoom")]
+    pub zoom_percent: u32,
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
@@ -119,6 +135,10 @@ pub enum WorkspaceCommand {
     SetColumnWidth {
         id: ColumnId,
         width_px: u32,
+    },
+    SetColumnZoom {
+        id: ColumnId,
+        percent: u32,
     },
     SetAutoRefresh {
         id: ColumnId,

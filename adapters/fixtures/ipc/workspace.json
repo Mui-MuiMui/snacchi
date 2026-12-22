@@ -6,6 +6,7 @@
       "profile": "p1",
       "url": "https://x.com/home",
       "width_px": 380,
+      "zoom_percent": 100,
       "auto_refresh_secs": 300,
       "notify": true
     },
@@ -15,6 +16,7 @@
       "profile": "p2",
       "url": "https://pommu.example/",
       "width_px": 480,
+      "zoom_percent": 125,
       "auto_refresh_secs": null,
       "notify": false
     }

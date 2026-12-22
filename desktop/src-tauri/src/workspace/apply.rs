@@ -5,8 +5,8 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::{
-    clamp_column_width, Column, ColumnId, Profile, ProfileId, Settings, SiteId, Workspace,
-    WorkspaceCommand, COLUMN_WIDTH_DEFAULT,
+    clamp_column_width, clamp_zoom, Column, ColumnId, Profile, ProfileId, Settings, SiteId,
+    Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
 
@@ -95,6 +95,10 @@ impl Workspace {
                 let width_px = clamp_column_width(width_px);
                 self.update_column(&id, |c| set(&mut c.width_px, width_px))
             }
+            WorkspaceCommand::SetColumnZoom { id, percent } => {
+                let percent = clamp_zoom(percent);
+                self.update_column(&id, |c| set(&mut c.zoom_percent, percent))
+            }
             WorkspaceCommand::SetAutoRefresh { id, every_secs } => {
                 if every_secs == Some(0) {
                     return Err(WorkspaceError::InvalidRefreshInterval);
@@ -175,6 +179,7 @@ impl Workspace {
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
+            zoom_percent: ZOOM_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
         };
@@ -288,6 +293,7 @@ fn next_id<'a>(prefix: &str, existing: impl Iterator<Item = &'a str>) -> String 
 mod tests {
     use super::*;
     use crate::workspace::{COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN};
+    use crate::workspace::{ZOOM_MAX, ZOOM_MIN};
 
     fn ws_with_profile() -> (Workspace, ProfileId) {
         let mut ws = Workspace::default();
@@ -554,6 +560,34 @@ mod tests {
         assert_eq!(ws.columns.len(), 1);
         assert_eq!(ws.columns[0].id, b);
         assert_eq!(ws.profiles.len(), 1);
+    }
+
+    #[test]
+    fn zoom_is_kept_per_column_and_clamped() {
+        let mut ws = Workspace::default();
+        ws.apply(WorkspaceCommand::CreateProfile {
+            site: SiteId::X,
+            name: "a".into(),
+        })
+        .unwrap();
+        let profile = ws.profiles[0].id.clone();
+        for _ in 0..2 {
+            ws.apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: profile.clone(),
+            })
+            .unwrap();
+        }
+        let id = ws.columns[1].id.clone();
+        for (percent, expected) in [(125, 125), (1, ZOOM_MIN), (9999, ZOOM_MAX)] {
+            ws.apply(WorkspaceCommand::SetColumnZoom {
+                id: id.clone(),
+                percent,
+            })
+            .unwrap();
+            assert_eq!(ws.columns[1].zoom_percent, expected);
+        }
+        assert_eq!(ws.columns[0].zoom_percent, ZOOM_DEFAULT);
     }
 
     #[test]

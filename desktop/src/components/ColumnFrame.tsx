@@ -30,6 +30,9 @@ type Props = {
 
 const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 分ごと"], [300, "5 分ごと"], [900, "15 分ごと"]];
 
+/** 範囲は `workspace/model.rs` の `ZOOM_MIN`・`ZOOM_MAX` と同じ */
+const ZOOM = { min: 50, max: 300, step: 10 };
+
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
 
 export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
@@ -140,6 +143,8 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
     };
   }, [onClose]);
 
+  const zoom = (by: number) => onApply({ type: "set_column_zoom", id: column.id, percent: Math.round((column.zoom_percent + by) / ZOOM.step) * ZOOM.step });
+
   return (
     <div className="menu" role="menu" ref={ref} data-over-sites="">
       <div className="menu-label">自動更新</div>
@@ -151,6 +156,12 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
       <label className="menu-check">
         <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
       </label>
+      <div className="menu-zoom" role="group" aria-label="拡大率">
+        <span>拡大率</span>
+        <button type="button" aria-label="縮小" disabled={column.zoom_percent <= ZOOM.min} onClick={() => zoom(-ZOOM.step)}>−</button>
+        <button type="button" aria-label="100% に戻す" onClick={() => zoom(100 - column.zoom_percent)}>{column.zoom_percent}%</button>
+        <button type="button" aria-label="拡大" disabled={column.zoom_percent >= ZOOM.max} onClick={() => zoom(ZOOM.step)}>＋</button>
+      </div>
       <hr />
       <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}>このカラムを閉じる</button>
     </div>

@@ -58,12 +58,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
+    private var zoom: PageZoom? = null
     private val scheduler = Scheduler()
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
 
     fun update(column: Column) {
         this.column = column
+        zoom?.set(column.zoomPercent)
         if (column.pinned) open()
     }
 
@@ -110,6 +112,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     fun destroy() {
         val w = web ?: return
         web = null
+        zoom = null
         (w.parent as? ViewGroup)?.removeView(w)
         w.destroy()
         state.generation++
@@ -195,6 +198,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (column.site == SiteId.Chiact) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf("https://${column.site.postHost}"))
+        zoom = PageZoom(w).also { it.set(column.zoomPercent) }
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
         w.setOnLongClickListener { longPressed(w) }
@@ -299,6 +303,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
          */
         override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {
             if (events.inUse(column)) super.onProvideAutofillVirtualStructure(structure, flags)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            super.onSizeChanged(w, h, ow, oh)
+            if (w != ow) zoom?.resized(w / resources.displayMetrics.density)
         }
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {

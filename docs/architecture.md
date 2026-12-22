@@ -91,6 +91,8 @@ snacchi/
 | カラムの実行状態（WebView、休止状態、URL、バッジ） | Rust `site_host` | アプリ起動中 |
 | カラム本体の画面上の位置と大きさ | UI が測って Rust に知らせる | 毎回計算する（保存しない） |
 
+- 拡大率はカラムの設定（`zoom_percent`）が持つ。Ctrl を押しながらの `ZoomFactorChanged` は利用者の操作として設定に覚え、それ以外（サイトを移ったときの戻りなど）は設定の値に直す
+
 ### 2.4 画面の重なり（Windows の制約）
 
 サイト用の WebView は、枠の UI の WebView の上に乗る別のウィンドウになる。**枠の UI はサイトの WebView の上に何も描けない**（いわゆる airspace 問題）。そのためデザインには次の制約がある。
@@ -379,6 +381,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact のカラムだけ `setAcceptThirdPartyCookies` をオンにする
 - パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
 - 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
+- 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
 - サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で間隔ごとに短く起こす。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
 - 保存先は `Pictures/snacchi`（MediaStore）。同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）

@@ -19,7 +19,7 @@ use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
 use crate::lifecycle::Lifecycle;
 use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
-use crate::workspace::{ColumnId, SiteId};
+use crate::workspace::{ColumnId, SiteId, WorkspaceCommand};
 
 use super::policy::{self, LinkTarget};
 use super::{adapters, context_menu, emit_status, env, notice, status, with, Page, Slot, View};
@@ -261,6 +261,19 @@ unsafe fn configure(
             &mut token,
         )?;
 
+        ctl.add_ZoomFactorChanged(
+            &ZoomFactorChangedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |ctl, _| {
+                    if let Some(ctl) = ctl {
+                        on_zoom_changed(&id, generation, &ctl);
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+
         // プロファイルの操作口（プロファイルを消すときに使う）
         let profile = wv.cast::<ICoreWebView2_13>()?.Profile()?;
         let (site, profile_id, url) = with(|h| {
@@ -321,6 +334,7 @@ unsafe fn configure(
             )),
         )?;
     }
+    apply_zoom(id);
     super::reconcile(id);
     emit_status(id);
     Ok(())
@@ -481,6 +495,52 @@ unsafe fn on_source_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2) 
             remember_url(id, &url);
             emit_status(id);
         }
+    }
+}
+
+/// カラムの設定の拡大率を WebView に反映する。同じなら何もしない
+pub(super) fn apply_zoom(id: &ColumnId) {
+    let job = with(|h| {
+        let e = h.entry(id)?;
+        Some((
+            e.view()?.ctl.clone(),
+            f64::from(e.column.zoom_percent) / 100.0,
+        ))
+    });
+    if let Some((ctl, want)) = job {
+        unsafe {
+            let mut now = 1.0;
+            if ctl.ZoomFactor(&mut now).is_ok() && (now - want).abs() > 0.004 {
+                let _ = ctl.SetZoomFactor(want);
+            }
+        }
+    }
+}
+
+/// Ctrl＋ホイールや Ctrl＋プラスで変えたら、カラムの設定に覚える。
+/// サイトを移ったときなどに WebView2 が自分で戻した分は、設定の値に直す
+fn on_zoom_changed(id: &ColumnId, generation: u64, ctl: &ICoreWebView2Controller) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
+    let current = with(|h| {
+        h.entry(id)
+            .and_then(|e| e.view())
+            .is_some_and(|v| v.generation == generation)
+    });
+    let mut factor = 1.0;
+    if !current || unsafe { ctl.ZoomFactor(&mut factor) }.is_err() {
+        return;
+    }
+    let by_user = unsafe { GetAsyncKeyState(i32::from(VK_CONTROL.0)) } < 0;
+    if !by_user {
+        return apply_zoom(id);
+    }
+    if let Some(app) = super::app() {
+        use tauri::Manager;
+        let cmd = WorkspaceCommand::SetColumnZoom {
+            id: id.clone(),
+            percent: (factor * 100.0).round() as u32,
+        };
+        let _ = crate::commands::run(&app, &app.state::<AppState>(), cmd);
     }
 }
 
