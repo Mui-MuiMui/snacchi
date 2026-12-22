@@ -46,6 +46,8 @@ pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
+/// 新着のバッジが出ているカラムを確かめる間隔。見たらすぐに消すため
+const BADGE_TICK: Duration = Duration::from_secs(1);
 
 pub(crate) enum EnvState {
     Idle,
@@ -321,10 +323,18 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
         h.entries = ws.columns.iter().cloned().map(Entry::new).collect();
     });
     let app = app.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(TICK);
-        if app.run_on_main_thread(tick).is_err() {
-            break; // アプリが終わった
+    std::thread::spawn(move || {
+        let mut last = Instant::now();
+        loop {
+            std::thread::sleep(BADGE_TICK);
+            let full = last.elapsed() >= TICK;
+            if full {
+                last = Instant::now();
+            }
+            let job = move || if full { tick() } else { view::recheck_badges() };
+            if app.run_on_main_thread(job).is_err() {
+                break; // アプリが終わった
+            }
         }
     });
 }

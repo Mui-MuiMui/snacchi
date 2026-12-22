@@ -667,6 +667,23 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
     }
 }
 
+/// バッジが出ているカラムだけ、新着を数え直す
+pub(super) fn recheck_badges() {
+    let shown: Vec<_> = with(|h| {
+        h.entries
+            .iter()
+            .filter(|e| e.page.new_items > 0 && !e.suspended && !e.page.loading)
+            .filter_map(|e| {
+                e.view()
+                    .map(|v| (e.column.id.clone(), v.generation, v.wv.clone()))
+            })
+            .collect()
+    });
+    for (id, generation, wv) in shown {
+        check_new_items(&id, generation, &wv);
+    }
+}
+
 fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
     let id = id.clone();
     unsafe {
