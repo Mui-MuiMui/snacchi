@@ -1,6 +1,6 @@
 # snacchi
 
-X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows 版は Tauri v2（Rust）＋ React、Android 版は Kotlin（試作中）。サイトアダプタは TypeScript で両方に共通。
+X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows 版は Tauri v2（Rust）＋ React、Android 版は Kotlin。サイトアダプタは TypeScript で両方に共通。
 
 ## 進め方
 
@@ -16,7 +16,7 @@ X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows
 |---|---|
 | `adapters/` | サイトに注入するアダプタ（TypeScript）。`src/protocol.ts` がアプリとの約束の型。`fixtures/` は Rust・Kotlin のテストでも読む見本データ |
 | `desktop/` | Windows 版。`src/` が枠の UI（React + Vite）、`src-tauri/` が Rust |
-| `android/` | Android 版（Kotlin + Jetpack Compose）。いまは試作 |
+| `android/` | Android 版（Kotlin + Jetpack Compose）。決まりごと（ファイル名、リンクの振り分け、更新の間隔など）は Rust と同じで、`adapters/fixtures/` と `design/tokens.json` をテストで突き合わせる |
 | `design/tokens.json` | 色・文字・間隔・角丸・寸法。枠の UI は CSS 変数として読む |
 | `design/icon/` | アプリのアイコンの元の SVG。`app-icon-small.svg` は 32 px 以下用 |
 
@@ -33,7 +33,7 @@ cd desktop/src-tauri; cargo test            # Rust のテスト。IPC の TypeSc
 node desktop/scripts/build-icons.mjs        # design/icon/ から src-tauri/icons/ を作り直す
 ```
 
-- Android のビルド：`android/local.properties` に `sdk.dir` を書き、`pnpm --filter @snacchi/adapters build` のあと `cd android; ./gradlew :app:assembleDebug`。この PC では SDK・仮想スマホ・Gradle のデータを `D:\Dev\Android` に置いている（`GRADLE_USER_HOME=D:\Dev\Android\gradle`、`ANDROID_AVD_HOME=D:\Dev\Android\avd`、仮想スマホの名前は `snacchi-phone`）
+- Android のビルド：`android/local.properties` に `sdk.dir` と、任意で `gradle.user.home` を書き、`pnpm --filter @snacchi/adapters build` のあと `cd android; ./gradlew :app:assembleRelease`（端末に入れる版。動作確認は `assembleDebug`）。この PC では SDK・仮想スマホ・Gradle のデータを `D:\Dev\Android` に置いている（`GRADLE_USER_HOME=D:\Dev\Android\gradle`、`ANDROID_AVD_HOME=D:\Dev\Android\avd`、仮想スマホは `snacchi-phone` と、折りたたみの `snacchi-fold`）
 - ビルドの順序：`adapters build` → `desktop build`（`tauri::generate_context!` が `desktop/dist` を読む）→ `cargo`。`adapters/dist/` がないと `build.rs` が止まる（アダプタを `include_str!` で埋め込むため）。CI も同じ順序
 - `SNACCHI_DATA_DIR=<フォルダ>` を付けて起動すると（debug ビルドだけ）、設定とログイン状態をそのフォルダに置く。実機で確かめるときに、普段のデータを触らないため
 

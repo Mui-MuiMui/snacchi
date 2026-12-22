@@ -20,6 +20,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    buildTypes {
+        release {
+            // 自分の端末に入れるだけなので、デバッグ用の鍵で署名する。配布するときは専用の鍵に変える
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true

@@ -34,6 +34,9 @@ import app.snacchi.media.PostAction
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 
+/** カラムの中身。画面を開閉してもページを貼り直さず、同じものを動かす（貼り直すと、描き直すまで白くなる） */
+private typealias Bodies = (Column) -> @Composable (Boolean, Modifier) -> Unit
+
 private val WIDE = 600.dp
 private val SIDEBAR = 60.dp
 private val GAP = 8.dp
@@ -55,6 +58,9 @@ fun MainScreen(app: AppState) {
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     val columns = app.workspace.columns
     val p = LocalPalette.current
+    val moved = remember { mutableMapOf<String, @Composable (Boolean, Modifier) -> Unit>() }
+    val bodies: Bodies = { c -> moved.getOrPut(c.id) { movableContentOf { on, modifier -> SiteBody(app.host(c), on, modifier) } } }
+    SideEffect { moved.keys.retainAll(columns.map { it.id }.toSet()) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
         val wide = maxWidth >= WIDE
@@ -62,8 +68,8 @@ fun MainScreen(app: AppState) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             when {
                 columns.isEmpty() -> Empty { adding = true }
-                wide -> WideLayout(app, { adding = true }, { settings = true }, { menu = it })
-                else -> PhoneLayout(app) { menu = it }
+                wide -> WideLayout(app, bodies, { adding = true }, { settings = true }, { menu = it })
+                else -> PhoneLayout(app, bodies) { menu = it }
             }
         }
         app.message?.let { text ->
@@ -105,7 +111,7 @@ private fun Empty(onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangemen
 
 /** スマホの縦向き。1 カラムを全面に出し、上のツールバーで切り替える */
 @Composable
-private fun PhoneLayout(app: AppState, onMenu: (String) -> Unit) {
+private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit) {
     val columns = app.workspace.columns
     val current = columns.find { it.id == app.currentId } ?: return
     Column(Modifier.fillMaxSize()) {
@@ -115,7 +121,7 @@ private fun PhoneLayout(app: AppState, onMenu: (String) -> Unit) {
             // 触った合図は一番上のカラムにだけ届くので、見せるカラムを一番上に置く
             columns.forEach { c ->
                 val on = c.id == current.id
-                key(c.id) { SiteBody(app.host(c), on, Modifier.fillMaxSize().zIndex(if (on) 1f else 0f)) }
+                key(c.id) { bodies(c)(on, Modifier.fillMaxSize().zIndex(if (on) 1f else 0f)) }
             }
         }
     }
@@ -184,7 +190,7 @@ private fun Badge(count: Int) {
 
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */
 @Composable
-private fun WideLayout(app: AppState, onAdd: () -> Unit, onSettings: () -> Unit, onMenu: (String) -> Unit) {
+private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSettings: () -> Unit, onMenu: (String) -> Unit) {
     val columns = app.workspace.columns
     val scroll = rememberScrollState()
     Row(Modifier.fillMaxSize()) {
@@ -197,12 +203,12 @@ private fun WideLayout(app: AppState, onAdd: () -> Unit, onSettings: () -> Unit,
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, "カラムを追加") }
             IconButton(onSettings, Modifier.size(48.dp)) { GlyphIcon(Glyph.Settings, "設定") }
         }
-        WideColumns(app, scroll, onMenu)
+        WideColumns(app, bodies, scroll, onMenu)
     }
 }
 
 @Composable
-private fun WideColumns(app: AppState, scroll: ScrollState, onMenu: (String) -> Unit) {
+private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMenu: (String) -> Unit) {
     val p = LocalPalette.current
     val columns = app.workspace.columns
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = GAP, end = GAP, bottom = GAP)) {
@@ -222,7 +228,7 @@ private fun WideColumns(app: AppState, scroll: ScrollState, onMenu: (String) -> 
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }
                     }
                     NoticeBar(host)
-                    SiteBody(host, true, Modifier.fillMaxSize())
+                    bodies(c)(true, Modifier.fillMaxSize())
                 }
             }
         }

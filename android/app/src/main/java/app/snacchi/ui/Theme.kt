@@ -1,6 +1,7 @@
 package app.snacchi.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -53,7 +54,7 @@ fun SnacchiTheme(dark: Boolean, content: @Composable () -> Unit) {
         surfaceContainerHigh = p.surface, surfaceContainerHighest = p.chip, outline = p.borderStrong, outlineVariant = p.border,
         secondaryContainer = p.accent, onSecondaryContainer = p.surface, error = p.danger,
     )
-    CompositionLocalProvider(LocalPalette provides p, LocalDark provides dark) {
+    CompositionLocalProvider(LocalPalette provides p, LocalDark provides dark, LocalContentColor provides p.text) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

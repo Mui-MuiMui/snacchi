@@ -26,12 +26,14 @@ class MainActivity : ComponentActivity() {
         filesDone?.onReceiveValue(many ?: WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
         filesDone = null
     }
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok && appState.notifying) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = appState
-        app.fileChooser = ::chooseFiles
+        app.activityCreated(this)
         openColumn(intent)
         setContent {
             val dark = isDark(app.workspace.settings.theme)
@@ -39,8 +41,8 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
-            // 裏でも新着を確かめるカラムができたら、通知の許可を聞く
-            LaunchedEffect(app.watching) { if (app.watching && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            // 裏でも新着を確かめるカラムができたときと、通知をオンにしたときに、許可を聞く
+            LaunchedEffect(app.watching, app.notifying) { if (app.watching && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
             SnacchiTheme(dark) { MainScreen(app) }
         }
     }
@@ -52,18 +54,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        appState.setForeground(true)
+        appState.activityStarted()
         WatchService.sync(this, appState.watching)
     }
 
     override fun onStop() {
-        appState.setForeground(false)
+        appState.activityStopped()
         super.onStop()
     }
 
     override fun onDestroy() {
-        appState.fileChooser = null
-        appState.attach(null)
+        appState.activityDestroyed(this)
         super.onDestroy()
     }
 
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
         Notifier.cancel(this, id)
     }
 
-    private fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean {
+    fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean {
         filesDone?.onReceiveValue(null)
         filesDone = done
         val i = params.createIntent()

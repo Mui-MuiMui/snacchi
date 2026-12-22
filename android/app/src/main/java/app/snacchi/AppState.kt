@@ -1,6 +1,7 @@
 package app.snacchi
 
 import android.app.Application
+import android.app.UiModeManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -31,6 +32,7 @@ import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
+import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
@@ -81,12 +83,15 @@ class AppState(private val app: Application) : HostEvents {
     var reveal by mutableIntStateOf(0)
         private set
 
-    /** Activity が入れる。ファイル選択の画面を出す */
-    var fileChooser: ((WebChromeClient.FileChooserParams, ValueCallback<Array<Uri>>) -> Boolean)? = null
-    private var foreground = false
+    /** いまの画面。ファイル選択を出すのに使う */
+    private var screen: MainActivity? = null
+    /** 表に出ている Activity の数。画面を作り直すとき、古いほうの終わりが新しいほうの始まりより後に来ることがある */
+    private var started = 0
+    private val foreground: Boolean get() = started > 0
     private var ticks = 0
 
     init {
+        applyTheme()
         main.post { forgetDeletedProfiles() }
         main.post(object : Runnable {
             override fun run() {
@@ -115,6 +120,7 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.UpdateSettings) applyTheme()
         return true
     }
 
@@ -159,17 +165,29 @@ class AppState(private val app: Application) : HostEvents {
         }
     }
 
-    fun setForeground(on: Boolean) {
-        foreground = on
-        if (on) {
-            updateVisibility()
-        } else {
+    fun activityStarted() {
+        started++
+        updateVisibility()
+    }
+
+    fun activityStopped() {
+        started--
+        if (!foreground) {
             hosts.values.forEach { it.setVisible(false); it.appHidden() }
             flush()
         }
     }
 
-    fun attach(activity: Context?) = hosts.values.forEach { it.attach(activity) }
+    fun activityCreated(activity: MainActivity) {
+        screen = activity
+    }
+
+    /** 作り直しのときは、新しい画面がもう使っているので触らない */
+    fun activityDestroyed(activity: MainActivity) {
+        if (screen !== activity) return
+        screen = null
+        hosts.values.forEach { it.attach(null) }
+    }
 
     fun closeFullscreen() {
         fullscreen?.second?.onCustomViewHidden()
@@ -178,6 +196,8 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 動かし続けるカラムがあるか。あれば常駐サービスを動かす */
     val watching: Boolean get() = workspace.columns.any { it.pinned }
+
+    val notifying: Boolean get() = workspace.columns.any { it.notify && it.canNotify }
 
     /** 1 秒ごと。端末が眠っている間は止まるので、常駐サービスが起こして呼ぶ */
     fun tick() {
@@ -220,7 +240,7 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     override fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>) =
-        fileChooser?.invoke(params, done) ?: false
+        screen?.chooseFiles(params, done) ?: false
 
     override fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?) {
         fullscreen = if (view != null && close != null) view to close else null
@@ -274,6 +294,15 @@ class AppState(private val app: Application) : HostEvents {
         p.cookieManager.removeAllCookies(null)
         p.cookieManager.flush()
         p.webStorage.deleteAllData()
+    }
+
+    private fun applyTheme() {
+        val mode = when (workspace.settings.theme) {
+            Theme.Light -> UiModeManager.MODE_NIGHT_NO
+            Theme.Dark -> UiModeManager.MODE_NIGHT_YES
+            Theme.System -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        app.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
     }
 
     private fun forgetDeletedProfiles() {
