@@ -3,6 +3,7 @@
   { "type": "remove_column", "id": "c1" },
   { "type": "move_column", "id": "c1", "to": 2 },
   { "type": "set_column_width", "id": "c1", "width_px": 480 },
+  { "type": "set_column_zoom", "id": "c1", "percent": 125 },
   { "type": "set_auto_refresh", "id": "c1", "every_secs": null },
   { "type": "set_notify", "id": "c1", "on": true },
   { "type": "create_profile", "site": "chiact", "name": "趣味" },

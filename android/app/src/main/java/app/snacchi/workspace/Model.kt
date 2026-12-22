@@ -52,6 +52,8 @@ data class Column(
     val profile: String,
     val url: String,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
+    /** サイトの拡大率（%） */
+    @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean = false,
 ) {
@@ -87,3 +89,6 @@ data class Workspace(
 const val COLUMN_WIDTH_MIN = 240
 const val COLUMN_WIDTH_MAX = 960
 const val COLUMN_WIDTH_DEFAULT = 380
+const val ZOOM_MIN = 50
+const val ZOOM_MAX = 300
+const val ZOOM_DEFAULT = 100

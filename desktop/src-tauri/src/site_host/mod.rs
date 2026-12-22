@@ -356,11 +356,14 @@ pub fn apply_changes(changes: &[Change]) {
                     }
                 });
             }
-            Change::ColumnUpdated { column } => with(|h| {
-                if let Some(e) = h.entry_mut(&column.id) {
-                    e.column = column.clone();
-                }
-            }),
+            Change::ColumnUpdated { column } => {
+                with(|h| {
+                    if let Some(e) = h.entry_mut(&column.id) {
+                        e.column = column.clone();
+                    }
+                });
+                view::apply_zoom(&column.id);
+            }
             Change::ProfileRemoved { id } => view::delete_profile(&id.0),
             Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
             Change::SettingsUpdated { settings } => with(|h| h.cfg = lifecycle_config(settings)),

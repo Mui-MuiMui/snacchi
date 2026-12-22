@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{clamp_column_width, Workspace, COLUMN_WIDTH_DEFAULT};
+use super::{clamp_column_width, clamp_zoom, Workspace, COLUMN_WIDTH_DEFAULT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -43,6 +43,7 @@ pub fn load(path: &Path) -> Result<Workspace, LoadError> {
     let mut ws: Workspace = serde_json::from_value(value)?;
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
+        c.zoom_percent = clamp_zoom(c.zoom_percent);
     }
     check_consistency(&ws)?;
     ws.raise_profile_seq();

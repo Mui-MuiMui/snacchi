@@ -35,6 +35,11 @@ pub fn get_workspace(app: AppHandle, state: State<AppState>) -> Workspace {
 /// `WorkspaceCommand` を適用する。変わったら `workspace_changed` を送り、WebView に反映する
 #[tauri::command]
 pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> Result<(), String> {
+    run(&app, &state, cmd)
+}
+
+/// 命令を適用して、WebView と枠の UI に知らせる。UI からの命令と、サイトの上の操作（拡大率）の両方が通る
+pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> Result<(), String> {
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);
@@ -42,12 +47,12 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
             }
             if let Some(e) = save_error {
-                notify(&app, e.to_string());
+                notify(app, e.to_string());
             }
             Ok(())
         }
         Err(e) => {
-            notify(&app, e.to_string());
+            notify(app, e.to_string());
             Err(e.to_string())
         }
     }

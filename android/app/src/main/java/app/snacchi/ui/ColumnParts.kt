@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +26,9 @@ import app.snacchi.site.ColumnHost
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
+import app.snacchi.workspace.ZOOM_DEFAULT
+import app.snacchi.workspace.ZOOM_MAX
+import app.snacchi.workspace.ZOOM_MIN
 import kotlinx.coroutines.delay
 
 /** サイトの丸いアイコン。新着があれば右上に点を付ける */
@@ -134,6 +138,19 @@ fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
     }
 }
 
+private const val ZOOM_STEP = 10
+
+@Composable
+fun ZoomRow(column: Column, onChange: (Int) -> Unit) {
+    val z = column.zoomPercent
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("拡大率", Modifier.weight(1f))
+        TextButton({ onChange(z - ZOOM_STEP) }, Modifier.semantics { contentDescription = "縮小" }, enabled = z > ZOOM_MIN) { Text("−", fontSize = 20.sp) }
+        TextButton({ onChange(ZOOM_DEFAULT) }, Modifier.semantics { contentDescription = "拡大率 $z%。押すと 100% に戻す" }) { Text("$z%") }
+        TextButton({ onChange(z + ZOOM_STEP) }, Modifier.semantics { contentDescription = "拡大" }, enabled = z < ZOOM_MAX) { Text("＋", fontSize = 20.sp) }
+    }
+}
+
 /** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,6 +177,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             Text("自動更新", color = LocalPalette.current.textMuted, fontSize = 13.sp)
             RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
+            ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text("左へ移す") }

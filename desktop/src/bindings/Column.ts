@@ -13,6 +13,10 @@ url: string,
  */
 width_px: number, 
 /**
+ * サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
+ */
+zoom_percent: number, 
+/**
  * 自動更新の間隔（秒）。`None` なら自動更新しない
  */
 auto_refresh_secs: number | null, notify: boolean, };

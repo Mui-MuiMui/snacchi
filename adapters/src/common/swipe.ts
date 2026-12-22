@@ -8,7 +8,8 @@ export function swipeFree(doc: Document, x: number, y: number): boolean {
   const win = doc.defaultView;
   const hit = doc.elementFromPoint(x, y);
   if (!win || !hit) return false;
-  if ((win.visualViewport?.scale ?? 1) > 1.01) return false; // 拡大して動かしているところ
+  const seen = win.visualViewport?.width;
+  if (seen !== undefined && seen < doc.documentElement.clientWidth - 1) return false; // 指で拡大して動かしているところ
   if (win.getSelection()?.isCollapsed === false) return false; // 文字を選んでいるところ
   if (hit.closest(EDITING) || hit.closest(OVERLAY)) return false;
   for (let e: Element | null = hit; e && e !== doc.documentElement; e = e.parentElement) {

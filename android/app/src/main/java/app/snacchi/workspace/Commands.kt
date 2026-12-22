@@ -20,6 +20,9 @@ sealed interface Command {
     @Serializable @SerialName("set_column_width")
     data class SetColumnWidth(val id: String, @SerialName("width_px") val widthPx: Int) : Command
 
+    @Serializable @SerialName("set_column_zoom")
+    data class SetColumnZoom(val id: String, val percent: Int) : Command
+
     @Serializable @SerialName("set_auto_refresh")
     data class SetAutoRefresh(val id: String, @SerialName("every_secs") val everySecs: Int?) : Command
 
@@ -61,6 +64,7 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         copy(columns = (columns - c).toMutableList().apply { add(cmd.to, c) })
     }
     is Command.SetColumnWidth -> update(cmd.id) { it.copy(widthPx = cmd.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)) }
+    is Command.SetColumnZoom -> update(cmd.id) { it.copy(zoomPercent = cmd.percent.coerceIn(ZOOM_MIN, ZOOM_MAX)) }
     is Command.SetAutoRefresh -> {
         if (cmd.everySecs != null && cmd.everySecs < 1) fail("自動更新の間隔は 1 秒以上にしてください")
         update(cmd.id) { it.copy(autoRefreshSecs = cmd.everySecs) }
@@ -98,7 +102,7 @@ fun Workspace.checked(): Workspace {
     if (columns.distinctBy { it.id }.size != columns.size) fail("カラム ID が重複しています")
     for (c in columns) if (profileOf(c)?.site != c.site) fail("カラムとプロファイルが合いません")
     return copy(
-        columns = columns.map { it.copy(widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)) },
+        columns = columns.map { it.copy(widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX), zoomPercent = it.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX)) },
         profileSeq = maxOf(profileSeq, nextNumber(profiles.map { it.id }, "p") - 1),
     )
 }

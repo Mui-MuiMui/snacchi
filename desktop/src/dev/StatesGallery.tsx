@@ -7,7 +7,7 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import { ColumnFrame } from "../components/ColumnFrame";
 
 const col = (id: string, site: Column["site"], over: Partial<Column> = {}): Column => ({
-  id, site, profile: id, url: "", width_px: 380, auto_refresh_secs: null, notify: false, ...over,
+  id, site, profile: id, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, ...over,
 });
 const st = (id: string, over: Partial<ColumnStatus>): ColumnStatus => ({
   column: id, url: "https://x.com/home", title: "", can_go_back: true, can_go_forward: false, loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...over,
