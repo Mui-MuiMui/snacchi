@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 280" role="img" aria-labelledby="t">
+  <title id="t">snacchi。飛んできた投稿を、にこにこしたカードがキャッチしている</title>
+  <style>
+    .ink { fill: none; stroke: #2F4377; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round }
+    .face { fill: none; stroke: #FFF; stroke-width: 3.6; stroke-linecap: round }
+    .left, .right { transform-origin: 64px 118px; animation: 6s ease-in-out infinite }
+    .left { transform: rotate(-18deg); animation-name: left }
+    .right { transform: rotate(18deg); animation-name: right }
+    .body { transform-origin: 64px 106px; animation: catch 6s ease-in-out infinite }
+    .eyes { transform-origin: 64px 56px; animation: blink 6s infinite }
+    .post { opacity: 0; animation: 6s cubic-bezier(.4, 0, .8, .7) infinite }
+    .p1 { animation-name: p1 } .p2 { animation-name: p2 } .p3 { animation-name: p3 }
+    .l { animation: hop 6s ease-in-out infinite }
+    @keyframes left { 0%, 8%, 56%, 100% { transform: rotate(-18deg) } 14%, 20% { transform: rotate(-26deg) } 30%, 36% { transform: rotate(-22deg) } 46% { transform: rotate(-28deg) } }
+    @keyframes right { 0%, 8%, 56%, 100% { transform: rotate(18deg) } 14%, 20% { transform: rotate(26deg) } 30%, 36% { transform: rotate(22deg) } 46% { transform: rotate(28deg) } }
+    @keyframes catch {
+      0%, 18%, 24%, 34%, 40%, 50%, 58%, 100% { transform: none }
+      20%, 36%, 52% { transform: scale(1.07, .92) }
+      22%, 38%, 54% { transform: translateY(-7px) scale(.97, 1.04) }
+    }
+    @keyframes blink { 0%, 64%, 68%, 72%, 76%, 100% { transform: none } 66%, 74% { transform: scaleY(.1) } }
+    @keyframes p1 { 0% { opacity: 0; transform: translate(210px, -18px) scale(1.25) rotate(30deg) } 5% { opacity: 1 } 18% { opacity: 1; transform: translate(0, 0) scale(1) } 20%, 100% { opacity: 0; transform: translate(0, 40px) scale(.2) } }
+    @keyframes p2 { 0%, 16% { opacity: 0; transform: translate(-150px, -12px) scale(1.25) rotate(-30deg) } 21% { opacity: 1 } 34% { opacity: 1; transform: translate(0, 0) scale(1) } 36%, 100% { opacity: 0; transform: translate(0, 40px) scale(.2) } }
+    @keyframes p3 { 0%, 32% { opacity: 0; transform: translate(170px, 40px) scale(1.25) rotate(40deg) } 37% { opacity: 1 } 50% { opacity: 1; transform: translate(0, 0) scale(1) } 52%, 100% { opacity: 0; transform: translate(0, 40px) scale(.2) } }
+    @keyframes hop { 0%, 58%, 66%, 100% { transform: none } 61% { transform: translateY(-16px) } 64% { transform: translateY(3px) } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+  </style>
+
+  <rect width="800" height="280" rx="28" fill="#E6EAF5"/>
+  <g fill="#D3DAEC">
+    <circle cx="46" cy="52" r="9"/><circle cx="318" cy="238" r="7"/><circle cx="742" cy="48" r="11"/><circle cx="700" cy="244" r="6"/><circle cx="96" cy="246" r="12"/>
+  </g>
+
+  <g transform="translate(76 30) scale(1.72)">
+    <rect class="left" x="37" y="22" width="54" height="78" rx="11" fill="#2F86D6"/>
+    <rect class="right" x="37" y="22" width="54" height="78" rx="11" fill="#E64980"/>
+    <g class="body">
+      <rect x="37" y="24" width="54" height="82" rx="11" fill="#2F4377"/>
+      <g class="eyes" fill="#FFF"><circle cx="54" cy="56" r="4.4"/><circle cx="74" cy="56" r="4.4"/></g>
+      <path class="face" d="M57 67q7 8 14 0"/>
+      <g fill="#E64980" opacity=".75"><circle cx="46.5" cy="65" r="3.6"/><circle cx="81.5" cy="65" r="3.6"/></g>
+      <rect x="47" y="82" width="34" height="6" rx="3" fill="#8295C9"/><rect x="47" y="92" width="20" height="6" rx="3" fill="#8295C9"/>
+    </g>
+  </g>
+
+  <g transform="translate(186 56)">
+    <g class="post p1"><rect x="-25" y="-19" width="50" height="38" rx="9" fill="#FFF"/><circle cx="-10" cy="-6" r="5" fill="#F6CF6B"/><path d="M-19 13l13-14 9 9 6-5 10 10z" fill="#6CCDBD"/></g>
+    <g class="post p2"><path d="M-14-20h28a11 11 0 0 1 11 11v12a11 11 0 0 1-11 11h-9l-11 10v-10h-8a11 11 0 0 1-11-11V-9a11 11 0 0 1 11-11z" fill="#FFF"/><path d="M-13-8h26M-13 2h16" stroke="#8295C9" stroke-width="5" stroke-linecap="round"/></g>
+    <g class="post p3"><path d="M0 19C-34-4-19-25-6-20q5 2 6 8 1-6 6-8C19-25 34-4 0 19z" fill="#E64980"/></g>
+  </g>
+
+  <g transform="translate(372 126)">
+    <g class="l"><path class="ink" d="M36 4H17a12 12 0 0 0 0 24h8a12 12 0 0 1 0 24H4"/></g>
+    <g class="l" style="animation-delay:.09s"><path class="ink" d="M62 52V4M62 24a18 18 0 0 1 36 0v28"/></g>
+    <g class="l" style="animation-delay:.18s"><path class="ink" d="M166 28a21 24 0 1 1-42 0 21 24 0 1 1 42 0M166 4v48"/></g>
+    <g class="l" style="animation-delay:.27s"><path class="ink" d="M226 11a21 24 0 1 0 0 34"/></g>
+    <g class="l" style="animation-delay:.36s"><path class="ink" d="M284 11a21 24 0 1 0 0 34"/></g>
+    <g class="l" style="animation-delay:.45s"><path class="ink" d="M308-22v74M308 24a18 18 0 0 1 36 0v28"/></g>
+    <g class="l" style="animation-delay:.54s"><path class="ink" d="M369 4v48"/><circle cx="369" cy="-18" r="9.5" fill="#E64980"/></g>
+  </g>
+</svg>

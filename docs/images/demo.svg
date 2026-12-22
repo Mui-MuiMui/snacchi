@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" role="img" aria-labelledby="t">
+  <title id="t">3 つのカラムが並んで動く様子。左のカラムでは右クリックで画像を保存し、真ん中のカラムには新着が届く</title>
+  <style>
+    text { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 11px; fill: #1B1B19 }
+    .c1, .c2, .c3, .cur, .menu, .pick, .ok, .badge, .flash { animation: 12s ease-in-out infinite }
+    .c1 { animation-name: c1 } .c2 { animation-name: c2 } .c3 { animation: c3 12s linear infinite }
+    .cur { animation-name: cur } .menu { opacity: 0; transform-origin: 192px 172px; animation-name: menu }
+    .pick { opacity: 0; animation-name: pick } .ok { opacity: 0; animation-name: ok }
+    .badge { opacity: 0; transform-origin: 498px 51px; animation-name: badge }
+    .flash { opacity: 0; animation-name: flash }
+    @keyframes c1 { 0%, 3% { transform: none } 16%, 66% { transform: translateY(-250px) } 80%, 100% { transform: translateY(-500px) } }
+    @keyframes c2 { 0%, 56% { transform: translateY(-84px) } 61%, 100% { transform: none } }
+    @keyframes c3 { to { transform: translateY(-388px) } }
+    @keyframes cur { 0%, 16% { transform: translate(330px, 380px) } 26%, 33% { transform: translate(190px, 170px) } 38%, 45% { transform: translate(222px, 187px) } 60%, 100% { transform: translate(330px, 380px) } }
+    @keyframes menu { 0%, 28% { opacity: 0; transform: scale(.85) } 30%, 42% { opacity: 1; transform: none } 44%, 100% { opacity: 0; transform: none } }
+    @keyframes pick { 0%, 36% { opacity: 0 } 37%, 100% { opacity: 1 } }
+    @keyframes flash { 0%, 42% { opacity: 0 } 43% { opacity: .8 } 47%, 100% { opacity: 0 } }
+    @keyframes ok { 0%, 45% { opacity: 0 } 47%, 63% { opacity: 1 } 65%, 100% { opacity: 0 } }
+    @keyframes badge { 0%, 24% { opacity: 0; transform: scale(.3) } 26% { opacity: 1; transform: scale(1.25) } 28%, 54% { opacity: 1; transform: none } 56%, 100% { opacity: 0; transform: scale(.3) } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+  </style>
+
+  <defs>
+    <clipPath id="b"><rect width="220" height="314" rx="0"/></clipPath>
+    <g id="face"><circle cx="-3.500" cy="-1" r="1.500" fill="#FFF"/><circle cx="3.500" cy="-1" r="1.500" fill="#FFF"/><path d="M-3 3q3 3 6 0" fill="none" stroke="#FFF" stroke-width="1.500" stroke-linecap="round"/></g>
+    <g id="text"><rect x="40" y="16" width="70" height="7" rx="3.500" fill="#B9B9B3"/><rect x="40" y="30" width="160" height="6" rx="3" fill="#DDDDD8"/></g>
+    <g id="photo"><use href="#text"/><path d="M0 169.500h220" stroke="#EEEEEB"/></g>
+    <g id="note"><use href="#text"/><rect x="40" y="42" width="120" height="6" rx="3" fill="#DDDDD8"/><path d="M40 66h10M90 66h10M140 66h10" stroke="#B9B9B3" stroke-width="3" stroke-linecap="round"/><path d="M0 83.500h220" stroke="#EEEEEB"/></g>
+    <g id="onigiri"><path d="M64 20c9 0 14 5 19 13l24 42c8 15 0 31-17 31H38c-17 0-25-16-17-31l24-42c5-8 10-13 19-13z" fill="#FFF"/><path d="M44 80h40v26H44z" fill="#2A2320"/><circle cx="52" cy="58" r="4" fill="#2A2320"/><circle cx="76" cy="58" r="4" fill="#2A2320"/><path d="M58 63q6 7 12 0" fill="none" stroke="#2A2320" stroke-width="3.500" stroke-linecap="round"/></g>
+    <g id="cat"><path d="M24 26q1-7 7-3l20 14h26l20-14q6-4 7 3v44q0 36-40 36T24 70z" fill="#FFF"/><path d="M51 41v8M64 41v14M77 41v8" stroke="#8295C9" stroke-width="8" stroke-linecap="round"/><circle cx="45" cy="70" r="5.500" fill="#2A2320"/><circle cx="83" cy="70" r="5.500" fill="#2A2320"/><path d="M59 77h10l-5 6z" fill="#E64980"/><path d="M53 87q6 6 11 0 5 6 11 0" fill="none" stroke="#2A2320" stroke-width="3.500" stroke-linecap="round"/></g>
+    <g id="dango" transform="rotate(40 64 64)"><path d="M64 0v128" stroke="#A8713D" stroke-width="7" stroke-linecap="round"/><circle cx="64" cy="23" r="21" fill="#FFF"/><circle cx="64" cy="64" r="21" fill="#F4A9C4"/><circle cx="64" cy="105" r="21" fill="#9CCF86"/></g>
+
+    <g id="x1"><circle cx="22" cy="24" r="11" fill="#6CCDBD"/><use href="#face" x="22" y="24"/><use href="#photo"/><rect x="14" y="46" width="192" height="112" rx="10" fill="#B2E2F1"/><circle cx="168" cy="74" r="13" fill="#F6CF6B"/><path d="M14 148v-14l44-38 38 34 26-20 84 40v-2a10 10 0 0 1-10 10H24a10 10 0 0 1-10-10z" fill="#6CCDBD"/></g>
+    <g id="x2"><circle cx="22" cy="24" r="11" fill="#D99A00"/><use href="#face" x="22" y="24"/><use href="#photo"/><rect x="14" y="46" width="192" height="112" rx="10" fill="#F6CF6B"/><use href="#onigiri" transform="translate(60 49) scale(.8)"/></g>
+    <g id="xn"><circle cx="22" cy="24" r="11" fill="#8295C9"/><use href="#face" x="22" y="24"/><use href="#note"/></g>
+    <g id="xall"><use href="#x1"/><use href="#xn" y="168"/><use href="#x2" y="250"/><use href="#xn" y="418"/></g>
+    <g id="pn"><circle cx="22" cy="24" r="11" fill="#E64980"/><use href="#face" x="22" y="24"/><use href="#note"/></g>
+    <g id="c1p"><circle cx="22" cy="24" r="11" fill="#2F86D6"/><use href="#face" x="22" y="24"/><use href="#text"/><rect x="14" y="46" width="192" height="136" rx="10" fill="#CFC5F3"/><use href="#cat" transform="translate(46 50)"/><path d="M0 193.500h220" stroke="#EEEEEB"/></g>
+    <g id="c2p"><circle cx="22" cy="24" r="11" fill="#6B53BF"/><use href="#face" x="22" y="24"/><use href="#text"/><rect x="14" y="46" width="192" height="136" rx="10" fill="#A9E3D8"/><use href="#dango" transform="translate(58 62) scale(.8)"/><path d="M0 193.500h220" stroke="#EEEEEB"/></g>
+    <g id="call"><use href="#c1p"/><use href="#c2p" y="194"/></g>
+    <g id="head"><path d="M0 12a12 12 0 0 1 12-12h196a12 12 0 0 1 12 12v22H0z" fill="#FFF"/><path d="M0 33.500h220" stroke="#DDDDD8"/><circle cx="20" cy="17" r="10"/></g>
+  </defs>
+
+  <rect width="800" height="420" rx="24" fill="#E6EAF5"/>
+  <rect x="20" y="18" width="760" height="384" rx="16" fill="#EEEEEB" stroke="#C9D0E3" stroke-width="2"/>
+
+  <g>
+    <circle cx="46" cy="52" r="13" fill="#1B1B19"/><use href="#face" x="46" y="52"/>
+    <circle cx="46" cy="88" r="13" fill="#C2255C"/><use href="#face" x="46" y="88"/>
+    <circle cx="46" cy="124" r="13" fill="#1864AB"/><use href="#face" x="46" y="124"/>
+    <rect x="33" y="358" width="26" height="26" rx="8" fill="none" stroke="#B9B9B3" stroke-width="1.500" stroke-dasharray="4 3"/><path d="M46 365v12M40 371h12" stroke="#5F5F5A" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <g transform="translate(76 34)">
+    <rect width="220" height="354" rx="12" fill="#FFF" stroke="#DDDDD8"/>
+    <g transform="translate(0 34)" clip-path="url(#b)"><g class="c1"><use href="#xall"/><use href="#xall" y="500"/></g><rect class="flash" x="14" y="46" width="192" height="112" rx="10" fill="#FFF"/></g>
+    <use href="#head" fill="#1B1B19"/><text x="38" y="21" font-weight="700">X</text>
+    <g class="ok"><rect x="60" y="7" width="112" height="20" rx="10" fill="#EDF6F0"/><path d="M71 17l3.500 3.500 6-7" fill="none" stroke="#12907F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="87" y="21">保存しました</text></g>
+  </g>
+
+  <g transform="translate(312 34)">
+    <rect width="220" height="354" rx="12" fill="#FFF" stroke="#DDDDD8"/>
+    <g transform="translate(0 34)" clip-path="url(#b)"><g class="c2"><use href="#pn"/><use href="#pn" y="84"/><use href="#pn" y="168"/><use href="#pn" y="252"/><use href="#pn" y="336"/></g></g>
+    <use href="#head" fill="#C2255C"/><text x="38" y="21" font-weight="700">Pommu</text>
+  </g>
+  <g class="badge"><rect x="474" y="42" width="48" height="18" rx="9" fill="#2F4377"/><text x="498" y="55" text-anchor="middle" style="fill:#FFF;font-weight:700">新着 1</text></g>
+
+  <g transform="translate(548 34)">
+    <rect width="220" height="354" rx="12" fill="#FFF" stroke="#DDDDD8"/>
+    <g transform="translate(0 34)" clip-path="url(#b)"><g class="c3"><use href="#call"/><use href="#call" y="388"/></g></g>
+    <use href="#head" fill="#1864AB"/><text x="38" y="21" font-weight="700">Chiact</text>
+  </g>
+
+  <g class="menu">
+    <rect x="192" y="172" width="172" height="56" rx="8" fill="#FFF" stroke="#B9B9B3"/>
+    <rect class="pick" x="196" y="176" width="164" height="24" rx="5" fill="#E6EAF5"/>
+    <text x="206" y="192">snacchi: この画像を保存</text><text x="206" y="216">snacchi: 投稿の URL をコピー</text>
+  </g>
+  <path class="cur" d="M0 0v17l4.500-4 3 7 3.500-1.500-3-6.500h6z" fill="#1B1B19" stroke="#FFF" stroke-width="1.500" stroke-linejoin="round" transform="translate(330 380)"/>
+</svg>
