@@ -10,18 +10,18 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::adapter_bridge::{MediaKind, MediaRef, PostRef};
 use crate::ipc::{event, DownloadProgress, Notice};
-use crate::site_host::PageFetchError;
+use crate::site_host::{PageFetchError, PageJob};
 use crate::state::AppState;
 use crate::workspace::ColumnId;
 
 pub mod download;
 pub mod filename;
 
-use download::{download, store, DownloadError, DownloadJob, DownloadOutcome};
+use download::{fetch_into, store, DownloadError, DownloadJob, DownloadOutcome};
 use filename::{render_filename, FilenameVars, TemplateError};
 
-/// ページに取らせた画像を待つ時間
-const PAGE_FETCH_TIMEOUT: Duration = Duration::from_secs(60);
+/// ページに頼んだ画像（取得、変換）を待つ時間
+const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// 投稿の中のどれを保存するか。`usize` は `PostRef::media` の index
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +53,8 @@ pub struct PlannedFile {
     pub via_page: bool,
     /// 取得した WebP を PNG に変えて保存する
     pub webp_to_png: bool,
+    /// 取得した AVIF を、カラムのページに PNG に変えさせて保存する
+    pub avif_to_png: bool,
 }
 
 fn selected(post: &PostRef, selection: SaveSelection) -> Vec<&MediaRef> {
@@ -84,8 +86,9 @@ pub fn plan(
     selected(&req.post, req.selection)
         .into_iter()
         .map(|m| {
-            // Pommu の画像は WebP でしか取れない。保存するときに PNG にする
-            let webp_to_png = m.kind == MediaKind::Image && m.ext.eq_ignore_ascii_case("webp");
+            // Pommu は WebP、Chiact は AVIF でしか取れない。保存するときに PNG にする
+            let is = |ext| m.kind == MediaKind::Image && m.ext.eq_ignore_ascii_case(ext);
+            let (webp_to_png, avif_to_png) = (is("webp"), is("avif"));
             let rel = render_filename(
                 template,
                 &FilenameVars {
@@ -95,7 +98,7 @@ pub fn plan(
                     media_id: m.media_id.clone(),
                     n: m.index as u32 + 1,
                     date: date.to_string(),
-                    ext: if webp_to_png {
+                    ext: if webp_to_png || avif_to_png {
                         "png".into()
                     } else {
                         m.ext.clone()
@@ -124,6 +127,7 @@ pub fn plan(
                 kind: m.kind.clone(),
                 via_page: m.kind == MediaKind::Image && req.post.site.images_via_page(),
                 webp_to_png,
+                avif_to_png,
             })
         })
         .collect()
@@ -208,26 +212,37 @@ fn run_all(
             webp_to_png: f.webp_to_png,
         };
         let show_progress = f.kind == MediaKind::Video;
-        let result = if f.via_page {
-            store(&job, |part| {
-                let bytes = fetch_via_page(app, column, &f.url)?;
-                std::fs::write(part, bytes).map_err(|e| DownloadError::Io(e.to_string()))
-            })
-        } else {
-            download(&job, &mut |got, total| {
-                if show_progress {
-                    let _ = app.emit(
-                        event::DOWNLOAD_PROGRESS,
-                        DownloadProgress {
-                            column: column.clone(),
-                            file_name: f.file_name.clone(),
-                            received_bytes: got,
-                            total_bytes: total,
-                        },
-                    );
-                }
-            })
+        let mut on_progress = |got, total| {
+            if show_progress {
+                let _ = app.emit(
+                    event::DOWNLOAD_PROGRESS,
+                    DownloadProgress {
+                        column: column.clone(),
+                        file_name: f.file_name.clone(),
+                        received_bytes: got,
+                        total_bytes: total,
+                    },
+                );
+            }
         };
+        let io = |e: std::io::Error| DownloadError::Io(e.to_string());
+        let result = store(&job, |part| {
+            if f.via_page {
+                let bytes = ask_page(app, column, PageJob::Fetch(f.url.clone()))?;
+                std::fs::write(part, bytes).map_err(io)?;
+            } else {
+                fetch_into(&job, part, &mut on_progress)?;
+            }
+            if f.avif_to_png {
+                let bytes = std::fs::read(part).map_err(io)?;
+                let png = ask_page(app, column, PageJob::ToPng(bytes)).map_err(|e| match e {
+                    DownloadError::Network(m) => DownloadError::Convert(m),
+                    e => e,
+                })?;
+                std::fs::write(part, png).map_err(io)?;
+            }
+            Ok(())
+        });
         match result {
             Ok(DownloadOutcome::Saved(p)) => {
                 saved += 1;
@@ -252,25 +267,21 @@ fn run_all(
     );
 }
 
-/// カラムのページに取らせて、終わるまで待つ（保存のスレッドから呼ぶ）
-fn fetch_via_page(
-    app: &AppHandle,
-    column: &ColumnId,
-    url: &url::Url,
-) -> Result<Vec<u8>, DownloadError> {
+/// カラムのページに頼んで、終わるまで待つ（保存のスレッドから呼ぶ）
+fn ask_page(app: &AppHandle, column: &ColumnId, job: PageJob) -> Result<Vec<u8>, DownloadError> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let (column, url) = (column.clone(), url.clone());
+    let column = column.clone();
     app.run_on_main_thread(move || {
-        crate::site_host::fetch_in_page(
+        crate::site_host::run_in_page(
             &column,
-            &url,
+            &job,
             Box::new(move |r| {
                 let _ = tx.send(r);
             }),
         );
     })
     .map_err(|e| DownloadError::Network(e.to_string()))?;
-    match rx.recv_timeout(PAGE_FETCH_TIMEOUT) {
+    match rx.recv_timeout(PAGE_TIMEOUT) {
         Ok(Ok(bytes)) => Ok(bytes),
         Ok(Err(PageFetchError::Status(code))) => Err(DownloadError::Status(code)),
         Ok(Err(PageFetchError::Failed(m))) => Err(DownloadError::Network(m)),
@@ -408,6 +419,15 @@ mod tests {
         let files = plan(&r, Path::new("R"), "{account}_{mediaId}", "d").unwrap();
         assert_eq!(names(&files), ["alice_AAA.png"]);
         assert!(files[0].webp_to_png);
+    }
+
+    #[test]
+    fn avif_images_are_planned_as_png() {
+        let mut r = req(SaveSelection::One(0));
+        r.post.media[0].ext = "avif".into();
+        let files = plan(&r, Path::new("R"), "{account}_{mediaId}", "d").unwrap();
+        assert_eq!(names(&files), ["alice_AAA.png"]);
+        assert!(files[0].avif_to_png && !files[0].webp_to_png);
     }
 
     #[test]

@@ -148,12 +148,12 @@ describe("resolveAt", () => {
 describe("install / 右クリックの取り返し", () => {
   it("window.__snacchi に約束の形で置かれ、二重に入れても同じもの。refresh は reload", () => {
     install(window);
-    const api = (window as unknown as { __snacchi: { protocol: number; site: string; refresh(): string; newItems(): number } }).__snacchi;
+    const api = (window as unknown as { __snacchi: { protocol: number; site: string; refresh(): string; newItems(): number | null } }).__snacchi;
     expect(api).toMatchObject({ protocol: 1, site: "pommu" });
     install(window);
     expect((window as unknown as { __snacchi: unknown }).__snacchi).toBe(api);
     expect(api.refresh()).toBe("reload");
-    expect(api.newItems()).toBe(0);
+    expect(api.newItems()).toBeNull(); // 一覧がまだない
   });
 
   it("サイトのリスナーに右ボタンのイベントが届かず、左ボタンは届く", () => {
@@ -169,35 +169,21 @@ describe("install / 右クリックの取り返し", () => {
   });
 });
 
-describe("新着の数（Timeline）", () => {
-  const listUrl = (extra = "") =>
-    new URL(`https://ch.dlsite.com/api/pommu/posts?ageCategory=1&limit=30&type=public${extra}`);
-  const stored = (id: string) => ({ postId: id, accountId: "1", createdAt: "t", images: [] });
-  const body = (...ids: string[]) => ({ posts: ids.map((id) => ({ post: { id } })) });
+describe("新着の元になる一覧（Timeline）", () => {
+  const listUrl = (extra = "") => new URL(`https://ch.dlsite.com/api/pommu/posts?ageCategory=1&limit=30&type=public${extra}`);
+  const stored = (createdAt: string) => ({ postId: PID, accountId: "1", createdAt, images: [] });
+  const at10 = Date.parse("2026-01-01T10:00:00");
 
-  it("一覧を取り直し、見えていない投稿の数を返す。間が空くまで取り直さない", async () => {
-    vi.useFakeTimers();
-    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, json: async () => body("c".repeat(64), "d".repeat(64), PID) }) as Response);
-    const t = new Timeline(window, fetchFn as unknown as typeof fetch);
-    t.onResponse(listUrl(), [stored(PID)]);
-    expect(t.newItems()).toBe(0);
-    vi.advanceTimersByTime(61_000);
-    expect(t.newItems()).toBe(0); // 取り直しを始めるだけ
-    await vi.waitFor(() => expect(t.newItems()).toBe(2));
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(String(fetchFn.mock.calls[0]?.[0])).toContain("type=public");
-    vi.useRealTimers();
-  });
-
-  it("取り直しに失敗しても 0 のまま", async () => {
-    vi.useFakeTimers();
-    const t = new Timeline(window, (async () => { throw new Error("net"); }) as unknown as typeof fetch);
-    t.onResponse(listUrl(), [stored(PID)]);
-    vi.advanceTimersByTime(61_000);
-    t.newItems();
-    await Promise.resolve();
-    expect(t.newItems()).toBe(0);
-    vi.useRealTimers();
+  it("先頭からの一覧だけを覚え、続きや 1 件の応答では変わらない", () => {
+    const t = new Timeline();
+    expect(t.stamps()).toEqual([]);
+    t.onInitialPosts([stored("2026-01-01 10:00:00")]);
+    expect(t.stamps()).toEqual([at10]);
+    t.onResponse(listUrl(), [stored("2026-01-01 10:00:05"), stored("2026-01-01 10:00:00")]);
+    t.onResponse(listUrl("&nextCursor=c"), [stored("2025-01-01 10:00:00")]);
+    t.onResponse(new URL(`https://ch.dlsite.com/api/pommu/posts/${PID}`), [stored("2027-01-01 10:00:00")]);
+    t.onInitialPosts([stored("2025-01-01 10:00:00")]);
+    expect(t.stamps()).toEqual([at10 + 5000, at10]);
   });
 });
 
@@ -209,7 +195,7 @@ describe("hookNetwork", () => {
       fetch: async () => new Response(listBody(entry(PID, 1000001, "2026-01-01 10:00:00", [IMG1]))),
     } as unknown as Window & typeof globalThis;
     const store = new PostStore();
-    hookNetwork(win, store, new Timeline(win, win.fetch));
+    hookNetwork(win, store, new Timeline());
     const r = await win.fetch("/api/pommu/posts?ageCategory=1&limit=30&type=public");
     expect(await r.text()).toContain(PID);
     await vi.waitFor(() => expect(store.get(PID)?.images).toHaveLength(1));

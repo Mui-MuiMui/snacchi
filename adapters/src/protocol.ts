@@ -26,6 +26,6 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
-  newItems(): number; // 未読の新着の数
+  newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
 }

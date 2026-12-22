@@ -4,8 +4,6 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
-import { newItems, refresh } from "./new-items";
-import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
@@ -88,27 +86,18 @@ describe("resolveAt", () => {
   });
 });
 
-describe("newItems / refresh", () => {
-  beforeEach(() => layout());
-  it("新着の部品がなければ 0 と reload", () => {
-    expect(newItems(document)).toBe(0);
-    expect(refresh(document)).toBe("reload");
-  });
-  it("部品があれば件数を読み、押す", () => {
-    document.body.innerHTML = `<button id="p">3件の新着</button>`;
-    let clicked = 0;
-    document.getElementById("p")!.addEventListener("click", () => clicked++);
-    expect(newItems(document)).toBe(3);
-    expect(refresh(document)).toBe("done");
-    expect(clicked).toBe(1);
-  });
-});
-
 describe("install", () => {
   it("約束の形で置かれ、右クリックの取り返しが効く", () => {
     install(window);
-    const api = (window as unknown as { __snacchi: { site: string } }).__snacchi;
+    const api = (window as unknown as { __snacchi: { site: string; newItems(): number | null; refresh(): string } }).__snacchi;
     expect(api.site).toBe("chiact");
+    expect(api.newItems()).toBeNull();
+    const posts = (...ids: number[]) => ids.map((id) => `<article data-post-id="${id}"></article>`).join("");
+    document.body.innerHTML = posts(5, 3, 9);
+    expect(api.newItems()).toBe(0); // 最初に見た一覧が基準
+    expect(api.refresh()).toBe("reload");
+    document.body.innerHTML = posts(4, 11, 9, 10); // 古い投稿（4）が混ざっても数えない
+    expect(api.newItems()).toBe(2);
     let reached = false;
     document.body.addEventListener("contextmenu", () => (reached = true));
     document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));

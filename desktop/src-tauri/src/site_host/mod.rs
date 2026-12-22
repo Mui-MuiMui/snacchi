@@ -42,7 +42,7 @@ use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
 use layout::{Placement, PxCutout, PxRect};
-pub(crate) use page_fetch::{fetch_in_page, PageFetchError};
+pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
