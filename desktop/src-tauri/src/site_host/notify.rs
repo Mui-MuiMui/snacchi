@@ -41,7 +41,11 @@ fn remember(id: i32, column: ColumnId) {
 
 fn recall(id: i32) -> Option<ColumnId> {
     let shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
-    shown.iter().rev().find(|(i, _)| *i == id).map(|(_, c)| c.clone())
+    shown
+        .iter()
+        .rev()
+        .find(|(i, _)| *i == id)
+        .map(|(_, c)| c.clone())
 }
 
 /// 通知を押したら、ウィンドウを前に出してそのカラムまでスクロールさせる。起動時に 1 度だけ呼ぶ
