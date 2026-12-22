@@ -16,6 +16,7 @@ X・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows
 | `adapters/` | サイトに注入するアダプタ（TypeScript）。`src/protocol.ts` がアプリとの約束の型。`fixtures/` は Rust・Kotlin のテストでも読む見本データ |
 | `desktop/` | Windows 版。`src/` が枠の UI（React + Vite）、`src-tauri/` が Rust |
 | `design/tokens.json` | 色・文字・間隔・角丸・寸法。枠の UI は CSS 変数として読む |
+| `design/icon/` | アプリのアイコンの元の SVG。`app-icon-small.svg` は 32 px 以下用 |
 
 ## コマンド（リポジトリのルートで）
 
@@ -26,6 +27,7 @@ pnpm --filter @snacchi/adapters build       # adapters/dist/<site>.js を作る�
 pnpm --filter @snacchi/desktop build        # 枠の UI（tsc + vite build）
 cd desktop; pnpm tauri dev                  # アプリを起動（先に adapters の build を走らせる）
 cd desktop/src-tauri; cargo test            # Rust のテスト。IPC の TypeScript の型もここで書き出す
+node desktop/scripts/build-icons.mjs        # design/icon/ から src-tauri/icons/ を作り直す
 ```
 
 - ビルドの順序：`adapters build` → `desktop build`（`tauri::generate_context!` が `desktop/dist` を読む）→ `cargo`。`adapters/dist/` がないと `build.rs` が止まる（アダプタを `include_str!` で埋め込むため）。CI も同じ順序
