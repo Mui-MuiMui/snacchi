@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
+import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
@@ -79,7 +80,7 @@ fun MainScreen(app: AppState) {
         app.message?.let { text ->
             Snackbar(
                 Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
-                action = { TextButton({ app.message = null }) { Text("閉じる") } }, content = { Text(text) },
+                action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) },
             )
         }
     }
@@ -100,6 +101,15 @@ fun MainScreen(app: AppState) {
         }
     }
     if (adding) AddColumnSheet(app) { adding = false }
+    when (val open = app.pendingOpen) {
+        is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
+        is PendingOpen.Draft -> AlertDialog(
+            { app.pendingOpen = null }, title = { Text("書きかけの文があります") }, text = { Text("別のページを開くと消えます。") },
+            confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text("開く") } },
+            dismissButton = { TextButton({ app.pendingOpen = null }) { Text("キャンセル") } },
+        )
+        null -> Unit
+    }
     if (settings) SettingsScreen(app) { settings = false }
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
@@ -211,6 +221,7 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
                 }
             }
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, "カラムを追加") }
+            IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, "コピーした URL を開く") }
             IconButton(onSettings, Modifier.size(48.dp)) { GlyphIcon(Glyph.Settings, "設定") }
         }
         WideColumns(app, bodies, scroll, onMenu)

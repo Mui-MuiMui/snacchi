@@ -1,0 +1,15 @@
+[
+  { "name": "X の投稿。追跡用のパラメータは落とす", "text": "https://x.com/sample/status/100?s=20&t=abc", "site": "x", "url": "https://x.com/sample/status/100" },
+  { "name": "古いドメインとモバイル版は x.com にそろえる", "text": "http://mobile.twitter.com/sample/status/100", "site": "x", "url": "https://x.com/sample/status/100" },
+  { "name": "意味のあるパラメータは残す", "text": "https://x.com/search?q=cat&s=20&f=live", "site": "x", "url": "https://x.com/search?q=cat&f=live" },
+  { "name": "前後の空白と改行", "text": "\n  https://chiact.net/posts/7da4604e-c43d-4c62-8e09-03736dd3e88c \r\n", "site": "chiact", "url": "https://chiact.net/posts/7da4604e-c43d-4c62-8e09-03736dd3e88c" },
+  { "name": "共有の文の中の URL", "text": "すてきな絵（https://chiact.net/posts/abc?utm_source=share）見て！", "site": "chiact", "url": "https://chiact.net/posts/abc" },
+  { "name": "文の終わりの句点は含めない", "text": "これ https://x.com/sample/status/100。", "site": "x", "url": "https://x.com/sample/status/100" },
+  { "name": "ほかのサイトの URL が先にあっても、対象の URL を使う", "text": "https://example.com/a と https://x.com/sample/status/100", "site": "x", "url": "https://x.com/sample/status/100" },
+  { "name": "Pommu", "text": "https://ch.dlsite.com/pommu/posts/abc", "site": "pommu", "url": "https://ch.dlsite.com/pommu/posts/abc" },
+  { "name": "同じドメインでも Pommu ではないページ", "text": "https://ch.dlsite.com/matome/1", "site": null },
+  { "name": "似たドメイン", "text": "https://x.com.evil.example/a https://notx.com/a https://evil.example/https://x.com/a", "site": null },
+  { "name": "ユーザー名やポートの付いた URL", "text": "https://x.com@evil.example/a https://x.com:8443/a https://user@x.com/a", "site": null },
+  { "name": "URL ではない", "text": "x.com/sample javascript:alert(1)", "site": null },
+  { "name": "空", "text": "", "site": null }
+]

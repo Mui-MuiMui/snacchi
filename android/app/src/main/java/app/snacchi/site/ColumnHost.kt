@@ -94,6 +94,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         web?.loadUrl(url) ?: open()
     }
 
+    /** 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む */
+    fun checkDraft(done: (Boolean) -> Unit) {
+        web?.evaluateJavascript(Adapter.HAS_DRAFT) { done(it == "true") } ?: done(false)
+    }
+
     fun reload() {
         state.error = null
         // 裏で作ったページなどは、いまの画面で作り直す（入力補助が効くように）

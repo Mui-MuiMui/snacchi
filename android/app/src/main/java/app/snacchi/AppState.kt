@@ -30,6 +30,7 @@ import app.snacchi.site.ColumnHost
 import app.snacchi.site.FailReason
 import app.snacchi.site.HostEvents
 import app.snacchi.site.Notice
+import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
 import app.snacchi.workspace.Column
@@ -59,6 +60,17 @@ val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 /** 長押しで開いたシート */
 data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
 
+/** コピーや共有で渡された URL を開く前に、利用者に決めてもらうこと */
+sealed interface PendingOpen {
+    val link: PostLink
+
+    /** 書きかけの文がある */
+    data class Draft(val columnId: String, override val link: PostLink) : PendingOpen
+
+    /** そのサイトのカラムがない */
+    data class NoColumn(override val link: PostLink) : PendingOpen
+}
+
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
@@ -80,6 +92,10 @@ class AppState(private val app: Application) : HostEvents {
     var sheet by mutableStateOf<PostSheet?>(null)
     var fullscreen by mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
         private set
+    var pendingOpen by mutableStateOf<PendingOpen?>(null)
+
+    /** 使った順（新しいものが先）。URL を開くカラムを選ぶのに使う */
+    private val used = ArrayDeque<String>()
     var barHidden by mutableStateOf(false)
         private set
 
@@ -150,10 +166,40 @@ class AppState(private val app: Application) : HostEvents {
 
     fun show(id: String) {
         if (workspace.columns.none { it.id == id }) return
-        currentId = id
+        use(id)
         barHidden = false
         reveal++
         updateVisibility()
+    }
+
+    /** コピーしてある URL を開く。クリップボードは、これが呼ばれたときだけ読む */
+    fun openCopied() {
+        val clip = app.getSystemService(ClipboardManager::class.java).primaryClip
+        openText(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty())
+    }
+
+    /** 文の中の URL を、そのサイトの最後に使ったカラムで開く */
+    fun openText(text: String) {
+        val link = PostLink.find(text)
+        if (link == null) {
+            message = "X・Pommu・Chiact の URL が見つかりません"
+            return
+        }
+        val mine = workspace.columns.filter { it.site == link.site }
+        val column = used.firstNotNullOfOrNull { id -> mine.find { it.id == id } } ?: mine.firstOrNull()
+        if (column == null) {
+            pendingOpen = PendingOpen.NoColumn(link)
+            return
+        }
+        host(column).checkDraft { draft ->
+            if (draft) pendingOpen = PendingOpen.Draft(column.id, link) else openIn(column.id, link)
+        }
+    }
+
+    fun openIn(columnId: String, link: PostLink) {
+        pendingOpen = null
+        show(columnId)
+        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
 
     fun step(by: Int) {
@@ -285,8 +331,12 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     /** 横並びで触ったカラムを覚える。折りたたみ端末を閉じたとき、続きをそのカラムで見せる */
-    override fun touched(column: Column) {
-        currentId = column.id
+    override fun touched(column: Column) = use(column.id)
+
+    private fun use(id: String) {
+        currentId = id
+        used.remove(id)
+        used.addFirst(id)
     }
 
     override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)

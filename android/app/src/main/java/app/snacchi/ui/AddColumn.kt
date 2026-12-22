@@ -15,13 +15,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
+import app.snacchi.site.PostLink
 import app.snacchi.workspace.SiteId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddColumnSheet(app: AppState, onClose: () -> Unit) {
+fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
-    var site by rememberSaveable { mutableStateOf(SiteId.X) }
+    var site by rememberSaveable { mutableStateOf(link?.site ?: SiteId.X) }
     val mine = app.workspace.profiles.filter { it.site == site }
     var picked by remember(site) { mutableStateOf(mine.firstOrNull()?.id) } // null は新しいプロファイル
     var name by rememberSaveable(site) { mutableStateOf("") }
@@ -52,7 +53,13 @@ fun AddColumnSheet(app: AppState, onClose: () -> Unit) {
             }
             if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text("名前（例：仕事用）") }, singleLine = true)
             Button(
-                { if (app.addColumn(site, picked, name.takeIf { picked == null })) onClose() },
+                {
+                    if (app.addColumn(site, picked, name.takeIf { picked == null })) {
+                        onClose()
+                        // 途中で別のサイトを選び直したら、その URL は開かない
+                        if (link != null && link.site == site) app.openIn(app.workspace.columns.last().id, link)
+                    }
+                },
                 Modifier.fillMaxWidth(), enabled = picked != null || name.isNotBlank(),
             ) { Text("カラムを追加") }
         }

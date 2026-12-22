@@ -103,6 +103,10 @@ export function createMockBackend(): Backend {
     navigate: async () => {},
     setOverlay: async () => {},
     shellClicked: async () => {},
+    openCopiedUrl: async () => {
+      emit("confirm_open", { column: "c1", url: "https://x.com/sample/status/1" });
+      return { type: "opening" };
+    },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     listen: async (event, handler) => {
       let set = handlers.get(event);

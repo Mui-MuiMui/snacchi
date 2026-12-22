@@ -186,6 +186,10 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 TextButton({ onClose(); app.dispatch(Command.RemoveColumn(column.id)) }) { Text("閉じる", color = LocalPalette.current.danger) }
             }
             HorizontalDivider()
+            TextButton({ onClose(); app.openCopied() }, Modifier.fillMaxWidth()) {
+                GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
+                Text("コピーした URL を開く", Modifier.padding(start = 8.dp))
+            }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text("カラムを追加") }
                 OutlinedButton({ onClose(); onSettings() }, Modifier.weight(1f)) { Text("設定") }

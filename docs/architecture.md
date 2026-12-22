@@ -134,6 +134,8 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
+  hasDraft(): boolean;                            // 書きかけの文があるか
+  swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
 ```
@@ -256,6 +258,8 @@ impl Workspace {
 | UI → Rust | `report_layout(rects, viewport, cutouts)` | 各カラム本体の位置と大きさと、メニューを見せるために切り抜く場所。ResizeObserver とスクロールのたびに送る |
 | UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
+| UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
+| Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | Rust → UI | `workspace_changed` | ワークスペースが変わった |

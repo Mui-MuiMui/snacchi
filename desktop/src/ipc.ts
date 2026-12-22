@@ -1,5 +1,7 @@
 import type { ColumnId } from "./bindings/ColumnId";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { ConfirmOpen } from "./bindings/ConfirmOpen";
+import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
@@ -13,6 +15,7 @@ export type ShellEvents = {
   column_status: ColumnStatus;
   notice: Notice;
   focus_column: ColumnId;
+  confirm_open: ConfirmOpen;
   download_progress: DownloadProgress;
 };
 
@@ -25,6 +28,8 @@ export interface Backend {
   setOverlay(open: boolean): Promise<void>;
   /** 枠の UI がクリックされたことを知らせる。最小化から戻したとき、サイトへ入力先を戻すかどうかの判断に使う */
   shellClicked(): Promise<void>;
+  /** コピーしてある URL を、そのサイトのカラムで開く */
+  openCopiedUrl(): Promise<CopiedUrl>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
@@ -40,6 +45,7 @@ async function tauriBackend(): Promise<Backend> {
     navigate: (column, action) => invoke("navigate", { column, action }),
     setOverlay: (open) => invoke("set_overlay", { open }),
     shellClicked: () => invoke("shell_clicked"),
+    openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     pickFolder: () => invoke<string | null>("pick_folder"),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };

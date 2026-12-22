@@ -1,6 +1,7 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hookResponses } from "../common/hook-responses";
+import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
@@ -39,6 +40,7 @@ export function install(win: Window & typeof globalThis): void {
     },
     newItems: () => unread.count(),
     refresh: () => unread.refresh(),
+    hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y),
   };
 }

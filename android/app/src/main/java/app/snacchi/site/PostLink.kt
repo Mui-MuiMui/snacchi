@@ -1,0 +1,45 @@
+package app.snacchi.site
+
+import app.snacchi.workspace.SiteId
+import java.net.URI
+import java.net.URISyntaxException
+
+/** コピーや共有で渡された文から読み取った、対象サイトの URL */
+data class PostLink(val site: SiteId, val url: String) {
+    companion object {
+        private val TRACKING = setOf("fbclid", "gclid", "ref_src", "ref_url")
+        private val X_TRACKING = setOf("s", "t")
+        private val STOP = Regex("[\\s<>\"「」『』（）【】、。]+")
+        private const val TRAILING = ".,!?)]}';:"
+
+        /**
+         * `text` の中で最初の、対象サイトの URL。追跡用のパラメータを落とし、https にそろえる。
+         * 決まりは Windows 版（`post_link.rs`）と同じで、`adapters/fixtures/post-links.json` で突き合わせる
+         */
+        fun find(text: String): PostLink? = text.split(STOP).firstNotNullOfOrNull { word ->
+            val at = listOf(word.indexOf("https://"), word.indexOf("http://")).filter { it >= 0 }.minOrNull()
+            at?.let { normalize(word.substring(it).trimEnd(*TRAILING.toCharArray())) }
+        }
+
+        private fun normalize(raw: String): PostLink? {
+            val url = try {
+                URI(raw)
+            } catch (_: URISyntaxException) {
+                return null
+            }
+            if (url.rawUserInfo != null || url.port != -1) return null
+            val path = url.rawPath.orEmpty().ifEmpty { "/" }
+            val (site, base) = when (url.host?.lowercase()) {
+                "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com" -> SiteId.X to "https://x.com"
+                "chiact.net", "www.chiact.net" -> SiteId.Chiact to "https://chiact.net"
+                "ch.dlsite.com" -> if (path == "/pommu" || path.startsWith("/pommu/")) SiteId.Pommu to "https://ch.dlsite.com" else return null
+                else -> return null
+            }
+            val query = url.rawQuery.orEmpty().split('&').filter {
+                val key = it.substringBefore('=')
+                it.isNotEmpty() && !key.startsWith("utm_") && key !in TRACKING && !(site == SiteId.X && key in X_TRACKING)
+            }
+            return PostLink(site, base + path + if (query.isEmpty()) "" else "?" + query.joinToString("&"))
+        }
+    }
+}

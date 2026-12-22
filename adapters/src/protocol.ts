@@ -28,5 +28,6 @@ export interface AdapterApi {
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
+  hasDraft(): boolean; // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean; // その場所の横の動きを、サイトが使わないか。座標は CSS ピクセル
 }

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { SiteId } from "./bindings/SiteId";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
 import { BottomBar } from "./components/BottomBar";
 import { Columns } from "./components/Columns";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EmptyState } from "./components/EmptyState";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
@@ -10,7 +12,8 @@ import { getBackend } from "./ipc";
 import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
-type Dialog = { kind: "add"; site?: SiteId } | null;
+/** `url` があれば、カラムを足したあとにそれを開く */
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "open"; target: ConfirmOpen } | null;
 
 export function App() {
   const shell = useShell();
@@ -36,29 +39,51 @@ export function App() {
     );
   }, []);
 
+  const open = useCallback(({ column, url }: ConfirmOpen) => {
+    setDialog(null);
+    void getBackend().then((b) => b.navigate(column, { type: "open", url }));
+    jump(column);
+  }, [jump]);
+  const openCopied = useCallback(async () => {
+    const r = await (await getBackend()).openCopiedUrl();
+    if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
+  }, []);
+
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
     void getBackend()
-      .then((b) => b.listen("focus_column", jump))
-      .then((u) => (disposed ? u() : (off = u)));
+      .then((b) => Promise.all([b.listen("focus_column", jump), b.listen("confirm_open", (target) => setDialog({ kind: "open", target }))]))
+      .then((all) => {
+        const u = () => all.forEach((f) => f());
+        if (disposed) u();
+        else off = u;
+      });
     return () => {
       disposed = true;
       off?.();
     };
   }, [jump]);
 
-  const add = useCallback(async (choice: AddColumnChoice) => {
+  const add = useCallback(async (choice: AddColumnChoice, url?: string, urlSite?: SiteId) => {
     setDialog(null);
-    if ("profile" in choice) return apply({ type: "add_column", site: choice.site, profile: choice.profile });
+    const had = new Set(workspace?.columns.map((c) => c.id));
+    // 途中で別のサイトを選び直したら、その URL は開かない
+    const addColumn = async (profile: string) => {
+      const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
+      await apply({ type: "add_column", site: choice.site, profile });
+      const column = (await added).columns.find((c) => !had.has(c.id));
+      if (column && url && choice.site === urlSite) open({ column: column.id, url });
+    };
+    if ("profile" in choice) return addColumn(choice.profile);
     // 新しいプロファイルの ID は Rust が決めるので、`workspace_changed` で届くのを待ってからカラムを足す
     const known = new Set(workspace?.profiles.map((p) => p.id));
     const made = nextWorkspace((w) => w.profiles.some((p) => !known.has(p.id) && p.site === choice.site && p.name === choice.newProfileName));
     await apply({ type: "create_profile", site: choice.site, name: choice.newProfileName });
     const created = (await made).profiles.find((p) => !known.has(p.id) && p.site === choice.site && p.name === choice.newProfileName);
-    if (created) await apply({ type: "add_column", site: choice.site, profile: created.id });
-  }, [apply, nextWorkspace, workspace]);
+    if (created) await addColumn(created.id);
+  }, [apply, nextWorkspace, workspace, open]);
 
   if (!workspace) return <div className="app" aria-busy="true" />;
   const columns = workspace.columns;
@@ -73,6 +98,7 @@ export function App() {
         settingsOpen={settingsOpen}
         onJump={jump}
         onAdd={() => setDialog({ kind: "add" })}
+        onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
       />
       <div className="main">
@@ -84,7 +110,10 @@ export function App() {
         )}
       </div>
       {dialog?.kind === "add" && (
-        <AddColumnDialog profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c)} onClose={() => setDialog(null)} />
+        <AddColumnDialog profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "open" && (
+        <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
       )}
     </div>
   );

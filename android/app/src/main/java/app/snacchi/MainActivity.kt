@@ -37,7 +37,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = appState
         app.activityCreated(this)
-        openColumn(intent)
+        // 画面の作り直しや、履歴から開き直したときに、前の共有をもう一度開かない
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) handle(intent)
         setContent {
             val dark = isDark(app.workspace.settings.theme)
             SideEffect {
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openColumn(intent)
+        handle(intent)
     }
 
     override fun onStart() {
@@ -71,7 +73,11 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun openColumn(intent: Intent) {
+    private fun handle(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND) {
+            appState.openText(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+            return
+        }
         val id = intent.getStringExtra(Notifier.COLUMN) ?: return
         appState.show(id)
         Notifier.cancel(this, id)

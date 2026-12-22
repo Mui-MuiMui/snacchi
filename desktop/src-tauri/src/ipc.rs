@@ -4,13 +4,14 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::workspace::ColumnId;
+use crate::workspace::{ColumnId, SiteId};
 
 /// Rust → UI のイベント名
 pub mod event {
     pub const WORKSPACE_CHANGED: &str = "workspace_changed";
     pub const COLUMN_STATUS: &str = "column_status";
     pub const FOCUS_COLUMN: &str = "focus_column";
+    pub const CONFIRM_OPEN: &str = "confirm_open";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
 }
@@ -87,6 +88,27 @@ pub struct ColumnStatus {
     pub logged_in: Option<bool>,
     /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
     pub load_error: Option<String>,
+}
+
+/// `open_copied_url()` の結果
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum CopiedUrl {
+    /// 開けるものがなかった（知らせは出してある）
+    None,
+    /// そのサイトのカラムがない。カラムの追加に進む
+    NoColumn { site: SiteId, url: String },
+    /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
+    Opening,
+}
+
+/// `confirm_open` イベント。書きかけの文があるカラムで開いてよいかを、利用者に確かめる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConfirmOpen {
+    pub column: ColumnId,
+    pub url: String,
 }
 
 /// `notice` イベント。トーストに出す文
