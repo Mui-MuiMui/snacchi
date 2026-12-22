@@ -17,6 +17,7 @@ fn notify(app: &AppHandle, message: String) {
         Notice {
             column: None,
             message,
+            failed: false,
         },
     );
 }

@@ -85,6 +85,8 @@ pub struct ColumnStatus {
 pub struct Notice {
     pub column: Option<ColumnId>,
     pub message: String,
+    /// 保存の失敗。読めるように、閉じるまで出す
+    pub failed: bool,
 }
 
 /// `download_progress` イベント

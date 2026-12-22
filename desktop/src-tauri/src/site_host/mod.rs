@@ -21,6 +21,7 @@ mod env;
 pub mod layout;
 mod menu;
 mod notify;
+mod page_fetch;
 mod policy;
 mod status;
 mod view;
@@ -41,6 +42,7 @@ use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
 use layout::{Placement, PxRect};
+pub(crate) use page_fetch::{fetch_in_page, PageFetchError};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
@@ -273,7 +275,14 @@ fn lifecycle_config(s: &Settings) -> LifecycleConfig {
 
 pub(crate) fn notice(column: Option<ColumnId>, message: String) {
     if let Some(app) = app() {
-        let _ = app.emit(event::NOTICE, Notice { column, message });
+        let _ = app.emit(
+            event::NOTICE,
+            Notice {
+                column,
+                message,
+                failed: false,
+            },
+        );
     }
 }
 

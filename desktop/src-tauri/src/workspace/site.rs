@@ -75,6 +75,11 @@ impl SiteId {
         }
     }
 
+    /// 画像をカラムのページに取らせるか。Pommu の CDN は、ブラウザ以外からの取得を 403 で断る
+    pub fn images_via_page(&self) -> bool {
+        matches!(self, SiteId::Pommu)
+    }
+
     /// メディア URL に許すホスト
     pub fn media_hosts(&self) -> &'static [&'static str] {
         match self {

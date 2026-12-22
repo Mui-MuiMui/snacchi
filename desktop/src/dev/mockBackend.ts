@@ -77,7 +77,7 @@ export function createMockBackend(): Backend {
       setTimeout(() => {
         sampleStatuses(ws).forEach((s) => emit("column_status", s));
         if (params.get("scenario") !== "empty") {
-          emit("notice", { column: "c1", message: "URL をコピーしました" });
+          emit("notice", { column: "c1", message: "URL をコピーしました", failed: false });
           emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
         }
       }, 50);

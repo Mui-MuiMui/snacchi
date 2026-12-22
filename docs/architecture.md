@@ -131,7 +131,7 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   newItems(): number;                             // 未読の新着の数
-  refresh(): "done" | "reload";                   // "reload" ならアプリが再読み込みする
+  refresh(): "done" | "reload";                   // "reload" ならアプリが再読み込みする。前回押した部品が残っていれば、効かなかったので "reload"
 }
 ```
 
@@ -316,6 +316,8 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 
 - 保存先は `save_root` + 規則の出力。既定の規則ではサイトごとのフォルダを作らない。`plan()` は各部分が通常の名前であること（`..`・ドライブ名・区切りを含まない）と、`save_root` の下に収まることを確かめる。`validate_template` は仮の値で組み立てて、空の部分・`.`・`..`・先頭の `/` を設定の保存前に弾く
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
+- Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
+- 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける

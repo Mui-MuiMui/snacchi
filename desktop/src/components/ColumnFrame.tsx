@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { columnKind, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
 import { useOverlay } from "../state/useOverlay";
-import { IconBack, IconBox, IconCheck, IconClock, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
+import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
 type Props = {
   column: Column;
   profileName: string;
   status: ColumnStatus | undefined;
-  notice?: string;
+  notice?: Notice;
+  onCloseNotice?: () => void;
   progress?: DownloadProgress;
   /** 失敗の表示を見せるとき（開発用のギャラリー）だけ使う */
   failed?: boolean;
@@ -31,7 +33,7 @@ const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 �
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
 
-export function ColumnFrame({ column, profileName, status, notice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
+export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   useOverlay(menuOpen);
@@ -56,11 +58,15 @@ export function ColumnFrame({ column, profileName, status, notice, progress, fai
           {newItems > 0 && <span className="chip chip-accent">新着 {newItems}</span>}
           <button className="icon-button" type="button" aria-label="カラムのメニュー" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><IconMore /></button>
         </div>
-        <div className="column-url" role={notice ? "status" : undefined} data-mode={progress ? "progress" : notice ? "notice" : "url"}>
+        <div className="column-url" role={notice ? (notice.failed ? "alert" : "status") : undefined} data-mode={progress ? "progress" : notice ? "notice" : "url"} data-failed={notice?.failed || undefined}>
           {progress ? (
             <ProgressRow progress={progress} />
           ) : notice ? (
-            <><span className="notice-icon"><IconCheck /></span><span className="url-text">{notice}</span></>
+            <>
+              <span className="notice-icon">{notice.failed ? <IconWarn size={14} /> : <IconCheck />}</span>
+              <span className="url-text" title={notice.message}>{notice.message}</span>
+              {notice.failed && <button className="icon-button small" type="button" aria-label="閉じる" onClick={onCloseNotice}><IconClose /></button>}
+            </>
           ) : (
             <>
               <button className="icon-button small" type="button" aria-label="戻る" disabled={!status?.can_go_back} onClick={() => onNavigate({ type: "back" })}><IconBack /></button>

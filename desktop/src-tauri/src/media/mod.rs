@@ -4,19 +4,24 @@
 //! そのカラムのプロファイルの Cookie を取り、別スレッドでダウンロードする。
 
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::adapter_bridge::{MediaKind, MediaRef, PostRef};
 use crate::ipc::{event, DownloadProgress, Notice};
+use crate::site_host::PageFetchError;
 use crate::state::AppState;
 use crate::workspace::ColumnId;
 
 pub mod download;
 pub mod filename;
 
-use download::{download, DownloadError, DownloadJob, DownloadOutcome};
+use download::{download, store, DownloadError, DownloadJob, DownloadOutcome};
 use filename::{render_filename, FilenameVars, TemplateError};
+
+/// ページに取らせた画像を待つ時間
+const PAGE_FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// 投稿の中のどれを保存するか。`usize` は `PostRef::media` の index
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +49,8 @@ pub struct PlannedFile {
     pub dest: PathBuf,
     pub file_name: String,
     pub kind: MediaKind,
+    /// カラムのページに取らせる
+    pub via_page: bool,
     /// 取得した WebP を PNG に変えて保存する
     pub webp_to_png: bool,
 }
@@ -115,6 +122,7 @@ pub fn plan(
                 dest,
                 file_name,
                 kind: m.kind.clone(),
+                via_page: m.kind == MediaKind::Image && req.post.site.images_via_page(),
                 webp_to_png,
             })
         })
@@ -136,12 +144,13 @@ fn today() -> String {
     format!("{:04}{:02}{:02}", t.wYear, t.wMonth, t.wDay)
 }
 
-fn notice(app: &AppHandle, column: &ColumnId, message: String) {
+fn notice(app: &AppHandle, column: &ColumnId, message: String, failed: bool) {
     let _ = app.emit(
         event::NOTICE,
         Notice {
             column: Some(column.clone()),
             message,
+            failed,
         },
     );
 }
@@ -154,16 +163,18 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
             app,
             &req.column,
             "保存先のフォルダを決められませんでした".into(),
+            true,
         );
     };
     let files = match plan(&req, &root, &settings.filename_template, &today()) {
         Ok(f) if !f.is_empty() => f,
-        Ok(_) => return notice(app, &req.column, "保存するものがありません".into()),
+        Ok(_) => return notice(app, &req.column, "保存するものがありません".into(), false),
         Err(e) => {
             return notice(
                 app,
                 &req.column,
                 format!("ファイル名の規則が使えません（{e}）"),
+                true,
             )
         }
     };
@@ -197,19 +208,26 @@ fn run_all(
             webp_to_png: f.webp_to_png,
         };
         let show_progress = f.kind == MediaKind::Video;
-        let result = download(&job, &mut |got, total| {
-            if show_progress {
-                let _ = app.emit(
-                    event::DOWNLOAD_PROGRESS,
-                    DownloadProgress {
-                        column: column.clone(),
-                        file_name: f.file_name.clone(),
-                        received_bytes: got,
-                        total_bytes: total,
-                    },
-                );
-            }
-        });
+        let result = if f.via_page {
+            store(&job, |part| {
+                let bytes = fetch_via_page(app, column, &f.url)?;
+                std::fs::write(part, bytes).map_err(|e| DownloadError::Io(e.to_string()))
+            })
+        } else {
+            download(&job, &mut |got, total| {
+                if show_progress {
+                    let _ = app.emit(
+                        event::DOWNLOAD_PROGRESS,
+                        DownloadProgress {
+                            column: column.clone(),
+                            file_name: f.file_name.clone(),
+                            received_bytes: got,
+                            total_bytes: total,
+                        },
+                    );
+                }
+            })
+        };
         match result {
             Ok(DownloadOutcome::Saved(p)) => {
                 saved += 1;
@@ -225,7 +243,39 @@ fn run_all(
             }
         }
     }
-    notice(app, column, summary(total, saved, existed, failure, last));
+    let failed = failure.is_some();
+    notice(
+        app,
+        column,
+        summary(total, saved, existed, failure, last),
+        failed,
+    );
+}
+
+/// カラムのページに取らせて、終わるまで待つ（保存のスレッドから呼ぶ）
+fn fetch_via_page(
+    app: &AppHandle,
+    column: &ColumnId,
+    url: &url::Url,
+) -> Result<Vec<u8>, DownloadError> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (column, url) = (column.clone(), url.clone());
+    app.run_on_main_thread(move || {
+        crate::site_host::fetch_in_page(
+            &column,
+            &url,
+            Box::new(move |r| {
+                let _ = tx.send(r);
+            }),
+        );
+    })
+    .map_err(|e| DownloadError::Network(e.to_string()))?;
+    match rx.recv_timeout(PAGE_FETCH_TIMEOUT) {
+        Ok(Ok(bytes)) => Ok(bytes),
+        Ok(Err(PageFetchError::Status(code))) => Err(DownloadError::Status(code)),
+        Ok(Err(PageFetchError::Failed(m))) => Err(DownloadError::Network(m)),
+        Err(_) => Err(DownloadError::Network("応答がありません".into())),
+    }
 }
 
 fn summary(
@@ -242,7 +292,7 @@ fn summary(
             .unwrap_or_default()
     };
     if let Some((file, e)) = failure {
-        return format!("{file} を保存できませんでした（{e}）");
+        return format!("保存できませんでした：{e}：{file}");
     }
     if total == 1 {
         return if saved == 1 {
@@ -415,7 +465,7 @@ mod tests {
                 Some(("a.mp4".into(), DownloadError::Status(403))),
                 None
             ),
-            "a.mp4 を保存できませんでした（サーバーが 403 を返しました）"
+            "保存できませんでした：サーバーが 403 を返しました：a.mp4"
         );
     }
 }
