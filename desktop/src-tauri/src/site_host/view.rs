@@ -651,7 +651,9 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     }
                     match refreshed {
                         Refreshed::Busy => e.timer.postpone(),
-                        Refreshed::Done | Refreshed::Reload => e.page.new_items = 0,
+                        Refreshed::Done => e.page.new_items = 0,
+                        // 新着の数は、読み込み直したページで数え直すまでそのまま見せる
+                        Refreshed::Reload => e.timer.refreshed(),
                     }
                     true
                 });

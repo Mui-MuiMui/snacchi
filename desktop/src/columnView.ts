@@ -44,3 +44,6 @@ export function profileMono(name: string): string {
 export function columnLabel(c: Column, profileName: string): string {
   return `${c.site} ${profileName}`;
 }
+
+/** 通知を選べるか。X 以外は自分では一覧を更新しないので、自動更新がないと新着が分からない */
+export const canNotify = (c: Column): boolean => c.site === "x" || c.auto_refresh_secs !== null;

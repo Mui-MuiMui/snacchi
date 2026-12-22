@@ -24,6 +24,8 @@ pub struct Timer {
     last_check: Option<Instant>,
     /// 更新の番だったが、読んでいる途中などで見送った。次の呼び出しでまた試す
     postponed: bool,
+    /// 更新した直後で、まだ数え直せていない。数えられるまで、呼び出しのたびに確かめる
+    recount: bool,
     /// 前回読み取った新着の数。まだ読んでいなければ `None`
     count: Option<u32>,
 }
@@ -32,6 +34,11 @@ impl Timer {
     /// 更新を見送った。間隔を待たず、次の呼び出しでまた試す
     pub fn postpone(&mut self) {
         self.postponed = true;
+    }
+
+    /// ページを更新した。次の間隔を待たずに数え直す
+    pub fn refreshed(&mut self) {
+        self.recount = true;
     }
 }
 
@@ -63,7 +70,7 @@ pub fn due(
     let last_refresh = *t.last_refresh.get_or_insert(now);
     let last_check = *t.last_check.get_or_insert(now);
 
-    let check_due = now.saturating_duration_since(last_check) >= CHECK_EVERY;
+    let check_due = t.recount || now.saturating_duration_since(last_check) >= CHECK_EVERY;
     if let Some(secs) = auto_refresh_secs {
         let due = t.postponed
             || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
@@ -131,6 +138,7 @@ pub struct Observed {
 pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
     let increased = t.count.is_some_and(|prev| count > prev);
     t.count = Some(count);
+    t.recount = false;
     Observed {
         count,
         notify: notify && increased,
@@ -272,6 +280,32 @@ mod tests {
         }
         assert!(refreshes >= 9, "{refreshes}");
         assert!(checks >= 3, "{checks}");
+    }
+
+    #[test]
+    fn after_a_refresh_it_recounts_on_every_call_until_a_count_arrives() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), false, true, t0);
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 60)),
+            vec![Action::Refresh]
+        );
+        t.refreshed();
+        for k in [65, 70] {
+            assert_eq!(
+                due(&mut t, Some(60), false, true, at(t0, k)),
+                vec![Action::CheckNewItems]
+            );
+        }
+        observe(&mut t, 2, false);
+        assert_eq!(due(&mut t, Some(60), false, true, at(t0, 75)), vec![]);
+        // 数えられないページでも、更新は止まらない
+        t.refreshed();
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 120)),
+            vec![Action::Refresh]
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { columnKind, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -149,7 +149,7 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
         ))}
       </div>
       <label className="menu-check">
-        <input type="checkbox" checked={column.notify} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
+        <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
       </label>
       <hr />
       <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}>このカラムを閉じる</button>
