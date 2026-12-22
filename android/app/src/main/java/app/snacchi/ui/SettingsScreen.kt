@@ -1,5 +1,6 @@
 package app.snacchi.ui
 
+import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
 import app.snacchi.AppState
 import app.snacchi.BuildConfig
 import app.snacchi.media.FilenameVars
@@ -45,6 +47,14 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
             Section("保存") {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("保存先", color = p.textMuted, fontSize = 13.sp)
+                        Text(folderName(s.saveRoot))
+                    }
+                    if (s.saveRoot.isNotEmpty()) TextButton({ app.setSaveFolder(null) }) { Text("元に戻す") }
+                    OutlinedButton({ app.pickSaveFolder() }) { Text("選ぶ") }
+                }
                 var template by remember(s.filenameTemplate) { mutableStateOf(s.filenameTemplate) }
                 val example = try {
                     renderFilename(template, SAMPLE)
@@ -53,7 +63,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 }
                 OutlinedTextField(
                     template, { template = it }, Modifier.fillMaxWidth(), label = { Text("ファイル名") }, singleLine = true, isError = example == null,
-                    supportingText = { Text(example?.let { "Pictures/snacchi/$it" } ?: "この規則は使えません") },
+                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: "この規則は使えません") },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
                 if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text("変更する") }
@@ -91,6 +101,15 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
         }
     }
     editing?.let { ProfileDialog(app, it) { editing = null } }
+}
+
+/** 選んだフォルダの、人が読める名前 */
+private fun folderName(saveRoot: String): String {
+    if (saveRoot.isEmpty()) return "Pictures/snacchi"
+    val id = DocumentsContract.getTreeDocumentId(saveRoot.toUri())
+    val path = id.substringAfter(':')
+    // primary は本体。それ以外は SD カードなど
+    return if (id.startsWith("primary:")) path.ifEmpty { "本体" } else "SD カード/$path".trimEnd('/')
 }
 
 @Composable

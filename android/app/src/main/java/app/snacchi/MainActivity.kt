@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.ComponentActivity
@@ -14,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.core.net.toUri
 import app.snacchi.ui.MainScreen
 import app.snacchi.ui.SnacchiTheme
 import app.snacchi.ui.isDark
@@ -26,6 +28,7 @@ class MainActivity : ComponentActivity() {
         filesDone?.onReceiveValue(many ?: WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
         filesDone = null
     }
+    private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) appState.setSaveFolder(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok && appState.notifying) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
     }
@@ -72,6 +75,13 @@ class MainActivity : ComponentActivity() {
         val id = intent.getStringExtra(Notifier.COLUMN) ?: return
         appState.show(id)
         Notifier.cancel(this, id)
+    }
+
+    /** いまの保存先か Pictures から始める。最上位は OS が選ばせてくれない */
+    fun pickFolder() {
+        val now = appState.workspace.settings.saveRoot
+        val id = if (now.isEmpty()) "primary:Pictures" else DocumentsContract.getTreeDocumentId(now.toUri())
+        folder.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", id))
     }
 
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean {

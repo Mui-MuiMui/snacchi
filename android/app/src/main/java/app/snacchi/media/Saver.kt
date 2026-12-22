@@ -1,15 +1,10 @@
 package app.snacchi.media
 
-import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import app.snacchi.site.ColumnHost
@@ -19,7 +14,9 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostRef
 import app.snacchi.site.Progress
 import app.snacchi.site.unquote
+import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
@@ -37,36 +34,48 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/** 画像と動画を、ピクチャの `snacchi` に保存する（MediaStore）。取り方と形式の変換は Windows 版と同じ決まり */
+/** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     private class SaveException(message: String) : Exception(message)
 
-    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, template: String) {
+    private companion object {
+        const val UNWRITABLE = "保存先のフォルダに書けません。設定で選び直してください"
+    }
+
+    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings) {
         val profile = host.column.profile
         worker.execute {
             var saved = 0
             var lastName = ""
             val result = try {
+                val to = Destination.of(app.contentResolver, settings.saveRoot)
                 for (m in media) {
                     val toPng = m.kind == MediaKind.Image && (m.ext == "webp" || m.ext == "avif")
                     val path = renderFilename(
-                        template,
+                        settings.filenameTemplate,
                         FilenameVars(
                             post.site, post.account, post.postId, m.mediaId, m.index + 1,
                             LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE), if (toPng) "png" else m.ext,
                         ),
                     )
                     lastName = path.substringAfterLast('/')
-                    if (store(host, profile, post, m, path, toPng)) saved++
+                    if (store(to, host, profile, post, m, path, toPng)) saved++
                 }
                 Notice(summary(media.size, saved, lastName))
             } catch (e: TemplateException) {
                 Notice("ファイル名の規則が使えません（${e.message}）", failed = true)
             } catch (e: SaveException) {
                 Notice("保存できませんでした：${e.message}：$lastName", failed = true)
+            } catch (_: SecurityException) {
+                // 許可が取り消された、フォルダが消えた、SD カードが抜かれたなど
+                Notice(UNWRITABLE, failed = true)
+            } catch (_: FileNotFoundException) {
+                Notice(UNWRITABLE, failed = true)
+            } catch (_: IllegalArgumentException) {
+                Notice(UNWRITABLE, failed = true)
             } catch (e: IOException) {
                 Notice("保存できませんでした：通信か書き込みに失敗しました（${e.message}）：$lastName", failed = true)
             }
@@ -78,16 +87,9 @@ class Saver(private val app: Context) {
     }
 
     /** 保存したら true、同じ名前がすでにあれば false */
-    private fun store(host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean): Boolean {
+    private fun store(to: Destination, host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean): Boolean {
         val video = m.kind == MediaKind.Video
-        val collection = if (video) {
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        }
-        val folder = listOf(Environment.DIRECTORY_PICTURES, "snacchi", path.substringBeforeLast('/', "")).filter { it.isNotEmpty() }.joinToString("/") + "/"
-        val name = path.substringAfterLast('/')
-        if (exists(collection, folder, name)) return false
+        if (to.exists(path, video)) return false
 
         // Pommu の CDN は、ブラウザ以外からの取得を断る。カラムのページに取らせる
         val viaPage = post.site == SiteId.Pommu && !video
@@ -96,14 +98,9 @@ class Saver(private val app: Context) {
             toPng -> java.io.ByteArrayOutputStream().also { download(profile, post, m, it) {_, _ -> } }.toByteArray()
             else -> null
         }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime(name))
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
+        val name = path.substringAfterLast('/')
         val resolver = app.contentResolver
-        val uri = resolver.insert(collection, values) ?: throw SaveException("保存先に書けません")
+        val uri = to.create(path, video)
         try {
             (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書けません")).use { out ->
                 when {
@@ -114,19 +111,12 @@ class Saver(private val app: Context) {
                     else -> out.write(bytes)
                 }
             }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            to.finish(uri)
         } catch (e: Exception) {
-            resolver.delete(uri, null, null)
+            to.discard(uri)
             throw e
         }
         return true
-    }
-
-    /** 自分が保存したものの中に、同じ名前があるか */
-    private fun exists(collection: Uri, folder: String, name: String): Boolean {
-        val where = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-        return app.contentResolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), where, arrayOf(folder, name), null)
-            ?.use { it.moveToFirst() && ContentUris.withAppendedId(collection, it.getLong(0)) != Uri.EMPTY } ?: false
     }
 
     private fun writePng(bytes: ByteArray, out: OutputStream) {
@@ -214,14 +204,6 @@ class Saver(private val app: Context) {
         } catch (e: ExecutionException) {
             throw SaveException(e.cause?.message ?: "失敗しました")
         }
-    }
-
-    private fun mime(name: String) = when (name.substringAfterLast('.').lowercase()) {
-        "png" -> "image/png"
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "mp4" -> "video/mp4"
-        else -> "image/jpeg"
     }
 
     private fun summary(total: Int, saved: Int, name: String) = when {
