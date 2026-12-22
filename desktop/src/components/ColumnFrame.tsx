@@ -6,7 +6,6 @@ import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { columnKind, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
-import { useOverlay } from "../state/useOverlay";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -36,7 +35,6 @@ const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", disc
 export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
-  useOverlay(menuOpen);
   const url = status?.url || column.url;
   const auto = refreshLabel(column.auto_refresh_secs);
   const chip = CHIP[kind];
@@ -133,14 +131,17 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", key);
+    // サイトを押したときは pointerdown が届かず、枠の UI が入力先を失うだけになる
+    window.addEventListener("blur", onClose);
     return () => {
       document.removeEventListener("pointerdown", away);
       document.removeEventListener("keydown", key);
+      window.removeEventListener("blur", onClose);
     };
   }, [onClose]);
 
   return (
-    <div className="menu" role="menu" ref={ref}>
+    <div className="menu" role="menu" ref={ref} data-over-sites="">
       <div className="menu-label">自動更新</div>
       <div className="menu-row wrap" role="group" aria-label="自動更新">
         {REFRESH.map(([secs, label]) => (

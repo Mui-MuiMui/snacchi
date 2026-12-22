@@ -31,12 +31,22 @@ pub struct ColumnRect {
     pub rect: Rect,
 }
 
-/// `report_layout(rects, viewport)` の引数。各カラム本体の位置と、見える範囲
+/// 枠の UI がサイトの上に描くもの（カラムのメニュー）の場所。ここだけサイトの WebView を切り抜く
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Cutout {
+    pub rect: Rect,
+    /// 角丸の半径
+    pub radius: f64,
+}
+
+/// `report_layout(rects, viewport, cutouts)` の引数。各カラム本体の位置と、見える範囲
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LayoutReport {
     pub rects: Vec<ColumnRect>,
     pub viewport: Rect,
+    pub cutouts: Vec<Cutout>,
 }
 
 /// `navigate(column, action)` の action

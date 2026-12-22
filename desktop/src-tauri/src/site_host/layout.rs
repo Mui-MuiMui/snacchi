@@ -41,6 +41,13 @@ pub struct ColumnPlacement {
     pub visible: bool,
 }
 
+/// サイトの WebView を切り抜く場所。見える範囲の子ウィンドウの中の座標
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PxCutout {
+    pub rect: PxRect,
+    pub radius: i32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placement {
     /// 見える範囲の子ウィンドウ。枠のウィンドウのクライアント座標。覆うものがなければ空
@@ -50,6 +57,7 @@ pub struct Placement {
     /// 帯の大きさ（幅、高さ）
     pub strip_size: (i32, i32),
     pub columns: Vec<ColumnPlacement>,
+    pub cutouts: Vec<PxCutout>,
 }
 
 impl Placement {
@@ -104,6 +112,7 @@ pub fn place(report: &LayoutReport, scale: f64) -> Placement {
                     visible: false,
                 })
                 .collect(),
+            cutouts: vec![],
         };
     };
 
@@ -150,6 +159,28 @@ pub fn place(report: &LayoutReport, scale: f64) -> Placement {
         columns.iter().map(|c| c.bounds.right).max().unwrap_or(0),
         columns.iter().map(|c| c.bounds.bottom).max().unwrap_or(0),
     );
+    let cutouts = report
+        .cutouts
+        .iter()
+        .map(|c| {
+            let r = px_rect(
+                c.rect.x,
+                c.rect.y,
+                c.rect.x + c.rect.width,
+                c.rect.y + c.rect.height,
+                scale,
+            );
+            PxCutout {
+                rect: PxRect {
+                    left: r.left - window.left,
+                    top: r.top - window.top,
+                    right: r.right - window.left,
+                    bottom: r.bottom - window.top,
+                },
+                radius: px(c.radius, scale),
+            }
+        })
+        .collect();
     Placement {
         strip_pos: (
             px(origin_x, scale) - window.left,
@@ -158,13 +189,14 @@ pub fn place(report: &LayoutReport, scale: f64) -> Placement {
         window,
         strip_size,
         columns,
+        cutouts,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ipc::ColumnRect;
+    use crate::ipc::{ColumnRect, Cutout};
 
     fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
         Rect {
@@ -193,6 +225,7 @@ mod tests {
         LayoutReport {
             rects,
             viewport: rect(200.0, 60.0, 800.0, 700.0),
+            cutouts: vec![],
         }
     }
 
@@ -321,11 +354,36 @@ mod tests {
     }
 
     #[test]
+    fn cutouts_are_relative_to_the_window_and_scaled() {
+        let mut r = report(0.0, &[400.0]);
+        r.cutouts = vec![Cutout {
+            rect: rect(300.0, 90.0, 200.0, 150.0),
+            radius: 10.0,
+        }];
+        let p = place(&r, 1.5);
+        // 見える範囲は (200, 100) から。上に 10 はみ出した分は負になる
+        assert_eq!(
+            p.cutouts,
+            [PxCutout {
+                rect: PxRect {
+                    left: 150,
+                    top: -15,
+                    right: 450,
+                    bottom: 210
+                },
+                radius: 15
+            }]
+        );
+        assert!(p.columns[0].visible);
+    }
+
+    #[test]
     fn no_columns_means_no_window() {
         let p = place(
             &LayoutReport {
                 rects: vec![],
                 viewport: rect(200.0, 60.0, 800.0, 700.0),
+                cutouts: vec![],
             },
             1.0,
         );

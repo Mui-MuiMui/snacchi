@@ -6,7 +6,7 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::ipc::{event, ColumnRect, LayoutReport, NavigateAction, Notice, Rect};
+use crate::ipc::{event, ColumnRect, Cutout, LayoutReport, NavigateAction, Notice, Rect};
 use crate::site_host;
 use crate::state::AppState;
 use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
@@ -55,8 +55,12 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
 
 /// 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送られる
 #[tauri::command]
-pub fn report_layout(rects: Vec<ColumnRect>, viewport: Rect) {
-    site_host::report_layout(LayoutReport { rects, viewport });
+pub fn report_layout(rects: Vec<ColumnRect>, viewport: Rect, cutouts: Vec<Cutout>) {
+    site_host::report_layout(LayoutReport {
+        rects,
+        viewport,
+        cutouts,
+    });
 }
 
 /// 戻る／進む／再読み込み／URL を開く

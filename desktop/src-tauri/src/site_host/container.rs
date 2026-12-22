@@ -8,14 +8,15 @@ use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Gdi::{
-            CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, HBRUSH, HGDIOBJ, RGN_OR,
+            CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HBRUSH,
+            HGDIOBJ, RGN_DIFF, RGN_OR,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::*,
     },
 };
 
-use super::layout::{Placement, PxRect};
+use super::layout::{Placement, PxCutout, PxRect};
 
 #[derive(Clone, Copy)]
 pub struct Container {
@@ -103,8 +104,8 @@ impl Container {
 
     /// 見える範囲のウィンドウを、いま見えている WebView の矩形だけにする（`rects` は帯の中の座標）。
     /// WebView が隠れている場所（失敗や休止の表示を出しているカラムなど）まで最前面のウィンドウが覆うと、
-    /// その下の枠の UI のボタンを押せなくなるため
-    pub fn set_region(&self, strip_pos: (i32, i32), rects: &[PxRect]) {
+    /// その下の枠の UI のボタンを押せなくなるため。`cutouts` は枠の UI のメニューを見せる穴
+    pub fn set_region(&self, strip_pos: (i32, i32), rects: &[PxRect], cutouts: &[PxCutout]) {
         unsafe {
             let region = CreateRectRgn(0, 0, 0, 0);
             for r in rects {
@@ -116,6 +117,19 @@ impl Container {
                 );
                 CombineRgn(Some(region), Some(region), Some(part), RGN_OR);
                 let _ = DeleteObject(HGDIOBJ(part.0));
+            }
+            for c in cutouts {
+                // 角丸の領域は右端と下端が 1 px 欠けるので足す
+                let hole = CreateRoundRectRgn(
+                    c.rect.left,
+                    c.rect.top,
+                    c.rect.right + 1,
+                    c.rect.bottom + 1,
+                    c.radius * 2,
+                    c.radius * 2,
+                );
+                CombineRgn(Some(region), Some(region), Some(hole), RGN_DIFF);
+                let _ = DeleteObject(HGDIOBJ(hole.0));
             }
             // 領域の持ち主はウィンドウに移るので、こちらでは消さない
             SetWindowRgn(self.window, Some(region), true);
