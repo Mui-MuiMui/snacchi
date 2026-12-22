@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- design/icon/app-icon.svg の絵。アダプティブアイコンの見える範囲（中央の 66/108）に収める -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <group android:translateX="32" android:translateY="32">
+        <group android:rotation="-18" android:pivotX="64" android:pivotY="118">
+            <path android:fillColor="#2F86D6" android:pathData="M48,22h32a11,11 0,0 1,11 11v56a11,11 0,0 1,-11 11h-32a11,11 0,0 1,-11 -11v-56a11,11 0,0 1,11 -11z" />
+        </group>
+        <group android:rotation="18" android:pivotX="64" android:pivotY="118">
+            <path android:fillColor="#E64980" android:pathData="M48,22h32a11,11 0,0 1,11 11v56a11,11 0,0 1,-11 11h-32a11,11 0,0 1,-11 -11v-56a11,11 0,0 1,11 -11z" />
+        </group>
+        <path android:fillColor="#2F4377" android:pathData="M48,24h32a11,11 0,0 1,11 11v60a11,11 0,0 1,-11 11h-32a11,11 0,0 1,-11 -11v-60a11,11 0,0 1,11 -11z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M44,40a7,7 0,1 1,14 0a7,7 0,1 1,-14 0z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M66,40h12" />
+        <path android:strokeColor="#8295C9" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M50,60h28M50,74h28M50,88h14" />
+    </group>
+</vector>
