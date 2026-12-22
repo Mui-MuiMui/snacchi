@@ -9,7 +9,7 @@ mod site_host;
 pub mod state;
 pub mod workspace;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
 use windows::Win32::Foundation::HWND;
 
 use state::AppState;
@@ -25,9 +25,17 @@ pub fn run() {
             let workspace = state.snapshot();
             app.manage(state);
 
-            let window = app
-                .get_webview_window("main")
-                .ok_or("main ウィンドウがありません")?;
+            let config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("main ウィンドウの設定がありません")?;
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), config)?;
+            if let Some(dir) = paths::shell_data_dir() {
+                builder = builder.data_directory(dir);
+            }
+            let window = builder.build()?;
             let main = HWND(window.hwnd()?.0);
             site_host::init(app.handle(), main, &workspace);
             site_host::listen_for_notification_clicks(app.handle());
