@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
 import { resolveAt } from "./resolve";
+import { PostStore } from "./store";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
 const cdn = (post: number, media: number, kind: string) =>
@@ -34,7 +35,7 @@ describe("resolveAt", () => {
     document.body.innerHTML = article(UUID, imgBtn(10, 20) + imgBtn(10, 21));
     const second = document.querySelectorAll("button img")[2]!; // 2 枚目の画像（0 は 1 枚目、1 は保護画像）
     at(second);
-    const r = resolveAt(document, 0, 0);
+    const r = resolveAt(document, new PostStore(), 0, 0);
     expect(r).toMatchObject({
       ok: true,
       hit: 1,
@@ -46,20 +47,20 @@ describe("resolveAt", () => {
   it("保護用の透明画像の上でも画像を当てる", () => {
     document.body.innerHTML = article(UUID, imgBtn(10, 20));
     at(document.querySelector('[data-testid="image-save-guard-overlay"]'));
-    expect(resolveAt(document, 0, 0)).toMatchObject({ ok: true, hit: 0 });
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, hit: 0 });
   });
 
   it("画像以外の場所では hit が null で、投稿 URL は返す", () => {
     document.body.innerHTML = article(UUID, imgBtn(10, 20) + `<p id="t">text</p>`);
     at(document.getElementById("t"));
-    expect(resolveAt(document, 0, 0)).toMatchObject({ ok: true, hit: null });
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, hit: null });
   });
 
   it("詳細ページ /posts/<uuid> では URL から投稿を決める", () => {
     window.history.pushState({}, "", `/posts/${UUID}`);
     document.body.innerHTML = `<main><div id="v">${imgBtn(10, 20, "original")}</div></main>`;
     at(document.getElementById("v"));
-    const r = resolveAt(document, 0, 0);
+    const r = resolveAt(document, new PostStore(), 0, 0);
     expect(r).toMatchObject({ ok: true, post: { postId: UUID, account: "chiact" } });
   });
 
@@ -67,22 +68,56 @@ describe("resolveAt", () => {
     window.history.pushState({}, "", `/home?post=${UUID}`);
     document.body.innerHTML = `<div id="v">${imgBtn(10, 20, "original")}</div>`;
     at(document.getElementById("v"));
-    expect(resolveAt(document, 0, 0)).toMatchObject({ ok: true, post: { url: `https://chiact.net/posts/${UUID}` } });
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, post: { url: `https://chiact.net/posts/${UUID}` } });
   });
 
   it("投稿でない場所と、CDN 以外の画像は no_post / 画像なし", () => {
     document.body.innerHTML = `<div id="a"></div>`;
     at(document.getElementById("a"));
-    expect(resolveAt(document, 0, 0)).toEqual({ ok: false, reason: "no_post" });
+    expect(resolveAt(document, new PostStore(), 0, 0)).toEqual({ ok: false, reason: "no_post" });
     document.body.innerHTML = article(UUID, `<img src="https://a.storyblok.com/x.png">`);
     at(document.querySelector("article"));
-    const r = resolveAt(document, 0, 0);
+    const r = resolveAt(document, new PostStore(), 0, 0);
     expect(r.ok && r.post.media).toEqual([]);
   });
 
   it("見本データ chiact-image.json と同じ形を返す", () => {
     const f = fixture("chiact-image");
     expect(f.ok && f.post.site).toBe("chiact");
+  });
+});
+
+describe("PostStore", () => {
+  const original = cdn(10, 20, "original");
+  // 一覧の API と、投稿ページに埋め込まれた Next.js のデータの構造をまねたもの
+  const list = (user: unknown) => JSON.stringify({ data: [{ id: 10, uuid: UUID, user, medias: [{ url: cdn(10, 20, "thumbnail_timeline_960") }] }] });
+  const flight = '1:"$Sreact.fragment"\n2:I[1,[],"x"]\n' +
+    `9:["$","$L2f",null,{"post":{"postUuid":"${UUID}","author":{"id":1,"userName":"sample_01"},"images":[{"orderNo":0,"srcoriginal":"${original}"}]}}]\n`;
+
+  it("一覧の応答から投稿者の ID を読み、保存に使う", () => {
+    const s = new PostStore();
+    s.ingest(list({ id: 1, user_name: "sample_01", user_display_name: "さんぷる" }));
+    document.body.innerHTML = article(UUID, imgBtn(10, 20));
+    at(document.querySelector("button img"));
+    expect(resolveAt(document, s, 0, 0)).toMatchObject({ ok: true, post: { account: "sample_01", media: [{ mediaId: "20", url: cdn(10, 20, "thumbnail_timeline_960") }] } });
+  });
+
+  it("投稿ページの埋め込みから、ID と元のサイズの画像を読む", () => {
+    const s = new PostStore();
+    s.ingest(flight);
+    window.history.pushState({}, "", `/posts/${UUID}`);
+    document.body.innerHTML = `<div id="v">${imgBtn(10, 20)}</div>`;
+    at(document.getElementById("v"));
+    expect(resolveAt(document, s, 0, 0)).toMatchObject({ ok: true, post: { account: "sample_01", media: [{ mediaId: "20", url: original }] } });
+  });
+
+  it("使えない ID、別のホストの画像、壊れたデータは捨てる", () => {
+    const s = new PostStore();
+    for (const name of ["../x", "名前", "", 5, null]) s.ingest(list({ user_name: name }));
+    s.ingest(JSON.stringify({ srcoriginal: "https://evil.example/posts/10/media/20/original/a" }));
+    s.ingest("{broken");
+    expect(s.account(UUID)).toBeUndefined();
+    expect(s.original("20")).toBeUndefined();
   });
 });
 

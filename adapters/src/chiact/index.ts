@@ -1,14 +1,29 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { hookResponses } from "../common/hook-responses";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { resolveAt } from "./resolve";
+import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
 
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
   if (w.__snacchi) return;
+  const store = new PostStore();
+  // 一覧は /api/ の JSON、画面の移動は _rsc の付いた Next.js のデータで届く
+  const wants = (url: URL): boolean =>
+    url.origin === win.location.origin && (url.pathname.startsWith("/api/") || url.searchParams.has("_rsc"));
+  hookResponses(win, wants, (_url, text) => store.ingest(text));
+  // 最初の描画に埋め込まれたデータ。ページが足していくので、増えていたら読み直す
+  let embedded = 0;
+  const readEmbedded = (): void => {
+    const rows = (win as Window & { __next_f?: unknown }).__next_f;
+    if (!Array.isArray(rows) || rows.length === embedded) return;
+    embedded = rows.length;
+    store.ingest(rows.map((r: unknown) => (Array.isArray(r) && typeof r[1] === "string" ? r[1] : "")).join(""));
+  };
   // 投稿の番号は新しいほど大きい。おすすめ順の一覧でも、番号で新しさが分かる
   const stamps = (): number[] =>
     Array.from(win.document.querySelectorAll<HTMLElement>("article[data-post-id]"), (a) => Number(a.dataset.postId || NaN));
@@ -17,7 +32,10 @@ export function install(win: Window & typeof globalThis): void {
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
-    resolveAt: (x, y) => resolveAt(win.document, x, y),
+    resolveAt: (x, y) => {
+      readEmbedded();
+      return resolveAt(win.document, store, x, y);
+    },
     newItems: () => unread.count(),
     refresh: () => unread.refresh(),
   };
