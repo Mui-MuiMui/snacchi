@@ -33,11 +33,13 @@ use tauri::{AppHandle, Emitter, Manager};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow};
 
-use crate::ipc::{event, ColumnStatus, LayoutReport, LifecycleState, NavigateAction, Notice};
+use crate::ipc::{
+    event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
+};
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
 use crate::scheduler::{pinned, Timer};
 use crate::state::AppState;
-use crate::workspace::{Change, Column, ColumnId, Settings, Workspace};
+use crate::workspace::{Change, Column, ColumnId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
@@ -183,6 +185,8 @@ pub(crate) struct Host {
     pub overlay: bool,
     /// 最後に入力先だったカラム。最小化から戻したときに入力先を戻す
     pub last_focus: Option<ColumnId>,
+    /// 使った順（新しいものが先）。コピーした URL を開くカラムを選ぶのに使う
+    used: Vec<ColumnId>,
     next_generation: u64,
     save_failed: bool,
 }
@@ -202,9 +206,25 @@ impl Host {
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
             last_focus: None,
+            used: Vec::new(),
             next_generation: 0,
             save_failed: false,
         }
+    }
+
+    pub fn focused(&mut self, id: &ColumnId) {
+        self.last_focus = Some(id.clone());
+        self.used.retain(|u| u != id);
+        self.used.insert(0, id.clone());
+    }
+
+    /// そのサイトのカラムのうち、最後に使ったもの。まだ使っていなければ、いちばん左
+    fn latest_of(&self, site: SiteId) -> Option<ColumnId> {
+        let of_site = |id: &&ColumnId| self.entry(id).is_some_and(|e| e.column.site == site);
+        self.used.iter().find(of_site).cloned().or_else(|| {
+            let first = self.entries.iter().find(|e| e.column.site == site)?;
+            Some(first.column.id.clone())
+        })
     }
 
     pub fn entry(&self, id: &ColumnId) -> Option<&Entry> {
@@ -451,6 +471,36 @@ pub fn set_overlay(open: bool) {
         apply_container(c);
     }
     reconcile_all();
+}
+
+/// `site` の最後に使ったカラムで `url` を開く。そのサイトのカラムがなければ false。
+/// 書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
+pub fn open_link(site: SiteId, url: &str) -> bool {
+    let Some(id) = with(|h| h.latest_of(site)) else {
+        return false;
+    };
+    let url = url.to_string();
+    let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
+    match wv {
+        Some(wv) => view::check_draft(&wv, move |draft| {
+            if draft {
+                if let Some(app) = app() {
+                    let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column: id, url });
+                }
+            } else {
+                open_in(&id, url);
+            }
+        }),
+        None => open_in(&id, url),
+    }
+    true
+}
+
+fn open_in(id: &ColumnId, url: String) {
+    navigate(id, NavigateAction::Open { url });
+    if let Some(app) = app() {
+        let _ = app.emit(event::FOCUS_COLUMN, id);
+    }
 }
 
 pub fn navigate(id: &ColumnId, action: NavigateAction) {

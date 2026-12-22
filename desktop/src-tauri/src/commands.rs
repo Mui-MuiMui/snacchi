@@ -6,7 +6,10 @@
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::ipc::{event, ColumnRect, Cutout, LayoutReport, NavigateAction, Notice, Rect};
+use crate::ipc::{
+    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, Rect,
+};
+use crate::post_link;
 use crate::site_host;
 use crate::state::AppState;
 use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
@@ -84,6 +87,43 @@ pub fn set_overlay(open: bool) {
 #[tauri::command]
 pub fn shell_clicked() {
     site_host::shell_clicked();
+}
+
+/// 動作確認では、普段のクリップボードに触らないように、環境変数 `SNACCHI_CLIPBOARD_FILE` のファイルから読む
+#[cfg(debug_assertions)]
+fn clipboard_text(app: &AppHandle) -> String {
+    match std::env::var_os("SNACCHI_CLIPBOARD_FILE") {
+        Some(f) => std::fs::read_to_string(f).unwrap_or_default(),
+        None => read_clipboard(app),
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn clipboard_text(app: &AppHandle) -> String {
+    read_clipboard(app)
+}
+
+fn read_clipboard(app: &AppHandle) -> String {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().read_text().unwrap_or_default()
+}
+
+/// コピーしてある URL を、そのサイトのカラムで開く。クリップボードは、これが呼ばれたときだけ読む
+#[tauri::command]
+pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
+    let text = clipboard_text(&app);
+    let Some((site, url)) = post_link::find(&text) else {
+        notify(
+            &app,
+            "X・Pommu・Chiact の URL がコピーされていません".into(),
+        );
+        return CopiedUrl::None;
+    };
+    if site_host::open_link(site, &url) {
+        CopiedUrl::Opening
+    } else {
+        CopiedUrl::NoColumn { site, url }
+    }
 }
 
 /// 保存先フォルダを選ぶ。選ばなかったら `None`

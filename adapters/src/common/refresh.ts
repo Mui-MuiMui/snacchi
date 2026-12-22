@@ -18,7 +18,8 @@ function isReading(win: Window): boolean {
   return win.scrollY > win.innerHeight / 2;
 }
 
-function isWriting(doc: Document): boolean {
+// 書きかけの文があるか。ページを離れると消えるもの
+export function isWriting(doc: Document): boolean {
   return Array.from(doc.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')).some((el) => {
     const text = el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? "");
     return text.trim() !== "" && isShown(el);

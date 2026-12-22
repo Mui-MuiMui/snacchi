@@ -54,6 +54,7 @@ object Adapter {
     /** その場所の横の動きを、サイトが使わないか。分からなければサイトに任せる */
     fun swipeFreeScript(x: Float, y: Float) = "(() => { $HAVE try { return ok && a.swipeFree($x, $y) === true; } catch (e) { return false; } })()"
 
+    const val HAS_DRAFT = "(() => { $HAVE try { return ok && a.hasDraft() === true; } catch (e) { return false; } })()"
     const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
     const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
 

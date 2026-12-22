@@ -35,7 +35,7 @@ node desktop/scripts/build-icons.mjs        # design/icon/ から src-tauri/icon
 
 - Android のビルド：`android/local.properties` に `sdk.dir` と、任意で `gradle.user.home` を書き、`pnpm --filter @snacchi/adapters build` のあと `cd android; ./gradlew :app:assembleRelease`（端末に入れる版。動作確認は `assembleDebug`）。この PC では SDK・仮想スマホ・Gradle のデータを `D:\Dev\Android` に置いている（`GRADLE_USER_HOME=D:\Dev\Android\gradle`、`ANDROID_AVD_HOME=D:\Dev\Android\avd`、仮想スマホは `snacchi-phone` と、折りたたみの `snacchi-fold`）
 - ビルドの順序：`adapters build` → `desktop build`（`tauri::generate_context!` が `desktop/dist` を読む）→ `cargo`。`adapters/dist/` がないと `build.rs` が止まる（アダプタを `include_str!` で埋め込むため）。CI も同じ順序
-- `SNACCHI_DATA_DIR=<フォルダ>` を付けて起動すると（debug ビルドだけ）、設定とログイン状態をそのフォルダに置く。実機で確かめるときに、普段のデータを触らないため
+- `SNACCHI_DATA_DIR=<フォルダ>` を付けて起動すると（debug ビルドだけ）、設定とログイン状態をそのフォルダに置く。実機で確かめるときに、普段のデータを触らないため。`SNACCHI_CLIPBOARD_FILE=<ファイル>` を付けると、クリップボードの代わりにそのファイルを読む
 
 ## IPC の型
 

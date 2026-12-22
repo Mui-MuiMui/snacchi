@@ -252,7 +252,7 @@ unsafe fn configure(
                             .and_then(|e| e.view())
                             .is_some_and(|v| v.generation == generation)
                         {
-                            h.last_focus = Some(id.clone());
+                            h.focused(&id);
                         }
                     });
                     Ok(())
@@ -495,6 +495,23 @@ unsafe fn on_source_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2) 
             remember_url(id, &url);
             emit_status(id);
         }
+    }
+}
+
+/// 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む
+pub(super) fn check_draft(wv: &ICoreWebView2, done: impl FnOnce(bool) + 'static) {
+    const SCRIPT: &str = "(() => { try { return window.__snacchi?.hasDraft() === true; } catch (e) { return false; } })()";
+    let done = std::cell::RefCell::new(Some(done));
+    unsafe {
+        let _ = wv.ExecuteScript(
+            &HSTRING::from(SCRIPT),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |_, result: String| {
+                if let Some(done) = done.borrow_mut().take() {
+                    done(result == "true");
+                }
+                Ok(())
+            })),
+        );
     }
 }
 

@@ -4,6 +4,7 @@ pub mod ipc;
 pub mod lifecycle;
 pub mod media;
 mod paths;
+pub mod post_link;
 pub mod scheduler;
 mod site_host;
 pub mod state;
@@ -59,6 +60,7 @@ pub fn run() {
             commands::navigate,
             commands::set_overlay,
             commands::shell_clicked,
+            commands::open_copied_url,
             commands::pick_folder,
         ])
         .run(tauri::generate_context!())

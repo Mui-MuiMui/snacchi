@@ -5,6 +5,7 @@ import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
 import app.snacchi.site.Adapter
 import app.snacchi.site.BridgeException
+import app.snacchi.site.PostLink
 import app.snacchi.site.Resolved
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
@@ -52,6 +53,14 @@ class SharedFixturesTest {
             val name = c["name"]!!.text
             c["expected"]?.let { assertEquals(name, it.text, got.getOrNull()) }
             c["error"]?.let { assertEquals(name, it.text, (got.exceptionOrNull() as? TemplateException)?.code) }
+        }
+    }
+
+    @Test fun postLinks() {
+        for (c in read("post-links.json").jsonArray.map { it.jsonObject }) {
+            val url = c["url"]?.jsonPrimitive?.contentOrNull
+            val expected = url?.let { PostLink(site(c["site"]!!.text), it) }
+            assertEquals(c["name"]!!.text, expected, PostLink.find(c["text"]!!.text))
         }
     }
 
