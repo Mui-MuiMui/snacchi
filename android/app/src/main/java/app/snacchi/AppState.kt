@@ -1,5 +1,6 @@
 package app.snacchi
 
+import android.animation.ValueAnimator
 import android.app.Application
 import android.app.UiModeManager
 import android.content.ClipData
@@ -14,9 +15,11 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.animation.doOnEnd
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import app.snacchi.media.PostAction
@@ -82,6 +85,16 @@ class AppState(private val app: Application) : HostEvents {
     /** 横並びのとき、選んだカラムまで動かす合図。触っただけのときは動かさない */
     var reveal by mutableIntStateOf(0)
         private set
+
+    /** 横スワイプで動かしている幅（px）。0 なら動かしていない */
+    var drag by mutableFloatStateOf(0f)
+        private set
+    private var settling: ValueAnimator? = null
+
+    /** 横並びで、隣のカラムへ動かす合図（向き） */
+    var nudge by mutableStateOf(0 to 0)
+        private set
+    var overflowing = false
 
     /** いまの画面。ファイル選択を出すのに使う */
     private var screen: MainActivity? = null
@@ -262,6 +275,37 @@ class AppState(private val app: Application) : HostEvents {
     override fun touched(column: Column) {
         currentId = column.id
     }
+
+    override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)
+
+    override fun swiping(dx: Float) {
+        if (wide) return
+        if (drag == 0f) neighbors().forEach { host(it).setVisible(true) }
+        // 隣がない向きは、少しだけ動かして「ここが端」と分かるようにする
+        drag = if (neighbor(if (dx < 0) 1 else -1) == null) dx * 0.25f else dx
+    }
+
+    override fun swiped(to: Int) {
+        if (wide) {
+            if (to != 0) nudge = nudge.first + 1 to to
+            return
+        }
+        val next = neighbor(to).takeIf { to != 0 }
+        val width = app.resources.displayMetrics.widthPixels.toFloat()
+        settling = ValueAnimator.ofFloat(drag, if (next == null) 0f else -to * width).apply {
+            duration = 180
+            addUpdateListener { drag = it.animatedValue as Float }
+            doOnEnd {
+                settling = null
+                drag = 0f
+                if (next != null) show(next.id) else updateVisibility()
+            }
+            start()
+        }
+    }
+
+    private fun neighbor(by: Int): Column? = workspace.columns.getOrNull(workspace.columns.indexOfFirst { it.id == currentId } + by)
+    private fun neighbors() = listOfNotNull(neighbor(-1), neighbor(1))
 
     // ---- 内部
 

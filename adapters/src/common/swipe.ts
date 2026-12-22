@@ -1,0 +1,32 @@
+// 指を置いた場所の横の動きを、サイトが使うか。使わなければ、アプリがカラムの切り替えに使える（Android）。
+// 迷ったらサイトに譲る
+const EDITING = 'input, textarea, select, video, audio, canvas, [contenteditable="true"], [role="slider"]';
+const OVERLAY = 'dialog, [role="dialog"], [aria-modal="true"]';
+const SLACK = 4;
+
+export function swipeFree(doc: Document, x: number, y: number): boolean {
+  const win = doc.defaultView;
+  const hit = doc.elementFromPoint(x, y);
+  if (!win || !hit) return false;
+  if ((win.visualViewport?.scale ?? 1) > 1.01) return false; // 拡大して動かしているところ
+  if (win.getSelection()?.isCollapsed === false) return false; // 文字を選んでいるところ
+  if (hit.closest(EDITING) || hit.closest(OVERLAY)) return false;
+  for (let e: Element | null = hit; e && e !== doc.documentElement; e = e.parentElement) {
+    if (movesSideways(win, e)) return false;
+  }
+  return true;
+}
+
+function movesSideways(win: Window, e: Element): boolean {
+  const s = win.getComputedStyle(e);
+  // 「横の動きは自分で使う」という宣言（pan-y だけ、none など）
+  const touch = s.touchAction || "auto";
+  if (touch !== "auto" && touch !== "manipulation" && !/pan-(x|left|right)/.test(touch)) return true;
+  if (e.scrollWidth <= e.clientWidth + SLACK) return false;
+  if (/auto|scroll/.test(s.overflowX)) return true;
+  // はみ出した中身を transform で送る作り
+  return /hidden|clip/.test(s.overflowX) && Array.from(e.children).some((c) => {
+    const t = win.getComputedStyle(c).transform;
+    return t !== "" && t !== "none";
+  });
+}

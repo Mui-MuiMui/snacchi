@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Message
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewStructure
@@ -39,6 +40,11 @@ interface HostEvents {
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
     fun scrolled(column: Column, dy: Int)
     fun touched(column: Column)
+
+    /** 横スワイプでカラムを動かせるか */
+    fun canSwipe(): Boolean
+    fun swiping(dx: Float)
+    fun swiped(to: Int)
 }
 
 /** 1 カラムの WebView の持ち主。作成、休止、破棄、自動更新、新着の確認をする。メインスレッドで使う */
@@ -226,6 +232,10 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     private inner class SiteWebView(context: Context) : WebView(context) {
         private var touch = 0f to 0f
+        private val swipe = SwipeTracker()
+        private var velocity: VelocityTracker? = null
+        private var gesture = 0
+        private var originX = 0f
 
         fun touchedCss(): Pair<Float, Float> {
             @Suppress("DEPRECATION")
@@ -237,7 +247,50 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         override fun onTouchEvent(event: MotionEvent): Boolean {
             touch = event.x to event.y
             if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
-            return super.onTouchEvent(event)
+            return trackSwipe(event) || super.onTouchEvent(event)
+        }
+
+        /** 横スワイプとして引き取ったら true。引き取ったときは、サイトには「取り消し」を渡す */
+        @SuppressLint("ClickableViewAccessibility")
+        private fun trackSwipe(event: MotionEvent): Boolean {
+            val dp = resources.displayMetrics.density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    originX = event.rawX - event.x
+                    swipe.down(event.x / dp, event.y / dp, width / dp)
+                    velocity?.recycle()
+                    velocity = VelocityTracker.obtain()
+                    val mine = ++gesture
+                    val (x, y) = touchedCss()
+                    if (events.canSwipe()) evaluateJavascript(Adapter.swipeFreeScript(x, y)) { if (mine == gesture) swipe.free = it == "true" }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> swipe.secondFinger()
+            }
+            // 指に付いて画面が動くので、画面の上の位置で速さを測る
+            velocity?.addMovement(MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) })
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> when (swipe.move(event.rawX / dp - originX / dp, event.y / dp)) {
+                    SwipeTracker.Step.Site -> return false
+                    SwipeTracker.Step.Claim -> {
+                        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.onTouchEvent(cancel)
+                        cancel.recycle()
+                        return true
+                    }
+                    SwipeTracker.Step.Drag -> {
+                        events.swiping(swipe.dx * dp)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocity?.computeCurrentVelocity(1000)
+                    val v = if (event.actionMasked == MotionEvent.ACTION_UP) (velocity?.xVelocity ?: 0f) / dp else 0f
+                    val to = swipe.up(width / dp, v) ?: return false
+                    events.swiped(if (event.actionMasked == MotionEvent.ACTION_UP) to else 0)
+                    return true
+                }
+            }
+            return false
         }
 
         /**

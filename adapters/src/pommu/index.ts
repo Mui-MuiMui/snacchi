@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { hookNetwork } from "./hooks";
@@ -44,6 +45,7 @@ export function install(win: Window & typeof globalThis): void {
     },
     // Pommu のタイムラインは自動更新されず、画面の操作で取り直せる箇所がない（同じタブを選び直してもキャッシュが出る）ので、再読み込みに任せる
     refresh: () => unread.refresh(),
+    swipeFree: (x, y) => swipeFree(win.document, x, y),
   };
 }
 

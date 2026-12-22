@@ -51,6 +51,9 @@ object Adapter {
     fun resolveScript(x: Float, y: Float) =
         "(() => { $HAVE return JSON.stringify(ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }); })()"
 
+    /** その場所の横の動きを、サイトが使わないか。分からなければサイトに任せる */
+    fun swipeFreeScript(x: Float, y: Float) = "(() => { $HAVE try { return ok && a.swipeFree($x, $y) === true; } catch (e) { return false; } })()"
+
     const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
     const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
 

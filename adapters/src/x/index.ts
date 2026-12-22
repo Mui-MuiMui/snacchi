@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { hookNetwork } from "./hooks";
 import { newItems, refresh } from "./new-items";
@@ -20,6 +21,7 @@ export function install(win: Window & typeof globalThis): void {
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     newItems: () => newItems(win.document),
     refresh: () => refresh(win.document),
+    swipeFree: (x, y) => swipeFree(win.document, x, y),
   };
 }
 
