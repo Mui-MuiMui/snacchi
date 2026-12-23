@@ -12,8 +12,10 @@ import { Timeline } from "./timeline";
 
 export const site: SiteId = "pommu";
 
-// 投稿の詳細と、その画像の表示。/pommu/posts/<投稿 ID>/images/<何枚目>
-const postOf = (loc: Location): string | null => /^\/pommu\/posts\/[^/]+(?:\/images\/\d+)?/.exec(loc.pathname)?.[0] ?? null;
+// 画像の表示。/pommu/posts/<投稿 ID>/images/<何枚目>
+const viewerOf = (loc: Location): string | null => /^\/pommu\/posts\/[^/]+\/images\/\d+/.exec(loc.pathname)?.[0] ?? null;
+const postOf = (loc: Location): string | null =>
+  viewerOf(loc) ?? /^\/pommu\/posts\/[^/]+/.exec(loc.pathname)?.[0] ?? null;
 
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
@@ -52,7 +54,7 @@ export function install(win: Window & typeof globalThis): void {
     // Pommu のタイムラインは自動更新されず、画面の操作で取り直せる箇所がない（同じタブを選び直してもキャッシュが出る）ので、再読み込みに任せる
     refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
-    swipeFree: (x, y) => swipeFree(win.document, x, y),
+    swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
   };
 }
 

@@ -5,7 +5,9 @@ import { OVERLAY } from "./opened";
 const EDITING = 'input, textarea, select, video, audio, canvas, [contenteditable="true"], [role="slider"]';
 const SLACK = 4;
 
-export function swipeFree(doc: Document, x: number, y: number): boolean {
+// viewing: 画像や動画だけを大きく出しているか。拡大した画像を指で動かすので、どこに触れてもサイトのもの
+export function swipeFree(doc: Document, x: number, y: number, viewing: boolean): boolean {
+  if (viewing) return false;
   const win = doc.defaultView;
   const hit = doc.elementFromPoint(x, y);
   if (!win || !hit) return false;

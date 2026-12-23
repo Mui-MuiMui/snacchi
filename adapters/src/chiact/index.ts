@@ -43,7 +43,7 @@ export function install(win: Window & typeof globalThis): void {
     newItems: () => unread.count(),
     refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
-    swipeFree: (x, y) => swipeFree(win.document, x, y),
+    swipeFree: (x, y) => swipeFree(win.document, x, y, false), // 画像の表示はダイアログなので、触れた場所で分かる
   };
 }
 

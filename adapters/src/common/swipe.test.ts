@@ -12,12 +12,12 @@ window.getComputedStyle = ((e: Element) => {
   const touchAction = /touch-action:\s*([^;"]+)/.exec(e.getAttribute("style") ?? "")?.[1] ?? "auto";
   return Object.assign(realStyle(e), { touchAction });
 }) as typeof window.getComputedStyle;
-const at = (html: string, setup?: (root: Element) => void): boolean => {
+const at = (html: string, setup?: (root: Element) => void, viewing = false): boolean => {
   document.body.innerHTML = html;
   const root = document.body.firstElementChild!;
   setup?.(root);
   document.elementFromPoint = () => document.getElementById("t");
-  return swipeFree(document, 1, 1);
+  return swipeFree(document, 1, 1, viewing);
 };
 
 describe("swipeFree", () => {
@@ -43,6 +43,7 @@ describe("swipeFree", () => {
 
   it("画像の拡大表示、入力欄、動画の上では使わない", () => {
     expect(at(`<div role="dialog"><img id="t"></div>`)).toBe(false);
+    expect(at(`<div><img id="t"></div>`, undefined, true)).toBe(false);
     expect(at(`<div contenteditable="true"><span id="t">書きかけ</span></div>`)).toBe(false);
     expect(at(`<video id="t"></video>`)).toBe(false);
   });
@@ -53,6 +54,6 @@ describe("swipeFree", () => {
     const range = document.createRange();
     range.selectNodeContents(document.getElementById("t")!);
     window.getSelection()!.addRange(range);
-    expect(swipeFree(document, 1, 1)).toBe(false);
+    expect(swipeFree(document, 1, 1, false)).toBe(false);
   });
 });

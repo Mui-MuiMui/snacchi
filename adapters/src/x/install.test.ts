@@ -15,10 +15,27 @@ it("window.__snacchi に約束の形で置かれ、二重に入れても同じ�
 it("一覧から投稿や画像を開いている間は、更新を見送る", () => {
   const { refresh } = (window as unknown as { __snacchi: { refresh(): string } }).__snacchi;
   expect(refresh()).toBe("reload");
-  for (const path of ["/sample_01/status/1", "/sample_01/status/1/photo/2", "/sample_01/status/1/video/1"]) {
+  for (const path of ["/sample_01/status/1", "/sample_01/status/1/photo/2", "/sample_01/status/1/video/1", "/sample_01/photo", "/sample_01/header_photo"]) {
     window.history.pushState({}, "", path);
     expect(refresh()).toBe("busy");
   }
   window.history.pushState({}, "", "/home");
   expect(refresh()).toBe("reload");
+});
+
+it("画像や動画を開いている間は、横の動きをサイトに任せる。投稿の詳細では使える", () => {
+  const { swipeFree } = (window as unknown as { __snacchi: { swipeFree(x: number, y: number): boolean } }).__snacchi;
+  document.elementFromPoint = () => document.body;
+  for (const [path, free] of [
+    ["/home", true],
+    ["/sample_01/status/1", true],
+    ["/photo_club/status/1", true],
+    ["/sample_01/status/1/photo/2", false],
+    ["/sample_01/status/1/video/1", false],
+    ["/sample_01/photo", false],
+    ["/sample_01/header_photo", false],
+  ] as const) {
+    window.history.pushState({}, "", path);
+    expect([path, swipeFree(1, 1)]).toEqual([path, free]);
+  }
 });
