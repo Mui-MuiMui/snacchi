@@ -1,11 +1,12 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hookResponses } from "../common/hook-responses";
+import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
-import { resolveAt } from "./resolve";
+import { pagePostUuid, resolveAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
@@ -30,6 +31,7 @@ export function install(win: Window & typeof globalThis): void {
   const stamps = (): number[] =>
     Array.from(win.document.querySelectorAll<HTMLElement>("article[data-post-id]"), (a) => Number(a.dataset.postId || NaN));
   const unread = new Unread(win, stamps, () => win.location.pathname); // 右クリックを止める前に置く
+  const opened = watchOpened(win, pagePostUuid);
   takeBackRightClick(win);
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
@@ -39,7 +41,7 @@ export function install(win: Window & typeof globalThis): void {
       return resolveAt(win.document, store, x, y);
     },
     newItems: () => unread.count(),
-    refresh: () => unread.refresh(),
+    refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y),
   };

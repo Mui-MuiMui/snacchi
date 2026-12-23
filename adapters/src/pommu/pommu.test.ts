@@ -147,6 +147,8 @@ describe("resolveAt", () => {
 
 describe("install / 右クリックの取り返し", () => {
   it("window.__snacchi に約束の形で置かれ、二重に入れても同じもの。refresh は reload", () => {
+    window.history.pushState({}, "", "/pommu/");
+    at(document.body);
     install(window);
     const api = (window as unknown as { __snacchi: { protocol: number; site: string; refresh(): string; newItems(): number | null } }).__snacchi;
     expect(api).toMatchObject({ protocol: 1, site: "pommu" });
@@ -154,6 +156,12 @@ describe("install / 右クリックの取り返し", () => {
     expect((window as unknown as { __snacchi: unknown }).__snacchi).toBe(api);
     expect(api.refresh()).toBe("reload");
     expect(api.newItems()).toBeNull(); // 一覧がまだない
+    for (const path of ["", "/images/1"]) {
+      window.history.pushState({}, "", `/pommu/posts/${PID}${path}`); // 投稿や画像を開いている間は見送る
+      expect(api.refresh()).toBe("busy");
+    }
+    window.history.pushState({}, "", "/pommu/");
+    expect(api.refresh()).toBe("reload");
   });
 
   it("サイトのリスナーに右ボタンのイベントが届かず、左ボタンは届く", () => {

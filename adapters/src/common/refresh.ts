@@ -26,11 +26,11 @@ export function isWriting(doc: Document): boolean {
   });
 }
 
-// 自動更新。読んでいる途中は先頭に戻さず、書きかけの文があるときは再読み込みで消さない。
+// 自動更新。読んでいる途中と、一覧の上に何か開いている間（opened）は一覧を先頭に戻さず、書きかけの文があるときは再読み込みで消さない。
 // 前回押した部品がまだ残っていれば、押しても効かなかったので再読み込みに任せる
-export function refreshPage(doc: Document, pill: HTMLElement | null = null): RefreshResult {
+export function refreshPage(doc: Document, opened: boolean, pill: HTMLElement | null = null): RefreshResult {
   const win = doc.defaultView;
-  if (win && isReading(win)) return "busy";
+  if (opened || (win && isReading(win))) return "busy";
   if (pill && pill !== pressed) {
     pressed = pill;
     pill.click();

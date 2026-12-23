@@ -172,7 +172,7 @@ describe("newItems / refresh", () => {
 
   it("ピルがなければ 0、refresh は reload", () => {
     expect(newItems(document)).toBe(0);
-    expect(refresh(document)).toBe("reload");
+    expect(refresh(document, false)).toBe("reload");
   });
 
   it("件数を数え、refresh で押す", () => {
@@ -180,7 +180,7 @@ describe("newItems / refresh", () => {
     expect(newItems(document)).toBe(12);
     let clicked = 0;
     document.querySelector("div")!.addEventListener("click", () => clicked++);
-    expect(refresh(document)).toBe("done");
+    expect(refresh(document, false)).toBe("done");
     expect(clicked).toBe(1);
   });
 
@@ -190,40 +190,46 @@ describe("newItems / refresh", () => {
     pill.addEventListener("click", () => { throw new Error("押してはいけない"); });
     layout({ top: -80 });
     expect(newItems(document)).toBe(0);
-    expect(refresh(document)).toBe("reload");
+    expect(refresh(document, false)).toBe("reload");
     layout({ top: 60, visible: false });
     expect(newItems(document)).toBe(0);
-    expect(refresh(document)).toBe("reload");
+    expect(refresh(document, false)).toBe("reload");
   });
 
   it("読んでいる途中は busy で、部品も押さない。先頭に戻れば更新する", () => {
     document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
     vi.stubGlobal("scrollY", 2000);
-    expect(refresh(document)).toBe("busy");
+    expect(refresh(document, false)).toBe("busy");
     expect(newItems(document)).toBe(3);
     vi.stubGlobal("scrollY", 0);
-    expect(refresh(document)).toBe("done");
+    expect(refresh(document, false)).toBe("done");
+  });
+
+  it("投稿や画像を開いている間は busy で、部品も押さない", () => {
+    document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
+    document.querySelector("div")!.addEventListener("click", () => { throw new Error("押してはいけない"); });
+    expect(refresh(document, true)).toBe("busy");
   });
 
   it("書きかけの文があれば再読み込みせず busy。空の入力欄は気にしない", () => {
     document.body.innerHTML = '<div contenteditable="true">\n</div><textarea></textarea>';
-    expect(refresh(document)).toBe("reload");
+    expect(refresh(document, false)).toBe("reload");
     document.querySelector("div")!.textContent = "書きかけ";
-    expect(refresh(document)).toBe("busy");
+    expect(refresh(document, false)).toBe("busy");
     document.querySelector("div")!.textContent = "";
     document.querySelector("textarea")!.value = "返信";
-    expect(refresh(document)).toBe("busy");
+    expect(refresh(document, false)).toBe("busy");
   });
 
   it("押しても残っている部品は、次は押さずに reload。新しい部品はまた押す", () => {
     document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
     let clicked = 0;
     document.querySelector("div")!.addEventListener("click", () => clicked++);
-    expect(refresh(document)).toBe("done");
-    expect(refresh(document)).toBe("reload");
+    expect(refresh(document, false)).toBe("done");
+    expect(refresh(document, false)).toBe("reload");
     expect(clicked).toBe(1);
     document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
-    expect(refresh(document)).toBe("done");
+    expect(refresh(document, false)).toBe("done");
   });
 
   it("件数のない文言は 1、英語の文言も読む", () => {

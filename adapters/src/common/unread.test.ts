@@ -29,7 +29,7 @@ describe("Unread", () => {
     expect(u.count()).toBe(0);
     posts = [4, 3, 2, 1]; // 触ったあとに自分で読み込んだ分は新着ではない
     expect(u.count()).toBe(0);
-    u.refresh();
+    u.refresh(false);
     expect(load(5, 4, 3).count()).toBe(1);
   });
 

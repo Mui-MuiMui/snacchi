@@ -21,6 +21,6 @@ export function newItems(doc: Document): number {
   return n ? Number(n[0].replace(/,/g, "")) : 1; // 件数が書かれていなければ 1 件以上あるとみなす
 }
 
-export function refresh(doc: Document): RefreshResult {
-  return refreshPage(doc, findPill(doc));
+export function refresh(doc: Document, opened: boolean): RefreshResult {
+  return refreshPage(doc, opened, findPill(doc));
 }
