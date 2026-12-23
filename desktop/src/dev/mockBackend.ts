@@ -104,9 +104,14 @@ export function createMockBackend(): Backend {
     setOverlay: async () => {},
     shellClicked: async () => {},
     openCopiedUrl: async () => {
-      emit("confirm_open", { column: "c1", url: "https://x.com/sample/status/1" });
+      const url = "https://x.com/sample/status/1";
+      const mine = ws.columns.filter((c) => c.site === "x");
+      if (mine.length > 1) return { type: "choose", site: "x", url };
+      if (!mine[0]) return { type: "no_column", site: "x", url };
+      emit("confirm_open", { column: mine[0].id, url });
       return { type: "opening" };
     },
+    openUrl: async (column, url) => emit("confirm_open", { column, url }),
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     listen: async (event, handler) => {
       let set = handlers.get(event);

@@ -34,6 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
+import app.snacchi.site.PostLink
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 import kotlin.math.roundToInt
@@ -103,6 +104,7 @@ fun MainScreen(app: AppState) {
     if (adding) AddColumnSheet(app) { adding = false }
     when (val open = app.pendingOpen) {
         is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
+        is PendingOpen.Choose -> ChooseColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Draft -> AlertDialog(
             { app.pendingOpen = null }, title = { Text("書きかけの文があります") }, text = { Text("別のページを開くと消えます。") },
             confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text("開く") } },
@@ -114,6 +116,29 @@ fun MainScreen(app: AppState) {
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
         AndroidView({ view }, Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+    }
+}
+
+/** URL を開くカラムを選ぶ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val mine = app.workspace.columns.filter { it.site == link.site }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            Text("開くカラム", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            mine.forEach { c ->
+                Row(Modifier.fillMaxWidth().clickable { app.openChecked(c, link) }.heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    SiteMark(c.site, 36.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // 同じアカウントのカラムは名前で見分けられないので、いまのページを添える
+                        if (mine.count { it.profile == c.profile } > 1) Text(c.url.removePrefix("https://").removeSuffix("/"), color = p.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
     }
 }
 

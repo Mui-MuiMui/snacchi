@@ -67,6 +67,9 @@ sealed interface PendingOpen {
     /** 書きかけの文がある */
     data class Draft(val columnId: String, override val link: PostLink) : PendingOpen
 
+    /** そのサイトのカラムが複数ある。勝手に選ぶと、見せたくないアカウントのおすすめに影響する */
+    data class Choose(override val link: PostLink) : PendingOpen
+
     /** そのサイトのカラムがない */
     data class NoColumn(override val link: PostLink) : PendingOpen
 }
@@ -94,8 +97,6 @@ class AppState(private val app: Application) : HostEvents {
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
 
-    /** 使った順（新しいものが先）。URL を開くカラムを選ぶのに使う */
-    private val used = ArrayDeque<String>()
     var barHidden by mutableStateOf(false)
         private set
 
@@ -166,7 +167,7 @@ class AppState(private val app: Application) : HostEvents {
 
     fun show(id: String) {
         if (workspace.columns.none { it.id == id }) return
-        use(id)
+        currentId = id
         barHidden = false
         reveal++
         updateVisibility()
@@ -178,7 +179,7 @@ class AppState(private val app: Application) : HostEvents {
         openText(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty())
     }
 
-    /** 文の中の URL を、そのサイトの最後に使ったカラムで開く */
+    /** 文の中の URL を、そのサイトのカラムで開く。複数あれば選んでもらう */
     fun openText(text: String) {
         val link = PostLink.find(text)
         if (link == null) {
@@ -186,11 +187,16 @@ class AppState(private val app: Application) : HostEvents {
             return
         }
         val mine = workspace.columns.filter { it.site == link.site }
-        val column = used.firstNotNullOfOrNull { id -> mine.find { it.id == id } } ?: mine.firstOrNull()
-        if (column == null) {
-            pendingOpen = PendingOpen.NoColumn(link)
-            return
+        when (mine.size) {
+            0 -> pendingOpen = PendingOpen.NoColumn(link)
+            1 -> openChecked(mine[0], link)
+            else -> pendingOpen = PendingOpen.Choose(link)
         }
+    }
+
+    /** 書きかけの文があれば、開く前に確かめる */
+    fun openChecked(column: Column, link: PostLink) {
+        pendingOpen = null
         host(column).checkDraft { draft ->
             if (draft) pendingOpen = PendingOpen.Draft(column.id, link) else openIn(column.id, link)
         }
@@ -331,12 +337,8 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     /** 横並びで触ったカラムを覚える。折りたたみ端末を閉じたとき、続きをそのカラムで見せる */
-    override fun touched(column: Column) = use(column.id)
-
-    private fun use(id: String) {
-        currentId = id
-        used.remove(id)
-        used.addFirst(id)
+    override fun touched(column: Column) {
+        currentId = column.id
     }
 
     override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)

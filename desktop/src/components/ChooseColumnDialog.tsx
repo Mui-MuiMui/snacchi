@@ -1,0 +1,42 @@
+import { useEffect, useId } from "react";
+import type { Column } from "../bindings/Column";
+import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { Profile } from "../bindings/Profile";
+import { useOverlay } from "../state/useOverlay";
+import { SiteMark } from "./SiteMark";
+
+type Props = { columns: Column[]; profiles: Profile[]; statuses: Record<string, ColumnStatus>; onPick: (column: string) => void; onClose: () => void };
+
+/** URL を開くカラムを選ぶ */
+export function ChooseColumnDialog({ columns, profiles, statuses, onPick, onClose }: Props) {
+  useOverlay(true);
+  const titleId = useId();
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [onClose]);
+
+  return (
+    <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>開くカラム</h2>
+        <div className="radio-list">
+          {columns.map((c, i) => (
+            <button key={c.id} type="button" className="column-choice" onClick={() => onPick(c.id)} autoFocus={i === 0}>
+              <SiteMark site={c.site} size={28} />
+              <span className="column-choice-text">
+                <span>{profiles.find((p) => p.id === c.profile)?.name}</span>
+                {/* 同じアカウントのカラムは名前で見分けられないので、いまのページを添える */}
+                {columns.filter((o) => o.profile === c.profile).length > 1 && <small>{(statuses[c.id]?.url ?? c.url).replace(/^https:\/\//, "").replace(/\/$/, "")}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" className="secondary" onClick={onClose}>キャンセル</button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -108,7 +108,7 @@ fn read_clipboard(app: &AppHandle) -> String {
     app.clipboard().read_text().unwrap_or_default()
 }
 
-/// コピーしてある URL を、そのサイトのカラムで開く。クリップボードは、これが呼ばれたときだけ読む
+/// コピーしてある URL を、そのサイトのカラムで開く。複数あれば、どれで開くかを UI で選んでもらう。クリップボードは、これが呼ばれたときだけ読む
 #[tauri::command]
 pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
     let text = clipboard_text(&app);
@@ -119,11 +119,20 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
         );
         return CopiedUrl::None;
     };
-    if site_host::open_link(site, &url) {
-        CopiedUrl::Opening
-    } else {
-        CopiedUrl::NoColumn { site, url }
+    match site_host::columns_of(site).as_slice() {
+        [] => CopiedUrl::NoColumn { site, url },
+        [only] => {
+            site_host::open_link(only, url);
+            CopiedUrl::Opening
+        }
+        _ => CopiedUrl::Choose { site, url },
     }
+}
+
+/// 選んだカラムで URL を開く。書きかけの文があれば、`confirm_open` で確かめる
+#[tauri::command]
+pub fn open_url(column: ColumnId, url: String) {
+    site_host::open_link(&column, url);
 }
 
 /// 保存先フォルダを選ぶ。選ばなかったら `None`

@@ -4,4 +4,4 @@ import type { SiteId } from "./SiteId";
 /**
  * `open_copied_url()` の結果
  */
-export type CopiedUrl = { "type": "none" } | { "type": "no_column", site: SiteId, url: string, } | { "type": "opening" };
+export type CopiedUrl = { "type": "none" } | { "type": "no_column", site: SiteId, url: string, } | { "type": "choose", site: SiteId, url: string, } | { "type": "opening" };
