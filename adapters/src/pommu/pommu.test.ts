@@ -150,7 +150,7 @@ describe("install / 右クリックの取り返し", () => {
     window.history.pushState({}, "", "/pommu/");
     at(document.body);
     install(window);
-    const api = (window as unknown as { __snacchi: { protocol: number; site: string; refresh(): string; newItems(): number | null } }).__snacchi;
+    const api = (window as unknown as { __snacchi: { protocol: number; site: string; refresh(): string; newItems(): number | null; swipeFree(x: number, y: number): boolean } }).__snacchi;
     expect(api).toMatchObject({ protocol: 1, site: "pommu" });
     install(window);
     expect((window as unknown as { __snacchi: unknown }).__snacchi).toBe(api);
@@ -159,6 +159,7 @@ describe("install / 右クリックの取り返し", () => {
     for (const path of ["", "/images/1"]) {
       window.history.pushState({}, "", `/pommu/posts/${PID}${path}`); // 投稿や画像を開いている間は見送る
       expect(api.refresh()).toBe("busy");
+      expect(api.swipeFree(1, 1)).toBe(path === ""); // 画像の上の横の動きはサイトのもの
     }
     window.history.pushState({}, "", "/pommu/");
     expect(api.refresh()).toBe("reload");

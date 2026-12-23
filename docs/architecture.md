@@ -386,7 +386,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
 - 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
 - 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
-- サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
+- サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で間隔ごとに短く起こす。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
 - 保存先は `Destination` が受け持つ。選んだフォルダ（`ACTION_OPEN_DOCUMENT_TREE` の URI を `save_root` に入れ、許可を持ち続ける）か、空なら `Pictures/snacchi`（MediaStore）。MediaStore では、同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
 - 新着の通知か自動更新がオンのカラムがある間だけ、常駐サービスを動かす。常駐中は通知が 1 つ出る（OS の決まりで消せない）

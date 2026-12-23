@@ -11,8 +11,11 @@ import { PostStore } from "./store";
 
 export const site: SiteId = "x";
 
-// 投稿と、その中の画像・動画の表示。/<ID>/status/<番号>/photo/<何枚目>
-const postOf = (loc: Location): string | null => /^\/[^/]+\/status\/\d+(?:\/(?:photo|video)\/\d+)?/.exec(loc.pathname)?.[0] ?? null;
+// 画像・動画の表示。投稿の /<ID>/status/<番号>/photo/<何枚目> と、プロフィールの /<ID>/photo、/<ID>/header_photo
+const viewerOf = (loc: Location): string | null =>
+  /^\/[^/]+\/(?:status\/\d+\/(?:photo|video)\/\d+|(?:header_)?photo(?=\/|$))/.exec(loc.pathname)?.[0] ?? null;
+const postOf = (loc: Location): string | null =>
+  viewerOf(loc) ?? /^\/[^/]+\/status\/\d+/.exec(loc.pathname)?.[0] ?? null;
 
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
@@ -28,7 +31,7 @@ export function install(win: Window & typeof globalThis): void {
     newItems: () => newItems(win.document),
     refresh: () => refresh(win.document, opened()),
     hasDraft: () => isWriting(win.document),
-    swipeFree: (x, y) => swipeFree(win.document, x, y),
+    swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
   };
 }
 
