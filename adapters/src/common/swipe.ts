@@ -1,7 +1,8 @@
+import { OVERLAY } from "./opened";
+
 // 指を置いた場所の横の動きを、サイトが使うか。使わなければ、アプリがカラムの切り替えに使える（Android）。
 // 迷ったらサイトに譲る
 const EDITING = 'input, textarea, select, video, audio, canvas, [contenteditable="true"], [role="slider"]';
-const OVERLAY = 'dialog, [role="dialog"], [aria-modal="true"]';
 const SLACK = 4;
 
 export function swipeFree(doc: Document, x: number, y: number): boolean {

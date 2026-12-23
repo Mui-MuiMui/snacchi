@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
@@ -10,10 +11,14 @@ import { PostStore } from "./store";
 
 export const site: SiteId = "x";
 
+// 投稿と、その中の画像・動画の表示。/<ID>/status/<番号>/photo/<何枚目>
+const postOf = (loc: Location): string | null => /^\/[^/]+\/status\/\d+(?:\/(?:photo|video)\/\d+)?/.exec(loc.pathname)?.[0] ?? null;
+
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
   if (w.__snacchi) return;
   const store = new PostStore();
+  const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
   hookNetwork(win, store);
   w.__snacchi = {
@@ -21,7 +26,7 @@ export function install(win: Window & typeof globalThis): void {
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     newItems: () => newItems(win.document),
-    refresh: () => refresh(win.document),
+    refresh: () => refresh(win.document, opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y),
   };

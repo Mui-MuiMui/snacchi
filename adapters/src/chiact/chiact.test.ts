@@ -123,6 +123,8 @@ describe("PostStore", () => {
 
 describe("install", () => {
   it("約束の形で置かれ、右クリックの取り返しが効く", () => {
+    window.history.pushState({}, "", "/home");
+    at(document.body);
     install(window);
     const api = (window as unknown as { __snacchi: { site: string; newItems(): number | null; refresh(): string } }).__snacchi;
     expect(api.site).toBe("chiact");
@@ -133,6 +135,10 @@ describe("install", () => {
     expect(api.refresh()).toBe("reload");
     document.body.innerHTML = posts(4, 11, 9, 10); // 古い投稿（4）が混ざっても数えない
     expect(api.newItems()).toBe(2);
+    window.history.pushState({}, "", `/home?post=${UUID}`); // 画像を開いている間は見送る
+    expect(api.refresh()).toBe("busy");
+    window.history.pushState({}, "", "/home");
+    expect(api.refresh()).toBe("reload");
     let reached = false;
     document.body.addEventListener("contextmenu", () => (reached = true));
     document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));

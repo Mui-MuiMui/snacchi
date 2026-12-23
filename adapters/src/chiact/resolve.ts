@@ -17,7 +17,7 @@ function postUrl(uuid: string): string {
 }
 
 // 今のページが指している投稿（詳細ページ、またはモーダル）
-function pagePostUuid(loc: Location): string | null {
+export function pagePostUuid(loc: Location): string | null {
   const m = /^\/posts\/([^/]+)\/?$/.exec(loc.pathname);
   if (m?.[1] && UUID.test(m[1])) return m[1];
   const q = new URLSearchParams(loc.search).get("post");

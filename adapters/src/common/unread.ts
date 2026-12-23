@@ -36,9 +36,9 @@ export class Unread {
     return 0;
   }
 
-  refresh(): RefreshResult {
+  refresh(opened: boolean): RefreshResult {
     this.count();
-    return refreshPage(this.win.document);
+    return refreshPage(this.win.document, opened);
   }
 
   private load(): Record<string, number> {

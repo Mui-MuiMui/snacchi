@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
@@ -11,6 +12,9 @@ import { Timeline } from "./timeline";
 
 export const site: SiteId = "pommu";
 
+// 投稿の詳細と、その画像の表示。/pommu/posts/<投稿 ID>/images/<何枚目>
+const postOf = (loc: Location): string | null => /^\/pommu\/posts\/[^/]+(?:\/images\/\d+)?/.exec(loc.pathname)?.[0] ?? null;
+
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
   if (w.__snacchi) return;
@@ -18,6 +22,7 @@ export function install(win: Window & typeof globalThis): void {
   const timeline = new Timeline();
   const feed = (): string => win.location.pathname + (new URLSearchParams(win.location.search).get("tab") ?? "");
   const unread = new Unread(win, () => timeline.stamps(), feed); // 右クリックを止める前に置く
+  const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
   hookNetwork(win, store, timeline);
 
@@ -45,7 +50,7 @@ export function install(win: Window & typeof globalThis): void {
       return unread.count();
     },
     // Pommu のタイムラインは自動更新されず、画面の操作で取り直せる箇所がない（同じタブを選び直してもキャッシュが出る）ので、再読み込みに任せる
-    refresh: () => unread.refresh(),
+    refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y),
   };
