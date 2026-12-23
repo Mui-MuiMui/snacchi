@@ -61,6 +61,7 @@ pub fn run() {
             commands::set_overlay,
             commands::shell_clicked,
             commands::open_copied_url,
+            commands::open_url,
             commands::pick_folder,
         ])
         .run(tauri::generate_context!())

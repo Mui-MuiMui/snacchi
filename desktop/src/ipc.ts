@@ -30,6 +30,8 @@ export interface Backend {
   shellClicked(): Promise<void>;
   /** コピーしてある URL を、そのサイトのカラムで開く */
   openCopiedUrl(): Promise<CopiedUrl>;
+  /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
+  openUrl(column: ColumnId, url: string): Promise<void>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
@@ -46,6 +48,7 @@ async function tauriBackend(): Promise<Backend> {
     setOverlay: (open) => invoke("set_overlay", { open }),
     shellClicked: () => invoke("shell_clicked"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
+    openUrl: (column, url) => invoke("open_url", { column, url }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };

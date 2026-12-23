@@ -3,6 +3,7 @@ import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { SiteId } from "./bindings/SiteId";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
 import { BottomBar } from "./components/BottomBar";
+import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
 import { Columns } from "./components/Columns";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EmptyState } from "./components/EmptyState";
@@ -13,7 +14,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "open"; target: ConfirmOpen } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | null;
 
 export function App() {
   const shell = useShell();
@@ -47,6 +48,11 @@ export function App() {
   const openCopied = useCallback(async () => {
     const r = await (await getBackend()).openCopiedUrl();
     if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
+    if (r.type === "choose") setDialog({ kind: "choose", site: r.site, url: r.url });
+  }, []);
+  const choose = useCallback((column: string, url: string) => {
+    setDialog(null);
+    void getBackend().then((b) => b.openUrl(column, url));
   }, []);
 
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
@@ -111,6 +117,9 @@ export function App() {
       </div>
       {dialog?.kind === "add" && (
         <AddColumnDialog profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "choose" && (
+        <ChooseColumnDialog columns={columns.filter((c) => c.site === dialog.site)} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
