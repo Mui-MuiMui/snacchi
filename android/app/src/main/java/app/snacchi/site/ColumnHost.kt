@@ -147,7 +147,10 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             return
         }
         when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
-            Scheduler.Action.Refresh -> refresh(w, away)
+            Scheduler.Action.Refresh -> {
+                if (column.notifies) checkNewItems() // 更新すると消える分を、先に数える
+                refresh(w, away)
+            }
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
         }
