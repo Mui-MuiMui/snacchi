@@ -31,7 +31,6 @@ object Notifier {
     fun watching(context: Context): Notification = builder(context, WATCH, "新着の確認", NotificationManager.IMPORTANCE_MIN)
         .setContentTitle("新着を確かめています")
         .setContentIntent(open(context, null))
-        .setOngoing(true)
         .build()
 
     private fun builder(context: Context, id: String, name: String, importance: Int): Notification.Builder {

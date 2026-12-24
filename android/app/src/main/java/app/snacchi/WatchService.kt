@@ -13,7 +13,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 
 /**
- * 自動更新か通知がオンのカラムがある間の常駐。これがないと、裏に回って数秒で通信が止まり、やがて凍結される
+ * 通知がオンのカラムがある間の常駐。これがないと、裏に回って数秒で通信が止まり、やがて凍結される
  * （architecture.md §6）。画面を消すと CPU も眠るので、間隔を置いて短く起こす
  */
 class WatchService : Service() {
@@ -26,25 +26,29 @@ class WatchService : Service() {
         } else {
             startForeground(1, n)
         }
+        running = true
         if (!appState.watching) stopSelf() else scheduleWake(this)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         getSystemService(AlarmManager::class.java).cancel(wakeIntent(this))
         super.onDestroy()
     }
 
     companion object {
-        /** 裏からは始められないので、画面が出ている間に呼ぶ */
+        private var running = false
+
+        /** 裏からは始められないので、画面が出ている間に呼ぶ。動いていれば始め直さない（払って消した常駐の通知が、また出るため） */
         fun sync(context: Context, on: Boolean) {
             val i = Intent(context, WatchService::class.java)
-            if (on) context.startForegroundService(i) else context.stopService(i)
+            if (!on) context.stopService(i) else if (running) scheduleWake(context) else context.startForegroundService(i)
         }
 
         /** 次に起こす時刻を決める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある */
         fun scheduleWake(context: Context) {
-            val every = context.appState.workspace.columns.filter { it.pinned }.minOfOrNull { it.autoRefreshSecs ?: 300 } ?: return
+            val every = context.appState.workspace.columns.filter { it.notifies }.minOfOrNull { it.autoRefreshSecs ?: 300 } ?: return
             context.getSystemService(AlarmManager::class.java)
                 .setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + every * 1000L, wakeIntent(context))
         }

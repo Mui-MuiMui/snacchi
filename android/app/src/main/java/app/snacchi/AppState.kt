@@ -278,10 +278,8 @@ class AppState(private val app: Application) : HostEvents {
         fullscreen = null
     }
 
-    /** 動かし続けるカラムがあるか。あれば常駐サービスを動かす */
-    val watching: Boolean get() = workspace.columns.any { it.pinned }
-
-    val notifying: Boolean get() = workspace.columns.any { it.notify && it.canNotify }
+    /** 新着を通知するカラムがあるか。あれば常駐サービスを動かす */
+    val watching: Boolean get() = workspace.columns.any { it.notifies }
 
     /** 1 秒ごと。端末が眠っている間は止まるので、常駐サービスが起こして呼ぶ */
     fun tick() {
@@ -289,7 +287,7 @@ class AppState(private val app: Application) : HostEvents {
         if (ticks++ % 5 == 0) {
             val now = SystemClock.elapsedRealtime()
             for (c in workspace.columns) {
-                if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, s.suspendAfterSecs, s.discardAfterSecs)
+                if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, foreground, s.suspendAfterSecs, s.discardAfterSecs)
             }
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
