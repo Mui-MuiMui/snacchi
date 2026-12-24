@@ -7,7 +7,7 @@ import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
-import { newItems, refresh } from "./new-items";
+import { Bell, refresh } from "./new-items";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -24,6 +24,7 @@ export function install(win: Window & typeof globalThis): void {
   if (w.__snacchi) return;
   const store = new PostStore();
   const opened = watchOpened(win, postOf);
+  const bell = new Bell(win);
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
   // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
@@ -32,7 +33,7 @@ export function install(win: Window & typeof globalThis): void {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
-    newItems: () => newItems(win.document, win.performance.now()),
+    newItems: () => bell.count(),
     refresh: () => refresh(win.document, opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
