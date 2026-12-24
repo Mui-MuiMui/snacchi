@@ -104,6 +104,9 @@ class CoreTest {
         val s = Scheduler()
         assertEquals(listOf(false, true, false, false, true), listOf(5, 7, 7, 0, 1).map { s.observe(it, true) })
         assertFalse(s.observe(9, false))
+        // 読むと 0 に戻る未読の数は、最初からある分も知らせる。減って残った分は、読んだあとに増えた分
+        val x = Scheduler(clears = true)
+        assertEquals(listOf(true, false, true, true, false), listOf(2, 2, 3, 1, 0).map { x.observe(it, true) })
     }
 
     @Test fun actions() {

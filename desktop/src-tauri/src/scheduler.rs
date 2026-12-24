@@ -135,8 +135,11 @@ pub struct Observed {
     pub notify: bool,
 }
 
-pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
-    let increased = t.count.is_some_and(|prev| count > prev);
+/// `clears`：読むとサイトが 0 に戻す数か（X）。それが減って残っていれば、読んだあとに新しく増えた分
+pub fn observe(t: &mut Timer, count: u32, notify: bool, clears: bool) -> Observed {
+    let increased = t
+        .count
+        .is_some_and(|prev| count > prev || (clears && count > 0 && count < prev));
     t.count = Some(count);
     t.recount = false;
     Observed {
@@ -209,7 +212,7 @@ mod tests {
     fn nothing_runs_when_both_are_off_and_the_timer_resets() {
         let t0 = Instant::now();
         let mut t = Timer::default();
-        observe(&mut t, 3, false);
+        observe(&mut t, 3, false, false);
         assert_eq!(due(&mut t, None, false, true, t0), vec![]);
         assert_eq!(t, Timer::default());
     }
@@ -299,7 +302,7 @@ mod tests {
                 vec![Action::CheckNewItems]
             );
         }
-        observe(&mut t, 2, false);
+        observe(&mut t, 2, false, false);
         assert_eq!(due(&mut t, Some(60), false, true, at(t0, 75)), vec![]);
         // 数えられないページでも、更新は止まらない
         t.refreshed();
@@ -366,25 +369,34 @@ mod tests {
     }
 
     #[test]
+    fn a_smaller_count_is_new_when_the_site_clears_it_on_reading() {
+        let mut t = Timer::default();
+        observe(&mut t, 3, true, true);
+        assert!(observe(&mut t, 1, true, true).notify);
+        assert!(!observe(&mut t, 1, true, true).notify);
+        assert!(!observe(&mut t, 0, true, true).notify);
+    }
+
+    #[test]
     fn notifies_only_when_the_count_goes_up() {
         let mut t = Timer::default();
         // 最初の読み取りは基準。すでに 5 件あっても通知しない
         assert_eq!(
-            observe(&mut t, 5, true),
+            observe(&mut t, 5, true, false),
             Observed {
                 count: 5,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 5, true),
+            observe(&mut t, 5, true, false),
             Observed {
                 count: 5,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 7, true),
+            observe(&mut t, 7, true, false),
             Observed {
                 count: 7,
                 notify: true
@@ -392,14 +404,14 @@ mod tests {
         );
         // 減ったあとの増加は、減った値からの増加として通知する
         assert_eq!(
-            observe(&mut t, 0, true),
+            observe(&mut t, 0, true, false),
             Observed {
                 count: 0,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 1, true),
+            observe(&mut t, 1, true, false),
             Observed {
                 count: 1,
                 notify: true
@@ -410,9 +422,9 @@ mod tests {
     #[test]
     fn the_badge_updates_but_nothing_is_shown_when_notify_is_off() {
         let mut t = Timer::default();
-        observe(&mut t, 0, false);
+        observe(&mut t, 0, false, false);
         assert_eq!(
-            observe(&mut t, 4, false),
+            observe(&mut t, 4, false, false),
             Observed {
                 count: 4,
                 notify: false
