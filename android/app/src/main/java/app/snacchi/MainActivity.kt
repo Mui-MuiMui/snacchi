@@ -25,7 +25,9 @@ class MainActivity : ComponentActivity() {
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val many = r.data?.clipData?.let { clip -> Array(clip.itemCount) { clip.getItemAt(it).uri } }
-        filesDone?.onReceiveValue(many ?: WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data))
+        val picked = many ?: WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)
+        // file: は、選ぶ画面を出したアプリが snacchi 自身のファイル（ログイン情報）を指せてしまうので、受け取らない
+        filesDone?.onReceiveValue(picked?.filter { it.scheme == "content" }?.toTypedArray()?.takeIf { it.isNotEmpty() })
         filesDone = null
     }
     private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) appState.setSaveFolder(uri) }

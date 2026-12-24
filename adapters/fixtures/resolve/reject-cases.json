@@ -27,6 +27,9 @@
   { "name": "動画の拡張子が mp4 でない", "site": "x", "error": "bad_ext",
     "input": { "ok": true, "post": { "site": "x", "postId": "100", "account": "a", "url": "https://x.com/a/status/100",
       "media": [ { "kind": "video", "index": 0, "mediaId": null, "url": "https://video.twimg.com/v.webm", "ext": "webm" } ] }, "hit": 0 } },
+  { "name": "画像ではない拡張子", "site": "pommu", "error": "bad_ext",
+    "input": { "ok": true, "post": { "site": "pommu", "postId": "a", "account": "1", "url": "https://ch.dlsite.com/pommu/posts/a",
+      "media": [ { "kind": "image", "index": 0, "mediaId": "a", "url": "https://ch.dlsite.com/pommu/images/a.exe", "ext": "exe" } ] }, "hit": 0 } },
   { "name": "hit が範囲外", "site": "x", "error": "hit_out_of_range",
     "input": { "ok": true, "post": { "site": "x", "postId": "100", "account": "a", "url": "https://x.com/a/status/100", "media": [] }, "hit": 0 } }
 ]
