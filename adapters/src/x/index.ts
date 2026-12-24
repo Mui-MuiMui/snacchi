@@ -5,9 +5,10 @@ import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
+import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
-import { newItems, refresh } from "./new-items";
+import { findPill, newItems, stamps } from "./new-items";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -23,6 +24,7 @@ export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
   if (w.__snacchi) return;
   const store = new PostStore();
+  const unread = new Unread(win, () => stamps(win.document), () => win.location.pathname); // 右クリックを止める前に置く
   const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
@@ -31,8 +33,13 @@ export function install(win: Window & typeof globalThis): void {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
-    newItems: () => newItems(win.document),
-    refresh: () => refresh(win.document, opened()),
+    // 自動更新で一覧に出た分と、まだ一覧に出ていない分（X が部品で知らせる）
+    newItems: () => {
+      const listed = unread.count();
+      const waiting = newItems(win.document);
+      return listed === null && waiting === 0 ? null : (listed ?? 0) + waiting;
+    },
+    refresh: () => unread.refresh(opened(), findPill(win.document)),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,
