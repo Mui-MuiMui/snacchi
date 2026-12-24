@@ -38,6 +38,9 @@ interface HostEvents {
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
+
+    /** 未読がないと分かった（X）。数えられなかったときは呼ばない */
+    fun allRead(column: Column)
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
     fun scrolled(column: Column, dy: Int)
@@ -163,6 +166,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             state.newItems = n
             if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
             if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
+            if (n == 0 && column.site == SiteId.X) events.allRead(column)
         }
     }
 
