@@ -1,6 +1,6 @@
 package app.snacchi.site
 
-/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X） */
+/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X）。自動更新も通知もオフでも数える */
 class Scheduler(private val clears: Boolean = false) {
     enum class Action { Refresh, CheckNewItems }
 
@@ -15,12 +15,12 @@ class Scheduler(private val clears: Boolean = false) {
 
     /** いま何をするか。`ready` でない間は時計を進めない */
     fun due(refreshSecs: Int?, notify: Boolean, ready: Boolean, now: Long): Action? {
-        if (refreshSecs == null && !notify) {
+        if (refreshSecs == null && !notify && !clears) {
             lastRefresh = null; lastCheck = null; postponed = false; recount = false; count = base
             return null
         }
         if (!ready) return null
-        val refreshedAt = lastRefresh ?: now.also { lastRefresh = it }
+        val refreshedAt = if (refreshSecs == null) now.also { lastRefresh = null } else lastRefresh ?: now.also { lastRefresh = it }
         val checkedAt = lastCheck ?: now.also { lastCheck = it }
         val checkDue = recount || now - checkedAt >= CHECK_EVERY_MS
         // 見送りが続いている間も、新着の確認は止めない
@@ -39,7 +39,7 @@ class Scheduler(private val clears: Boolean = false) {
     /** 読んでいる途中や書きかけなので見送った。次の呼び出しでまた試す */
     fun postpone() { postponed = true }
 
-    /** 読み込み直した。次の間隔を待たずに数え直す */
+    /** 更新したか、読み込み終えた。次の間隔を待たずに数え直す */
     fun refreshed() { recount = true }
 
     /**

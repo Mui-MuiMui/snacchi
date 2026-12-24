@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::workspace::Column;
+use crate::workspace::{Column, SiteId};
 
 /// 新着を確かめる間隔
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
@@ -20,6 +20,8 @@ pub fn pinned(c: &Column) -> bool {
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Timer {
+    /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X）。自動更新も通知もオフでも数え、最初からある分も知らせる
+    unread: bool,
     last_refresh: Option<Instant>,
     last_check: Option<Instant>,
     /// 更新の番だったが、読んでいる途中などで見送った。次の呼び出しでまた試す
@@ -31,12 +33,19 @@ pub struct Timer {
 }
 
 impl Timer {
+    pub fn for_site(site: SiteId) -> Self {
+        Self {
+            unread: site == SiteId::X,
+            ..Self::default()
+        }
+    }
+
     /// 更新を見送った。間隔を待たず、次の呼び出しでまた試す
     pub fn postpone(&mut self) {
         self.postponed = true;
     }
 
-    /// ページを更新した。次の間隔を待たずに数え直す
+    /// ページを更新したか、読み込み終えた。次の間隔を待たずに数え直す
     pub fn refreshed(&mut self) {
         self.recount = true;
     }
@@ -59,7 +68,7 @@ pub fn due(
     ready: bool,
     now: Instant,
 ) -> Vec<Action> {
-    if auto_refresh_secs.is_none() && !notify {
+    if auto_refresh_secs.is_none() && !notify && !t.unread {
         *t = Timer::default(); // オフにしたら、次にオンにしたときは基準から取り直す
         return vec![];
     }
@@ -67,11 +76,14 @@ pub fn due(
         return vec![];
     }
     // オンにして最初に見たときを起点にする（すぐには更新しない）
-    let last_refresh = *t.last_refresh.get_or_insert(now);
+    if auto_refresh_secs.is_none() {
+        t.last_refresh = None;
+    }
     let last_check = *t.last_check.get_or_insert(now);
 
     let check_due = t.recount || now.saturating_duration_since(last_check) >= CHECK_EVERY;
     if let Some(secs) = auto_refresh_secs {
+        let last_refresh = *t.last_refresh.get_or_insert(now);
         let due = t.postponed
             || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
         // 見送りが続いている間も、新着の確認は止めない
@@ -135,11 +147,12 @@ pub struct Observed {
     pub notify: bool,
 }
 
-/// `clears`：読むとサイトが 0 に戻す数か（X）。それが減って残っていれば、読んだあとに新しく増えた分
-pub fn observe(t: &mut Timer, count: u32, notify: bool, clears: bool) -> Observed {
+/// 未読の数が減って残っていれば、読んだあとに新しく増えた分
+pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
     let increased = t
         .count
-        .is_some_and(|prev| count > prev || (clears && count > 0 && count < prev));
+        .or(t.unread.then_some(0))
+        .is_some_and(|prev| count > prev || (t.unread && count > 0 && count < prev));
     t.count = Some(count);
     t.recount = false;
     Observed {
@@ -212,7 +225,7 @@ mod tests {
     fn nothing_runs_when_both_are_off_and_the_timer_resets() {
         let t0 = Instant::now();
         let mut t = Timer::default();
-        observe(&mut t, 3, false, false);
+        observe(&mut t, 3, false);
         assert_eq!(due(&mut t, None, false, true, t0), vec![]);
         assert_eq!(t, Timer::default());
     }
@@ -302,7 +315,7 @@ mod tests {
                 vec![Action::CheckNewItems]
             );
         }
-        observe(&mut t, 2, false, false);
+        observe(&mut t, 2, false);
         assert_eq!(due(&mut t, Some(60), false, true, at(t0, 75)), vec![]);
         // 数えられないページでも、更新は止まらない
         t.refreshed();
@@ -369,12 +382,32 @@ mod tests {
     }
 
     #[test]
-    fn a_smaller_count_is_new_when_the_site_clears_it_on_reading() {
-        let mut t = Timer::default();
-        observe(&mut t, 3, true, true);
-        assert!(observe(&mut t, 1, true, true).notify);
-        assert!(!observe(&mut t, 1, true, true).notify);
-        assert!(!observe(&mut t, 0, true, true).notify);
+    fn an_unread_count_is_read_with_everything_off_and_soon_after_a_load() {
+        let t0 = Instant::now();
+        let mut t = Timer::for_site(SiteId::X);
+        t.refreshed();
+        for k in [0, 5] {
+            assert_eq!(
+                due(&mut t, None, false, true, at(t0, k)),
+                vec![Action::CheckNewItems]
+            );
+        }
+        observe(&mut t, 2, false);
+        assert_eq!(due(&mut t, None, false, true, at(t0, 9)), vec![]);
+        // あとで自動更新をオンにしても、すぐには更新しない
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 600)),
+            vec![Action::CheckNewItems]
+        );
+    }
+
+    #[test]
+    fn an_unread_count_notifies_at_first_and_when_new_ones_follow_a_read() {
+        let mut t = Timer::for_site(SiteId::X);
+        assert!(observe(&mut t, 3, true).notify);
+        assert!(observe(&mut t, 1, true).notify);
+        assert!(!observe(&mut t, 1, true).notify);
+        assert!(!observe(&mut t, 0, true).notify);
     }
 
     #[test]
@@ -382,21 +415,21 @@ mod tests {
         let mut t = Timer::default();
         // 最初の読み取りは基準。すでに 5 件あっても通知しない
         assert_eq!(
-            observe(&mut t, 5, true, false),
+            observe(&mut t, 5, true),
             Observed {
                 count: 5,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 5, true, false),
+            observe(&mut t, 5, true),
             Observed {
                 count: 5,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 7, true, false),
+            observe(&mut t, 7, true),
             Observed {
                 count: 7,
                 notify: true
@@ -404,14 +437,14 @@ mod tests {
         );
         // 減ったあとの増加は、減った値からの増加として通知する
         assert_eq!(
-            observe(&mut t, 0, true, false),
+            observe(&mut t, 0, true),
             Observed {
                 count: 0,
                 notify: false
             }
         );
         assert_eq!(
-            observe(&mut t, 1, true, false),
+            observe(&mut t, 1, true),
             Observed {
                 count: 1,
                 notify: true
@@ -422,9 +455,9 @@ mod tests {
     #[test]
     fn the_badge_updates_but_nothing_is_shown_when_notify_is_off() {
         let mut t = Timer::default();
-        observe(&mut t, 0, false, false);
+        observe(&mut t, 0, false);
         assert_eq!(
-            observe(&mut t, 4, false, false),
+            observe(&mut t, 4, false),
             Observed {
                 count: 4,
                 notify: false
