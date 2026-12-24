@@ -1,6 +1,7 @@
 package app.snacchi.site
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -62,6 +63,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private val scheduler = Scheduler()
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
+    private val cover = ReloadCover { events.screen() as? Activity }
 
     fun update(column: Column) {
         this.column = column
@@ -103,7 +105,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         state.error = null
         // 裏で作ったページなどは、いまの画面で作り直す（入力補助が効くように）
         if (web != null && builtFor !== events.screen()) destroy()
-        web?.reload() ?: open()
+        web?.let(cover::reload) ?: open()
     }
 
     /** 画面が作り直された。動かし続けるカラムは、新着の記録が消えるので作り直さない */
@@ -118,6 +120,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         val w = web ?: return
         web = null
         zoom = null
+        cover.lift()
         (w.parent as? ViewGroup)?.removeView(w)
         w.destroy()
         state.generation++
@@ -188,7 +191,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     private fun reloadToCount(w: WebView) {
         scheduler.refreshed()
-        w.reload()
+        cover.reload(w)
     }
 
     private fun pause() {

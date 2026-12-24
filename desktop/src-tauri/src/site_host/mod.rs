@@ -10,6 +10,7 @@
 //! | `container` | 見える範囲と帯の子ウィンドウ、重なり順 |
 //! | `env` | 共有の環境、プロファイルの置き場所 |
 //! | `view` | 1 カラム分の WebView の作成・休止・破棄とイベント |
+//! | `cover` | 再読み込みの間、前の画面を重ねておく |
 //! | `context_menu`、`menu` | 右クリックからアダプタを呼び、項目を足す |
 //! | `policy` | リンクの行き先の振り分け（純粋） |
 
@@ -17,6 +18,7 @@ mod adapters;
 mod container;
 mod context_menu;
 mod cookies;
+mod cover;
 mod env;
 pub mod layout;
 mod menu;
@@ -111,6 +113,10 @@ pub(crate) struct Entry {
     pub ever_created: bool,
     pub page: Page,
     pub timer: Timer,
+    /// 再読み込みの間、上に重ねている前の画面
+    pub cover: Option<cover::Cover>,
+    /// 再読み込みを頼まれて、前の画面を撮っているところ。頼まれた時刻
+    pub reload_asked: Option<Instant>,
     emitted: Option<ColumnStatus>,
 }
 
@@ -129,6 +135,8 @@ impl Entry {
             ever_created: false,
             page: Page::default(),
             timer: Timer::default(),
+            cover: None,
+            reload_asked: None,
             emitted: None,
         }
     }
@@ -341,7 +349,14 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
             if full {
                 last = Instant::now();
             }
-            let job = move || if full { tick() } else { view::recheck_badges() };
+            let job = move || {
+                cover::reload_overdue();
+                if full {
+                    tick()
+                } else {
+                    view::recheck_badges()
+                }
+            };
             if app.run_on_main_thread(job).is_err() {
                 break; // アプリが終わった
             }
@@ -504,9 +519,7 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
         (NavigateAction::Forward, Some(v)) => unsafe {
             let _ = v.wv.GoForward();
         },
-        (NavigateAction::Reload, Some(v)) => unsafe {
-            let _ = v.wv.Reload();
-        },
+        (NavigateAction::Reload, Some(v)) => cover::reload(id, v.generation, &v.wv),
         (NavigateAction::Open { url }, ready) => {
             let Some(url) = policy::openable(&url) else {
                 notice(Some(id.clone()), "開けない URL です".into());
@@ -672,6 +685,9 @@ fn reconcile_view(id: &ColumnId) {
     let Some((ctl, bounds, vis)) = job else {
         return;
     };
+    if bounds.is_some() || vis.is_some() {
+        cover::lift(id);
+    }
     unsafe {
         if let Some(b) = bounds {
             let _ = ctl.SetBounds(windows::Win32::Foundation::RECT {

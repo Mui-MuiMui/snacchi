@@ -22,7 +22,9 @@ use crate::state::AppState;
 use crate::workspace::{ColumnId, SiteId, WorkspaceCommand};
 
 use super::policy::{self, LinkTarget};
-use super::{adapters, context_menu, emit_status, env, notice, status, with, Page, Slot, View};
+use super::{
+    adapters, context_menu, cover, emit_status, env, notice, status, with, Page, Slot, View,
+};
 
 // ---------------------------------------------------------------- 作る
 
@@ -755,7 +757,7 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     true
                 });
                 if current && refreshed == Refreshed::Reload {
-                    let _ = target.Reload();
+                    cover::reload(&id, generation, &target);
                 }
                 emit_status(&id);
                 Ok(())
@@ -822,6 +824,7 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
 
 /// 休止する。`IsVisible = false` にしてから `TrySuspend` を呼ぶ（WebView2 の決まり）
 pub(super) fn suspend(id: &ColumnId) {
+    cover::lift(id);
     let Some(v) = with(|h| {
         let e = h.entry_mut(id)?;
         e.applied_visible = false;
@@ -881,11 +884,13 @@ pub(super) fn resume(id: &ColumnId) {
 
 /// WebView を閉じる。URL は `Column` に残っているので、`create` で同じページから復元できる
 pub(super) fn destroy(id: &ColumnId) {
+    cover::lift(id);
     let old = with(|h| {
         if h.last_focus.as_ref() == Some(id) {
             h.last_focus = None;
         }
         let e = h.entry_mut(id)?;
+        e.reload_asked = None;
         let old = std::mem::replace(&mut e.slot, Slot::Empty);
         e.suspended = false;
         e.applied_bounds = None;

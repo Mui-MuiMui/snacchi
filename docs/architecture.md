@@ -104,6 +104,9 @@ snacchi/
 - 右クリックメニューは WebView2 の標準メニュー（Chromium のもの）に snacchi の項目を足す。見た目は Chromium のまま
 - カラムの横スクロールは、ヘッダー上のホイール、サイトの上の横のホイール（Shift＋ホイール、タッチパッドも）、下部のスクロールバー、サイドバーで操作する。サイトの上の縦のホイールはサイト内のスクロールに使う
 - サイトの上の横のホイールを誰が使うかは、アダプタ（`adapters/src/common/wheel.ts`）が決める。横に送れる部品（X の複数画像など）の上と、画像やダイアログを開いている間はサイトのもの。端まで送ってあってもカラムは動かさない。それ以外はカラムを動かす。ひと続きの動きの途中では変えず、カラムが動いてポインタの下に来たほかのカラムにも `columnsMoving()` で知らせる
+- 例外として、再読み込みの間だけ、前の画面の写しをサイトの上に重ねる（`site_host/cover.rs`）。サイトは読み込み直すと、文や画像を描くまで真っ白か仮の灰色の箱だけになるため。枠の UI ではなく、帯の中の子ウィンドウ（`WS_EX_LAYERED`）に描く。この種類の子ウィンドウには、マニフェストの `supportedOS` が要る（`windows-app-manifest.xml`）
+  - 外すのは、新しいページにアダプタの `drawn()` が前の 7 割の中身を数えたとき、4 秒たったとき、カラムに触ったとき
+  - 写しが 0.7 秒ほどで撮れなければ、重ねずに再読み込みする。最初に開くときやリンクで移るときは重ねない
 
 Android は WebView も普通の View なので、この制約はない（長押しのボトムシートはサイトの上に重ねてよい）。
 
@@ -139,6 +142,7 @@ export interface AdapterApi {
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
+  drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
 ```
@@ -184,6 +188,7 @@ src/
 │   ├─ layout.rs      … UI が測った位置から置き場所を計算する（純粋）
 │   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、移動・読み込みのイベント
 │   ├─ policy.rs      … リンクの行き先の振り分け（純粋）
+│   ├─ cover.rs       … 再読み込みの間、前の画面の写しを重ねておく（§2.4）
 │   ├─ context_menu.rs … 右クリックでアダプタを呼び、メニューに項目を足す
 │   ├─ menu.rs        … 足す項目の組み立て（純粋）
 │   ├─ status.rs      … WebView2 のエラーを UI に見せる名前にする（純粋）
@@ -390,6 +395,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
 - 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
 - 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
+- 再読み込みの間は、前の画面の写しを WebView の上に重ねる（`ReloadCover`）。写しは `PixelCopy` で撮る。外す決まりは Windows 版と同じ（§2.4）。触れた指は、そのまま下のサイトに渡る
 - サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で間隔ごとに短く起こす。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
 - 保存先は `Destination` が受け持つ。選んだフォルダ（`ACTION_OPEN_DOCUMENT_TREE` の URI を `save_root` に入れ、許可を持ち続ける）か、空なら `Pictures/snacchi`（MediaStore）。MediaStore では、同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
