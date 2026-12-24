@@ -42,6 +42,9 @@ class BridgeException(val code: String) : Exception(code)
 object Adapter {
     private val json = Json
 
+    /** 画像として保存してよい拡張子。`adapter_bridge.rs` と同じ */
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "avif")
+
     @Serializable private data class RawOk(val ok: Boolean, val post: PostRef, val hit: Int?)
     @Serializable private data class RawFail(val ok: Boolean, val reason: FailReason)
 
@@ -86,7 +89,7 @@ object Adapter {
             if (m.index != i) throw BridgeException("bad_media_index")
             m.mediaId?.let(::checkId)
             checkUrl(m.url, expected.mediaHosts)
-            val ext = if (m.kind == MediaKind.Video) m.ext == "mp4" else m.ext.matches(Regex("[a-z0-9]{1,5}"))
+            val ext = if (m.kind == MediaKind.Video) m.ext == "mp4" else m.ext in IMAGE_EXTS
             if (!ext) throw BridgeException("bad_ext")
         }
     }

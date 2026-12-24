@@ -26,7 +26,8 @@ export function install(win: Window & typeof globalThis): void {
   const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
-  hookNetwork(win, store);
+  // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
+  if (/(^|\.)x\.com$/.test(win.location.hostname)) hookNetwork(win, store);
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,

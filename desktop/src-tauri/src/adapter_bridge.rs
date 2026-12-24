@@ -9,7 +9,8 @@ use url::Url;
 use crate::workspace::SiteId;
 
 const MAX_ID_LEN: usize = 128;
-const MAX_EXT_LEN: usize = 5;
+/// 画像として保存してよい拡張子。中身はページが決めるので、実行できるファイルの名前で保存させない
+const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaKind {
@@ -241,11 +242,7 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
         let url = check_url("media.url", &m.url, expected.media_hosts())?;
         let kind = match m.kind {
             RawKind::Image => {
-                let ok = (1..=MAX_EXT_LEN).contains(&m.ext.len())
-                    && m.ext
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
-                if !ok {
+                if !IMAGE_EXTS.contains(&m.ext.as_str()) {
                     return Err(BridgeError::BadExt);
                 }
                 MediaKind::Image

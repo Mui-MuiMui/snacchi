@@ -1,0 +1,18 @@
+// @vitest-environment-options {"url":"https://accounts.google.com/signin"}
+import { expect, it } from "vitest";
+import { install as chiact } from "../chiact/index";
+import { install as pommu } from "../pommu/index";
+import { install as x } from "../x/index";
+
+it("サイトの外のページ（ログイン画面など）では、通信の応答を読まない", () => {
+  const w = window as unknown as { __snacchi?: unknown };
+  const { open } = XMLHttpRequest.prototype;
+  const { fetch } = window;
+  for (const install of [x, pommu, chiact]) {
+    delete w.__snacchi;
+    install(window);
+    expect(w.__snacchi).toBeDefined();
+    expect(XMLHttpRequest.prototype.open).toBe(open);
+    expect(window.fetch).toBe(fetch);
+  }
+});

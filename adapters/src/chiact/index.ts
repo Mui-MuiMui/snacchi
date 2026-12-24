@@ -20,7 +20,8 @@ export function install(win: Window & typeof globalThis): void {
   // 一覧は /api/ の JSON、画面の移動は _rsc の付いた Next.js のデータで届く
   const wants = (url: URL): boolean =>
     url.origin === win.location.origin && (url.pathname.startsWith("/api/") || url.searchParams.has("_rsc"));
-  hookResponses(win, wants, (_url, text) => store.ingest(text));
+  // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
+  if (/(^|\.)chiact\.net$/.test(win.location.hostname)) hookResponses(win, wants, (_url, text) => store.ingest(text));
   // 最初の描画に埋め込まれたデータ。ページが足していくので、増えていたら読み直す
   let embedded = 0;
   const readEmbedded = (): void => {

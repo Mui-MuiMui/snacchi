@@ -6,10 +6,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- ログイン状態を端末の外に出さないので、バックアップの対象にしない -->
+    <!-- ログイン状態を端末の外に出さないので、バックアップの対象にしない。機種変更の移行は allowBackup では止まらないので、dataExtractionRules で除く -->
     <application
         android:name=".SnacchiApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="snacchi"
         android:theme="@style/Theme.Snacchi">

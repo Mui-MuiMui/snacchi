@@ -8,7 +8,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
-import { resolveAt } from "./resolve";
+import { HOST, resolveAt } from "./resolve";
 import { PostStore } from "./store";
 import { Timeline } from "./timeline";
 
@@ -29,7 +29,8 @@ export function install(win: Window & typeof globalThis): void {
   const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
-  hookNetwork(win, store, timeline);
+  // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
+  if (win.location.hostname === HOST) hookNetwork(win, store, timeline);
 
   // 最初の描画に埋め込まれた投稿は API を通らないので、描画後に埋め込みのデータから読む
   let nuxtRead = false;
