@@ -59,7 +59,10 @@ data class Column(
 ) {
     val canNotify: Boolean get() = !site.needsRefresh || autoRefreshSecs != null
 
-    /** 動かし続けるカラム。休止も破棄もせず、裏に回っても新着を確かめる */
+    /** 新着を通知するカラム。アプリが裏に回っても止めない */
+    val notifies: Boolean get() = notify && canNotify
+
+    /** アプリが表にある間、見えていなくても動かし続けるカラム */
     val pinned: Boolean get() = autoRefreshSecs != null || notify
 }
 

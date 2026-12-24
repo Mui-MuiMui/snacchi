@@ -27,3 +27,8 @@ private fun httpUrl(s: String): URI? = try {
 private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matches(host, it) }
 
 private fun matches(host: String, base: String) = host.lowercase().let { it == base || it.endsWith(".$base") }
+
+private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
+
+/** 1 つの投稿や画像を開いているページか。一覧なら false */
+fun isPostPage(url: String): Boolean = POST_PAGE.matches(url)
