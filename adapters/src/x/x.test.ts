@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
-import { newItems, refresh } from "./new-items";
+import { refreshPage } from "../common/refresh";
+import { findPill, newItems, stamps } from "./new-items";
 import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
@@ -163,6 +164,8 @@ describe("resolveAt", () => {
   });
 });
 
+const refresh = (doc: Document, opened: boolean) => refreshPage(doc, opened, findPill(doc));
+
 describe("newItems / refresh", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
@@ -230,6 +233,16 @@ describe("newItems / refresh", () => {
     expect(clicked).toBe(1);
     document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
     expect(refresh(document, false)).toBe("done");
+  });
+
+  it("投稿の番号で、新しさが分かる。番号のない広告などは NaN", () => {
+    document.body.innerHTML = `
+      <article><a href="/a/status/2071111111111111111"><time></time></a></article>
+      <article><a href="https://example.com/">広告</a></article>
+      <article><a href="/b/status/2071111122222222222"><time></time></a></article>`;
+    const [older, ad, newer] = stamps(document);
+    expect(newer).toBeGreaterThan(older!);
+    expect(ad).toBeNaN();
   });
 
   it("件数のない文言は 1、英語の文言も読む", () => {

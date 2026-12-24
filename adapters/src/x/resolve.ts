@@ -20,7 +20,7 @@ function parseStatusHref(href: string | null): Link | null {
 }
 
 // article の中の投稿の status リンク。日時のリンクを優先する（引用や返信先のリンクと区別するため）
-function postLinkOf(article: Element): Link | null {
+export function postLinkOf(article: Element): Link | null {
   const links = Array.from(article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]'));
   for (const a of links.filter((l) => l.querySelector("time"))) {
     const link = parseStatusHref(a.getAttribute("href"));

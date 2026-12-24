@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -145,9 +146,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             backToFeed(w)
             return
         }
-        // 自分で新着を出すサイトは、見ていない間は更新しない。更新すると、数える前に新着の表示が消える
-        val refreshSecs = column.autoRefreshSecs.takeUnless { showsNewItemsItself && hiddenSince != null }
-        when (scheduler.due(refreshSecs, column.notifies, ready, now)) {
+        when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
             Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
@@ -160,7 +159,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         w.evaluateJavascript(Adapter.NEW_ITEMS) { raw ->
             val n = raw?.toIntOrNull()
             if (n == null || n < 0 || w !== web) return@evaluateJavascript
+            val before = state.newItems
             state.newItems = n
+            if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
             if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
         }
     }
@@ -170,17 +171,16 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (!column.notifies) pause()
     }
 
-    private val showsNewItemsItself get() = column.notifies && !column.site.needsRefresh
-
     /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
     private fun backToFeed(w: WebView) = checkDraft { draft -> if (!draft && w === web && hiddenSince != null) w.goBack() }
 
     /** `away`：しばらく見ていない。読んでいる途中でも、書きかけの文がなければ読み込み直す */
     private fun refresh(w: WebView, away: Boolean) {
         w.evaluateJavascript(Adapter.REFRESH) { raw ->
+            if (raw != "\"busy\"") Log.i("snacchi", "${column.site.id} refresh=$raw")
             if (w !== web) return@evaluateJavascript
             when (raw) {
-                "\"done\"" -> state.newItems = 0
+                "\"done\"" -> scheduler.refreshed()
                 "\"busy\"" -> if (!away) scheduler.postpone() else checkDraft { draft ->
                     if (draft || w !== web || hiddenSince == null) scheduler.postpone() else reloadToCount(w)
                 }
@@ -330,9 +330,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             if (events.inUse(column)) super.onProvideAutofillVirtualStructure(structure, flags)
         }
 
-        /** 自分で新着を出すサイトも、ページが隠れたと知ると新着を取りに行かないことがあるので、見えていることにする */
+        /** 隠れたと知ったページは、タイマーを間引かれ、描画も新着の取得も止まる。通知するカラムは、見えていることにする */
         override fun onWindowVisibilityChanged(visibility: Int) =
-            super.onWindowVisibilityChanged(if (showsNewItemsItself) View.VISIBLE else visibility)
+            super.onWindowVisibilityChanged(if (column.notifies) View.VISIBLE else visibility)
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)

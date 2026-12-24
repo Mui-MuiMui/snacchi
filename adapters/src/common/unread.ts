@@ -4,7 +4,7 @@ import { refreshPage } from "./refresh";
 const KEY = "__snacchi_read";
 const TOUCHES = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
 
-// 自分では新着を知らせないサイト（Pommu、Chiact）の新着の数。通信はせず、ページに出ている投稿だけで数える。
+// 前に見たときより新しい投稿の数。通信はせず、ページに出ている投稿だけで数える。
 // どこまで見たかを sessionStorage に置くので、アプリが再読み込みしても続きから数えられる。
 // ページに触ったら、そのページで見えるものは見たことにする
 export class Unread {
@@ -36,9 +36,12 @@ export class Unread {
     return 0;
   }
 
-  refresh(opened: boolean): RefreshResult {
+  // pill: サイトが出す「新しい投稿を表示」の部品。押すと、再読み込みせずに一覧へ足される
+  refresh(opened: boolean, pill: HTMLElement | null = null): RefreshResult {
     this.count();
-    return refreshPage(this.win.document, opened);
+    const result = refreshPage(this.win.document, opened, pill);
+    if (result === "done") this.touched = false; // これから足される投稿は、まだ見ていない
+    return result;
   }
 
   private load(): Record<string, number> {
