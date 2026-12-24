@@ -28,6 +28,12 @@ private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matc
 
 private fun matches(host: String, base: String) = host.lowercase().let { it == base || it.endsWith(".$base") }
 
+private val AUTHORITY = Regex("https?://([^/?#]+)", RegexOption.IGNORE_CASE)
+
+/** サイトの外（ログインの途中や、転送された先）にいるときの、いまのホスト。サイトの中なら null。URI として読めないホストも隠さない */
+fun outsideHost(site: SiteId, url: String): String? =
+    (httpUrl(url)?.host ?: AUTHORITY.matchAt(url, 0)?.groupValues?.get(1))?.takeIf { !inSite(site, it) }
+
 private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
 
 /** 1 つの投稿や画像を開いているページか。一覧なら false */

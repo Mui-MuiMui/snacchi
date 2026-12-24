@@ -35,6 +35,7 @@ import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
 import app.snacchi.site.PostLink
+import app.snacchi.site.outsideHost
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 import kotlin.math.roundToInt
@@ -154,7 +155,7 @@ private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit)
     val columns = app.workspace.columns
     val current = columns.find { it.id == app.currentId } ?: return
     Column(Modifier.fillMaxSize()) {
-        AnimatedVisibility(!app.barHidden) { PhoneBar(app, current) { onMenu(current.id) } }
+        AnimatedVisibility(!app.barHidden || outsideHost(current.site, app.host(current).state.url) != null) { PhoneBar(app, current) { onMenu(current.id) } }
         NoticeBar(app.host(current))
         val at = columns.indexOf(current)
         // 指が動くたびに全体を組み直さないように、出し入れが変わるときだけ読む
@@ -205,7 +206,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
                     }
                 }
             }
-            Text(app.workspace.profileOf(current)?.name ?: "", Modifier.weight(1f).padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            HeaderName(app.workspace.profileOf(current)?.name ?: "", app.host(current), Modifier.weight(1f).padding(horizontal = 8.dp))
             Badge(current.site, app.host(current).state.newItems)
             IconButton(onMenu) { GlyphIcon(Glyph.More, "メニュー") }
         }
@@ -271,7 +272,7 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                 Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
                     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         SiteMark(c.site, 26.dp)
-                        Text(app.workspace.profileOf(c)?.name ?: "", Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }
                     }

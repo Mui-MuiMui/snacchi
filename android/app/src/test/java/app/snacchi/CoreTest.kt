@@ -119,6 +119,15 @@ class CoreTest {
         assertEquals(listOf(true, false, true, true, false), listOf(2, 2, 3, 1, 0).map { x.observe(it, true) })
     }
 
+    @Test fun outside_host_is_shown_only_off_the_site() {
+        assertNull(outsideHost(SiteId.X, "https://mobile.x.com/home"))
+        assertNull(outsideHost(SiteId.X, "about:blank"))
+        assertNull(outsideHost(SiteId.X, ""))
+        assertEquals("accounts.google.com", outsideHost(SiteId.Chiact, "https://accounts.google.com/signin?x=1"))
+        assertEquals("x.com.evil.example", outsideHost(SiteId.X, "https://x.com.evil.example/login"))
+        assertEquals("x.com_login.evil.example", outsideHost(SiteId.X, "https://x.com_login.evil.example/"))
+    }
+
     @Test fun actions() {
         fun media(vararg k: MediaKind) = k.mapIndexed { i, kind -> MediaRef(kind, i, "m$i", "https://pbs.twimg.com/$i", "jpg") }
         fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit).map { it.label }
