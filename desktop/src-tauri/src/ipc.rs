@@ -16,6 +16,7 @@ pub mod event {
     pub const SCROLL_COLUMNS: &str = "scroll_columns";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
+    pub const UPDATE: &str = "update";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -136,4 +137,29 @@ pub struct DownloadProgress {
     /// 全体の大きさが分からないときは `None`
     #[ts(type = "number | null")]
     pub total_bytes: Option<u64>,
+}
+
+/// `update` イベントと `get_update()` の結果。アプリの更新
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum UpdateState {
+    /// 新しい版はない（確かめられなかったときも）
+    #[default]
+    None,
+    Available {
+        version: String,
+    },
+    Downloading {
+        version: String,
+        percent: u32,
+    },
+    /// 入れ替える準備はできたが、書きかけの文がある。`start_update(true)` で続ける
+    Draft {
+        version: String,
+    },
+    Failed {
+        version: String,
+        message: String,
+    },
 }

@@ -33,6 +33,7 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
+import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
@@ -81,6 +82,7 @@ class AppState(private val app: Application) : HostEvents {
     private val main = Handler(Looper.getMainLooper())
     private val saver = Saver(app)
     private val hosts = mutableMapOf<String, ColumnHost>()
+    val updater = Updater(app, ::anyDraft, saver::whenDone)
 
     /** カラムに結び付かない知らせ。`load` が使うので先に置く */
     var message by mutableStateOf<String?>(null)
@@ -202,6 +204,21 @@ class AppState(private val app: Application) : HostEvents {
         }
     }
 
+    /** どれかのカラムに書きかけの文があるか。答えないページは待ち続けない */
+    private fun anyDraft(done: (Boolean) -> Unit) {
+        val open = hosts.values.filter { it.web != null }
+        var left = open.size
+        var answered = false
+        fun answer(draft: Boolean) {
+            if (answered) return
+            answered = true
+            done(draft)
+        }
+        if (open.isEmpty()) return answer(false)
+        open.forEach { it.checkDraft { draft -> if (draft || --left == 0) answer(draft) } }
+        main.postDelayed({ answer(false) }, 5000)
+    }
+
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
         show(columnId)
@@ -235,6 +252,7 @@ class AppState(private val app: Application) : HostEvents {
     fun activityStarted() {
         started++
         updateVisibility()
+        updater.check()
     }
 
     fun activityStopped() {

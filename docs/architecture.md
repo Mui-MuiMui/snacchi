@@ -193,6 +193,10 @@ src/
 │   ├─ menu.rs        … 足す項目の組み立て（純粋）
 │   ├─ status.rs      … WebView2 のエラーを UI に見せる名前にする（純粋）
 │   └─ adapters.rs    … `adapters/dist/<site>.js` を `include_str!` で埋め込む
+├─ update/            … アプリの更新（§4.8）
+│   ├─ release.rs     … リリースの読み方と版の比べ方（純粋）
+│   ├─ fetch.rs       … GitHub からの取得と、SHA-256 の照合
+│   └─ exe.rs         … exe の置き換えと、失敗したときの戻し方
 ├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
 ├─ adapter_bridge.rs  … アダプタの呼び出しと検査
 ├─ media/
@@ -270,6 +274,9 @@ impl Workspace {
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
+| UI → Rust | `get_update()` | アプリの更新の状態（`UpdateState`）を取る |
+| UI → Rust | `start_update(lose_drafts)` | 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まる |
+| Rust → UI | `update` | `UpdateState` が変わった |
 | Rust → UI | `workspace_changed` | ワークスペースが変わった |
 | Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数、アカウント名、ログイン中か、読み込みの失敗 |
 | Rust → UI | `scroll_columns` | サイトの上の横スクロールで、カラムの列を動かす幅（px） |
@@ -360,6 +367,26 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
 - 設定はほかの端末と同期しない。Windows の設定は `%APPDATA%` に置くので、ファイルをコピーすればほかの PC に移せる。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
+### 4.8 アプリの更新（`update/`）
+
+GitHub のリリースから新しい版を取ってくる。リリースの決まりは [release.md](release.md)。両 OS で同じ流れにする（Android だけの話は §6.1）。
+
+1. 起動時に `releases/latest` を 1 回見る。新しい版があれば、サイドバーに更新のボタンを出すだけ。ダイアログは出さない。確かめられなかったときは何も出さない
+2. ボタンを押すと、裏でダウンロードする。その間もふつうに使える
+3. 途中の保存が終わるのを待ち、書きかけの文があるかを全カラムに聞く。あれば、続けてよいかを利用者に確かめる
+4. exe を置き換えて、起動し直す
+
+Windows の置き換えは Capturecard_Viewer と同じ方式。新しい exe を `<exe>.new` に用意し、動いている exe を `<exe>.old` へ、`.new` を元の名前へ改名する。途中で失敗したら元に戻す。新しい exe は、設定を保存して終わる最後に起動する。`.old` は、新しい版が 60 秒動いてから消す（すぐ落ちたときに、手で名前を戻せるように）。
+
+**何が守られるか**
+
+| 起こりうること | 守り |
+|---|---|
+| 通信の途中でのすり替え | `https` だけを使う（移動先も）。取りに行く場所は、このリポジトリのリリースの URL をアプリが組み立てる。応答に書かれた URL は使わない |
+| ダウンロードの破損、ファイルの取り違え | `SHA256SUMS.txt` と合わなければ捨てる |
+| 古い版への巻き戻し | いまより新しい `x.y.z` だけを受け付ける |
+| **リポジトリや GitHub のアカウントの乗っ取り** | **Windows では守れない。** `SHA256SUMS.txt` も同じリリースにあるので、両方を差し替えられると見分けられない。防ぐには exe への署名が要る。Android は、署名鍵が別に守られていれば、OS が違う署名の APK を断る |
+
 ## 5. 枠の UI（`desktop/src`）
 
 - React + Vite。Claude Design の試作は HTML/React で出るので、それを移しやすい
@@ -405,12 +432,23 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - 裏に回ったあとの電池の減り方と、メーカー独自の省電力の影響は、実機で確かめる
 - 日本語入力は、実機とエミュレーターで人が確かめる
 
+### 6.1 アプリの更新（`update/`）
+
+流れは §4.8 と同じ。違うのは次の点。
+
+- 新着の通知のための常駐があるとアプリが終わらないので、起動時だけでなく、画面を開いたときにも 6 時間以上あけて確かめる
+- APK は `PackageInstaller` のセッションに直接書き、hash が合ったものだけを OS に渡す。OS は、パッケージ名と署名が同じで、版が新しいものだけを入れる
+- OS の確認：`UPDATE_PACKAGES_WITHOUT_USER_ACTION` と `USER_ACTION_NOT_REQUIRED` を付けると、自分の更新では省ける（[公式の条件](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))）。最初の 1 回だけ「このアプリからのインストールを許可」と更新の確認が出る
+- **Google Play プロテクトは別に止めることがある。** Play ストア入りの Android 17 のエミュレーターでは、2 回目以降もそのたびに「この開発者のアプリは初めて見る」と出て、「詳細」から進む必要があった（2026-12-25、デバッグ用の鍵）。アプリからは省けない
+- 入れ替えると OS がアプリを終わらせ、画面を開いていれば開き直す（Android 17 で確認）。常駐は `MY_PACKAGE_REPLACED` で始め直す
+
 ## 7. テスト
 
 - **アダプタ**：各サイトのページを保存した HTML と API の応答を見本にして、`resolveAt` などの結果を確かめる（vitest + jsdom）。サイトの仕様が変わったら、見本を撮り直してテストを直す
 - **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
   - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
   - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+  - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
 - **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
 
 ## 8. 試作の結果

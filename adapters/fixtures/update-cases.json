@@ -1,0 +1,22 @@
+{
+  "releases": [
+    { "name": "新しい版", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0", "draft": false, "prerelease": false, "assets": [{ "name": "snacchi.exe" }, { "name": "snacchi.apk" }, { "name": "SHA256SUMS.txt" }] }, "version": "0.2.0" },
+    { "name": "桁の多い数字は、文字ではなく数として比べる", "current": "0.9.0", "file": "snacchi.apk", "input": { "tag_name": "v0.10.0", "assets": [{ "name": "snacchi.apk" }, { "name": "SHA256SUMS.txt" }] }, "version": "0.10.0" },
+    { "name": "同じ版", "current": "0.2.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0", "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "古い版には戻さない", "current": "1.0.0", "file": "snacchi.exe", "input": { "tag_name": "v0.9.9", "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "下書き", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0", "draft": true, "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "プレリリース", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0", "prerelease": true, "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "x.y.z でないタグ", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0-rc.1", "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "URL の一部になる文字を含むタグ", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v9.9.9/../../../evil", "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "この OS のファイルがない", "current": "0.1.0", "file": "snacchi.apk", "input": { "tag_name": "v0.2.0", "assets": [{ "name": "snacchi.exe" }, { "name": "SHA256SUMS.txt" }] }, "version": null },
+    { "name": "SHA256SUMS.txt がない", "current": "0.1.0", "file": "snacchi.exe", "input": { "tag_name": "v0.2.0", "assets": [{ "name": "snacchi.exe" }] }, "version": null },
+    { "name": "リリースの形をしていない", "current": "0.1.0", "file": "snacchi.exe", "input": { "message": "Not Found" }, "version": null }
+  ],
+  "checksums": [
+    { "name": "名前の合う行", "file": "snacchi.apk", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  snacchi.exe\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  snacchi.apk\n", "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    { "name": "CRLF", "file": "snacchi.exe", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  snacchi.exe\r\n", "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    { "name": "名前の一部だけ合う行は使わない", "file": "snacchi.exe", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  old-snacchi.exe\n", "hash": null },
+    { "name": "hash の長さが違う", "file": "snacchi.exe", "text": "aaaa  snacchi.exe\n", "hash": null },
+    { "name": "空", "file": "snacchi.exe", "text": "", "hash": null }
+  ]
+}

@@ -62,3 +62,17 @@ snacchi.keystore.password=...
 ### 端末のアプリを切り替える
 
 デバッグ用の鍵で入れたアプリには、専用の鍵の APK を上書きできません。一度アンインストールしてから入れ直します。**ログインと設定は消えます。** 保存した画像と動画は残ります。
+
+## 自動更新を手元で確かめる
+
+本物のリリースの代わりに、手元のサーバーを見せます。**開発用（debug）のビルドだけ**で効き、指定しなければ、開発用のビルドは更新を確かめません。
+
+サーバーは、GitHub と同じパスで次の 3 つを返します。
+
+- `/repos/Mui-MuiMui/snacchi/releases/latest`（`tag_name` と `assets[].name` のある JSON）
+- `/Mui-MuiMui/snacchi/releases/download/v<バージョン>/` の下の `snacchi.exe` か `snacchi.apk`
+- 同じ場所の `SHA256SUMS.txt`
+
+**Windows**：`pnpm tauri build --debug --no-bundle` で作った exe を別のフォルダに写し、`SNACCHI_UPDATE_ORIGIN=http://127.0.0.1:8799` と `SNACCHI_DATA_DIR` を付けて起動します。写すのは、更新が exe を置き換えるためです。
+
+**Android**：`./gradlew "-Psnacchi.updateOrigin=http://127.0.0.1:8799" :app:assembleDebug` で作って入れ、`adb reverse tcp:8799 tcp:8799` でつなぎます。

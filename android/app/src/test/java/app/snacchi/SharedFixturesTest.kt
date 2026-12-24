@@ -7,6 +7,8 @@ import app.snacchi.site.Adapter
 import app.snacchi.site.BridgeException
 import app.snacchi.site.PostLink
 import app.snacchi.site.Resolved
+import app.snacchi.update.Release
+import app.snacchi.update.Version
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
@@ -61,6 +63,19 @@ class SharedFixturesTest {
             val url = c["url"]?.jsonPrimitive?.contentOrNull
             val expected = url?.let { PostLink(site(c["site"]!!.text), it) }
             assertEquals(c["name"]!!.text, expected, PostLink.find(c["text"]!!.text))
+        }
+    }
+
+    @Test fun updateReleases() {
+        for (c in read("update-cases.json").jsonObject["releases"]!!.jsonArray.map { it.jsonObject }) {
+            val got = Release.newer(c["input"].toString(), Version.parse(c["current"]!!.text)!!, c["file"]!!.text)
+            assertEquals(c["name"]!!.text, c["version"]!!.jsonPrimitive.contentOrNull, got?.toString())
+        }
+    }
+
+    @Test fun updateChecksums() {
+        for (c in read("update-cases.json").jsonObject["checksums"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(c["name"]!!.text, c["hash"]!!.jsonPrimitive.contentOrNull, Release.checksum(c["text"]!!.text, c["file"]!!.text))
         }
     }
 

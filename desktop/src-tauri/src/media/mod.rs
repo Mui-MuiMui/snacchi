@@ -4,6 +4,7 @@
 //! そのカラムのプロファイルの Cookie を取り、別スレッドでダウンロードする。
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -187,9 +188,38 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
     let referer = req.post.url.to_string();
     // 1 つの投稿のメディアは同じサイトのものなので、Cookie は最初の URL の分を使い回す
     let first = files[0].url.clone();
+    let saving = Saving::begin();
     crate::site_host::cookie_header(&req.column, &first, move |cookies| {
-        std::thread::spawn(move || run_all(&app, &column, files, cookies, referer));
+        std::thread::spawn(move || {
+            let _saving = saving;
+            run_all(&app, &column, files, cookies, referer)
+        });
     });
+}
+
+/// 動いている保存の数
+static SAVING: AtomicUsize = AtomicUsize::new(0);
+
+struct Saving;
+
+impl Saving {
+    fn begin() -> Self {
+        SAVING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Saving {
+    fn drop(&mut self) {
+        SAVING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// 保存が終わるまで待つ。更新で終了するときに、途中の保存を捨てないため
+pub fn wait_for_saves() {
+    while SAVING.load(Ordering::SeqCst) > 0 {
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn run_all(

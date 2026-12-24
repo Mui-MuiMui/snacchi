@@ -6,6 +6,7 @@ import type { DownloadProgress } from "./bindings/DownloadProgress";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
+import type { UpdateState } from "./bindings/UpdateState";
 import type { Workspace } from "./bindings/Workspace";
 import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
 
@@ -19,6 +20,7 @@ export type ShellEvents = {
   /** サイトの上の横スクロール。カラムの列を動かす幅（px） */
   scroll_columns: number;
   download_progress: DownloadProgress;
+  update: UpdateState;
 };
 
 /** 枠の UI と Rust の境界。本番は Tauri、開発時のブラウザ表示では見本データ（`dev/mockBackend.ts`）が実装する */
@@ -36,6 +38,9 @@ export interface Backend {
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
+  getUpdate(): Promise<UpdateState>;
+  /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
+  startUpdate(loseDrafts: boolean): Promise<void>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -52,6 +57,8 @@ async function tauriBackend(): Promise<Backend> {
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     pickFolder: () => invoke<string | null>("pick_folder"),
+    getUpdate: () => invoke<UpdateState>("get_update"),
+    startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

@@ -45,6 +45,9 @@ class Saver(private val app: Context) {
         const val UNWRITABLE = "保存先のフォルダに書けません。設定で選び直してください"
     }
 
+    /** 頼まれている保存がすべて終わってから、メインスレッドで呼ぶ */
+    fun whenDone(then: () -> Unit) = worker.execute { main.post(then) }
+
     fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings) {
         val profile = host.column.profile
         worker.execute {

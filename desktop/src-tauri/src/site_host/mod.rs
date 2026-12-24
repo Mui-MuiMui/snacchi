@@ -29,6 +29,7 @@ mod status;
 mod view;
 
 use std::cell::RefCell;
+use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -500,6 +501,20 @@ pub fn open_link(id: &ColumnId, url: String) {
             }
         }),
         None => open_in(&id, url),
+    }
+}
+
+/// 書きかけの文があるかを、開いているカラムすべてに聞く。答えは 1 カラムにつき 1 つ届く
+pub fn ask_drafts(answers: &Sender<bool>) {
+    for id in ids() {
+        view::resume(&id); // 休止中のページは答えられない
+        let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
+        if let Some(wv) = wv {
+            let answers = answers.clone();
+            view::check_draft(&wv, move |draft| {
+                let _ = answers.send(draft);
+            });
+        }
     }
 }
 

@@ -3,6 +3,7 @@ import "./mock.css";
 import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import type { Backend, ShellEvents } from "../ipc";
@@ -49,6 +50,13 @@ export function createMockBackend(): Backend {
   const handlers = new Map<keyof ShellEvents, Set<Handler>>();
   const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
   let seq = 100;
+  // `?update=available`、`downloading`、`draft`、`failed`
+  const updates: Record<string, UpdateState> = {
+    available: { type: "available", version: "0.2.0" },
+    downloading: { type: "downloading", version: "0.2.0", percent: 42 },
+    draft: { type: "draft", version: "0.2.0" },
+    failed: { type: "failed", version: "0.2.0", message: "ダウンロードしたファイルが、リリースのものと一致しません" },
+  };
 
   function reduce(cmd: WorkspaceCommand): Workspace {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
@@ -113,6 +121,8 @@ export function createMockBackend(): Backend {
     },
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
+    getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
+    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));

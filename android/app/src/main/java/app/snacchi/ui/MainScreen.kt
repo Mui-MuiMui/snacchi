@@ -36,6 +36,7 @@ import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
+import app.snacchi.update.UpdateState
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 import kotlin.math.roundToInt
@@ -74,7 +75,7 @@ fun MainScreen(app: AppState) {
         LaunchedEffect(wide) { app.setLayout(wide) }
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             when {
-                columns.isEmpty() -> Empty { adding = true }
+                columns.isEmpty() -> Empty(app) { adding = true }
                 wide -> WideLayout(app, bodies, { adding = true }, { settings = true }, { menu = it })
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
@@ -113,6 +114,7 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
+    UpdateDialogs(app)
     if (settings) SettingsScreen(app) { settings = false }
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
@@ -144,9 +146,10 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 }
 
 @Composable
-private fun Empty(onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 48.dp) } }
     Button(onAdd) { Text("カラムを追加") }
+    UpdateButton(app)
 }
 
 /** スマホの縦向き。1 カラムを全面に出し、上のツールバーで切り替える */
@@ -187,7 +190,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
         },
     ) {
         // 名前と「…」に場所を残し、入る数だけ並べる。いまのカラムは必ず入れる
-        val room = ((maxWidth - 168.dp) / 44.dp).toInt().coerceAtLeast(1)
+        val room = ((maxWidth - if (app.updater.state == UpdateState.None) 168.dp else 216.dp) / 44.dp).toInt().coerceAtLeast(1)
         val at = columns.indexOf(current)
         val start = if (columns.size <= room) 0 else at.coerceIn(0, columns.size - room).let { if (at < room) 0 else at - room + 1 }
         val shown = columns.drop(start).take(room)
@@ -208,6 +211,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
             }
             HeaderName(app.workspace.profileOf(current)?.name ?: "", app.host(current), Modifier.weight(1f).padding(horizontal = 8.dp))
             Badge(current.site, app.host(current).state.newItems)
+            UpdateButton(app)
             IconButton(onMenu) { GlyphIcon(Glyph.More, "メニュー") }
         }
     }
@@ -246,6 +250,7 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
                     SiteMark(c.site, 40.dp, Modifier.semantics { contentDescription = "${c.site.label} ${app.workspace.profileOf(c)?.name}" }, app.host(c).state.newItems > 0)
                 }
             }
+            UpdateButton(app)
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, "カラムを追加") }
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, "コピーした URL を開く") }
             IconButton(onSettings, Modifier.size(48.dp)) { GlyphIcon(Glyph.Settings, "設定") }
