@@ -123,6 +123,7 @@ pub(crate) struct Entry {
 impl Entry {
     fn new(column: Column) -> Self {
         Self {
+            timer: Timer::for_site(column.site),
             column,
             life: Lifecycle::Discarded,
             slot: Slot::Empty,
@@ -134,7 +135,6 @@ impl Entry {
             suspended: false,
             ever_created: false,
             page: Page::default(),
-            timer: Timer::default(),
             cover: None,
             reload_asked: None,
             emitted: None,

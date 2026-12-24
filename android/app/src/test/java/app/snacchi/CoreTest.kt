@@ -100,6 +100,16 @@ class CoreTest {
         assertNull(due(701)) // オフにしたら基準から取り直す
     }
 
+    @Test fun unreadCountIsReadWithEverythingOffAndSoonAfterALoad() {
+        val s = Scheduler(clears = true)
+        s.refreshed()
+        assertEquals(Action.CheckNewItems, s.due(null, false, true, 0))
+        assertEquals(Action.CheckNewItems, s.due(null, false, true, 5_000)) // 数えられるまで聞き直す
+        s.observe(2, false)
+        assertNull(s.due(null, false, true, 9_000))
+        assertEquals(Action.CheckNewItems, s.due(60, false, true, 600_000)) // オンにしても、すぐには更新しない
+    }
+
     @Test fun notifiesOnlyWhenTheCountGoesUp() {
         val s = Scheduler()
         assertEquals(listOf(false, true, false, false, true), listOf(5, 7, 7, 0, 1).map { s.observe(it, true) })

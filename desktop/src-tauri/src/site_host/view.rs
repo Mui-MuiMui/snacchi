@@ -481,6 +481,11 @@ unsafe fn on_navigation_completed(
         });
         on_source_changed(id, generation, wv);
     }
+    with(|h| {
+        if let Some(e) = h.entry_mut(id) {
+            e.timer.refreshed(); // 起動したときと手動の再読み込みのあとも、間隔を待たずに数える
+        }
+    });
     poll_page_status(id);
     Ok(())
 }
@@ -713,7 +718,7 @@ pub(super) fn run_scheduler(id: &ColumnId) {
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
         let actions = scheduler::due(&mut e.timer, auto, notify, ready, now);
-        if auto.is_none() && !notify {
+        if auto.is_none() && !notify && e.column.site != SiteId::X {
             e.page.new_items = 0; // オフにしたらバッジも消す
         }
         Some((wv, actions))
@@ -801,8 +806,7 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return None;
                     }
                     let notify = e.column.notify;
-                    let clears = e.column.site == SiteId::X;
-                    let o = scheduler::observe(&mut e.timer, count, notify, clears);
+                    let o = scheduler::observe(&mut e.timer, count, notify);
                     e.page.new_items = o.count;
                     Some((o, e.column.site))
                 });

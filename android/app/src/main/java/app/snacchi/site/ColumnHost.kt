@@ -136,7 +136,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             open()
             resume()
         } else {
-            state.newItems = 0
+            if (column.site != SiteId.X) state.newItems = 0
             if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
         }
         val w = web ?: return
@@ -356,6 +356,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         override fun onPageFinished(view: WebView, url: String) {
             state.loading = false
+            scheduler.refreshed() // 起動したときと手動の再読み込みのあとも、間隔を待たずに数える
         }
 
         /** 画面の中だけで URL が変わるサイトでも呼ばれる */
