@@ -8,6 +8,7 @@ pub mod post_link;
 pub mod scheduler;
 mod site_host;
 pub mod state;
+mod update;
 pub mod workspace;
 
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
@@ -25,6 +26,8 @@ pub fn run() {
             let state = AppState::load(&paths::config_root(app.handle())?);
             let workspace = state.snapshot();
             app.manage(state);
+            app.manage(update::Updater::default());
+            update::init(app.handle());
 
             let config = app
                 .config()
@@ -63,7 +66,14 @@ pub fn run() {
             commands::open_copied_url,
             commands::open_url,
             commands::pick_folder,
+            commands::get_update,
+            commands::start_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("snacchi の起動に失敗しました");
+        .build(tauri::generate_context!())
+        .expect("snacchi の起動に失敗しました")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                update::relaunch(app);
+            }
+        });
 }

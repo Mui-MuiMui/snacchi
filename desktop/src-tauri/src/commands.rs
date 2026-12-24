@@ -7,11 +7,12 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::ipc::{
-    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, Rect,
+    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, Rect, UpdateState,
 };
 use crate::post_link;
 use crate::site_host;
 use crate::state::AppState;
+use crate::update;
 use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
 
 fn notify(app: &AppHandle, message: String) {
@@ -133,6 +134,18 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
 #[tauri::command]
 pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
+}
+
+/// 起動時の確認の結果。UI が聞き始める前に終わっていることがあるので、取りに来てもらう
+#[tauri::command]
+pub fn get_update(updater: State<update::Updater>) -> UpdateState {
+    updater.state()
+}
+
+/// 新しい版に入れ替えて起動し直す。`lose_drafts` は、書きかけの文が消えてよいと利用者が答えたとき
+#[tauri::command]
+pub fn start_update(app: AppHandle, lose_drafts: bool) {
+    update::start(&app, lose_drafts);
 }
 
 /// 保存先フォルダを選ぶ。選ばなかったら `None`

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { SiteId } from "./bindings/SiteId";
+import type { UpdateState } from "./bindings/UpdateState";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
 import { BottomBar } from "./components/BottomBar";
 import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
@@ -18,8 +19,10 @@ type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; s
 
 export function App() {
   const shell = useShell();
-  const { workspace, statuses, apply, nextWorkspace } = shell;
+  const { workspace, statuses, update, apply, nextWorkspace } = shell;
   const [dialog, setDialog] = useState<Dialog>(null);
+  /** 閉じた、更新の確かめと失敗の知らせ。次の状態が届いたら、また出す */
+  const [closedUpdate, setClosedUpdate] = useState<UpdateState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scroller = useRef<HTMLElement | null>(null);
 
@@ -29,6 +32,12 @@ export function App() {
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, []);
+
+  const startUpdate = (loseDrafts: boolean) => {
+    setClosedUpdate(update);
+    void getBackend().then((b) => b.startUpdate(loseDrafts));
+  };
+  const updateDialog = dialog === null && update !== closedUpdate ? update : null;
 
   const theme = workspace?.settings.theme ?? "system";
   useEffect(() => applyTheme(theme), [theme]);
@@ -102,10 +111,12 @@ export function App() {
         profiles={workspace.profiles}
         statuses={statuses}
         settingsOpen={settingsOpen}
+        update={update}
         onJump={jump}
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
+        onUpdate={() => startUpdate(false)}
       />
       <div className="main">
         {settingsOpen && <SettingsView workspace={workspace} onApply={(c) => void apply(c)} onClose={() => setSettingsOpen(false)} />}
@@ -123,6 +134,12 @@ export function App() {
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {updateDialog?.type === "draft" && (
+        <ConfirmDialog title="書きかけの文があります" text="更新すると消えます。" action="更新" onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
+      )}
+      {updateDialog?.type === "failed" && (
+        <ConfirmDialog title="更新できませんでした" text={updateDialog.message} action="もう一度" onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
     </div>
   );

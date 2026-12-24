@@ -48,7 +48,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // 更新の動作確認で、GitHub の代わりに使うサーバー（docs/release.md）
+            buildConfigField("String", "UPDATE_ORIGIN", "\"${providers.gradleProperty("snacchi.updateOrigin").getOrElse("")}\"")
+        }
         release {
+            buildConfigField("String", "UPDATE_ORIGIN", "\"\"")
             // 配布用の鍵を渡していない PC では、デバッグ用の鍵で署名する。CI は署名を確かめてから配る
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }

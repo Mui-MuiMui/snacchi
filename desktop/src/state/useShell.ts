@@ -3,6 +3,7 @@ import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { Notice } from "../bindings/Notice";
+import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
@@ -19,6 +20,7 @@ export type Shell = {
   /** バーに出す、カラムに結び付かない知らせ */
   globalNotice: string | null;
   progress: Record<ColumnId, DownloadProgress>;
+  update: UpdateState;
   apply: (cmd: WorkspaceCommand) => Promise<void>;
   /** 次の `workspace_changed` のうち条件に合うものを待つ（新しいプロファイルの ID を知るのに使う） */
   nextWorkspace: (pred: (w: Workspace) => boolean) => Promise<Workspace>;
@@ -31,6 +33,7 @@ export function useShell(): Shell {
   const [notices, setNotices] = useState<Shell["notices"]>({});
   const [globalNotice, setGlobalNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<Shell["progress"]>({});
+  const [update, setUpdate] = useState<UpdateState>({ type: "none" });
   const waiters = useRef<Array<{ pred: (w: Workspace) => boolean; resolve: (w: Workspace) => void }>>([]);
   const timers = useRef<Record<string, number>>({});
 
@@ -66,6 +69,7 @@ export function useShell(): Shell {
           if (n.failed) window.clearTimeout(timers.current[`n:${id}`]);
           else later(`n:${id}`, NOTICE_MS, () => closeNotice(id));
         }),
+        b.listen("update", setUpdate),
         b.listen("download_progress", (p) => {
           setProgress((m) => ({ ...m, [p.column]: p }));
           const done = p.total_bytes !== null && p.received_bytes >= p.total_bytes;
@@ -78,6 +82,8 @@ export function useShell(): Shell {
       else unlisten.push(...subs);
       const w = await b.getWorkspace();
       if (!disposed) onWorkspace(w);
+      const u = await b.getUpdate();
+      if (!disposed) setUpdate(u);
     })();
     const t = timers.current;
     return () => {
@@ -93,5 +99,5 @@ export function useShell(): Shell {
     [],
   );
 
-  return { workspace, statuses, notices, closeNotice, globalNotice, progress, apply, nextWorkspace };
+  return { workspace, statuses, notices, closeNotice, globalNotice, progress, update, apply, nextWorkspace };
 }
