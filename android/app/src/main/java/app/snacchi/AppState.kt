@@ -317,7 +317,8 @@ class AppState(private val app: Application) : HostEvents {
         notice(host, Notice("この投稿から情報を取れませんでした。サイトの仕様が変わった可能性があります", failed = true))
 
     override fun newItems(column: Column, count: Int) {
-        val looking = foreground && (wide || currentId == column.id)
+        // X の数字は一覧の中身ではなく、X での通知の数なので、一覧を見ていても知らせる
+        val looking = column.site != SiteId.X && foreground && (wide || currentId == column.id)
         if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 

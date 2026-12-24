@@ -801,7 +801,8 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return None;
                     }
                     let notify = e.column.notify;
-                    let o = scheduler::observe(&mut e.timer, count, notify);
+                    let clears = e.column.site == SiteId::X;
+                    let o = scheduler::observe(&mut e.timer, count, notify, clears);
                     e.page.new_items = o.count;
                     Some((o, e.column.site))
                 });

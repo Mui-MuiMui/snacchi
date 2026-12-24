@@ -61,7 +61,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
     private var zoom: PageZoom? = null
-    private val scheduler = Scheduler()
+    private val scheduler = Scheduler(clears = column.site == SiteId.X)
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
