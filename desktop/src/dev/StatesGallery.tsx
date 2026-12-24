@@ -21,6 +21,7 @@ const CASES: Array<{ title: string; column: Column; name: string; status: Column
   { title: "ログイン前", column: col("e", "x"), name: "新しいプロファイル", status: st("e", { url: "https://x.com/login" }) },
   { title: "新着あり", column: col("f", "pommu"), name: "Pommu", status: st("f", { new_items: 12, url: "https://pommu.example/" }) },
   { title: "自動更新", column: col("g", "pommu", { auto_refresh_secs: 300 }), name: "Pommu", status: st("g", { url: "https://pommu.example/" }) },
+  { title: "拡大率", column: col("z", "x", { zoom_percent: 125 }), name: "X 本アカ", status: st("z", { url: "https://x.com/i/bookmarks/all/some-long-folder-name-that-does-not-fit" }) },
   { title: "知らせ（URL をコピーしました）", column: col("h", "x"), name: "X 趣味アカ", status: st("h", {}), notice: { column: "h", message: "URL をコピーしました", failed: false } },
   { title: "知らせ（保存の失敗）", column: col("h2", "pommu"), name: "Pommu", status: st("h2", {}), notice: { column: "h2", message: "保存できませんでした：サーバーが 403 を返しました：100001_3fa5e628-8e6a-450e-8748-aa5dd3e8c6a9.png", failed: true } },
 ];

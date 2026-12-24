@@ -105,6 +105,11 @@ fieldset { border: 0; min-width: 0; }
 .notice-icon { display: inline-flex; color: var(--color-text); }
 .url-text { flex: 1; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .column-url[data-mode="notice"] .url-text, .column-url[data-mode="progress"] .url-text { margin-left: 0; }
+.url-zoom {
+  flex: none; margin-left: 4px; padding: 1px 7px; border: 1px solid var(--color-border); border-radius: var(--radius-button);
+  background: var(--color-surface); color: var(--color-text); font: var(--font-small); font-variant-numeric: tabular-nums;
+}
+.url-zoom:hover { background: var(--color-border); }
 .load-bar { position: absolute; left: 0; bottom: -1px; height: 2px; width: 35%; background: var(--color-accent); animation: load 1.2s ease-in-out infinite; }
 @keyframes load { from { left: -35%; } to { left: 100%; } }
 .progress-track { flex: none; width: 72px; height: 6px; border-radius: 3px; background: var(--color-border); overflow: hidden; }
