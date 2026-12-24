@@ -6,7 +6,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { refreshPage } from "../common/refresh";
-import { findPill, newItems, stamps } from "./new-items";
+import { findPill, newItems, Received, stamps } from "./new-items";
 import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
@@ -245,6 +245,17 @@ describe("newItems / refresh", () => {
     expect(ad).toBeNaN();
   });
 
+  it("ホームの一覧で届いた投稿だけを、広告を除いて覚える", () => {
+    const received = new Received();
+    const entries = (...ids: string[]) => JSON.stringify({ entries: ids.map((entryId) => ({ entryId })) });
+    const from = (op: string, text: string) => received.onResponse(new URL(`https://x.com/i/api/graphql/abc/${op}?variables=x`), text);
+    from("HomeTimeline", entries("tweet-12", "promoted-tweet-99", "cursor-top-98"));
+    from("HomeLatestTimeline", entries("tweet-13", "tweet-12"));
+    from("UserTweets", entries("tweet-97"));
+    expect(received.stamps(window.location)).toEqual([12, 13]);
+    expect(received.stamps({ pathname: "/sample_01" } as Location)).toEqual([]);
+  });
+
   it("件数のない文言は 1、英語の文言も読む", () => {
     document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
     expect(newItems(document)).toBe(1);
@@ -279,7 +290,7 @@ describe("hookNetwork", () => {
       fetch: async () => new Response(body),
       XMLHttpRequest: window.XMLHttpRequest,
     } as unknown as Window & typeof globalThis;
-    hookNetwork(fakeWin, store);
+    hookNetwork(fakeWin, store, new Received());
     const res = await fakeWin.fetch("https://x.com/i/api/graphql/abc/HomeTimeline");
     expect(await res.text()).toBe(body);
     await new Promise((r) => setTimeout(r, 0));
