@@ -17,7 +17,7 @@ object Notifier {
     fun show(context: Context, column: Column, profile: String?, count: Int) {
         val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
             .setContentTitle(listOfNotNull(column.site.label, profile).joinToString(" "))
-            .setContentText("新着 $count")
+            .setContentText("${column.site.countLabel} $count")
             .setContentIntent(open(context, column.id))
             .setAutoCancel(true)
             .build()

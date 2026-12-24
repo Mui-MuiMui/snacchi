@@ -2,7 +2,7 @@ import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
-import { profileMono } from "../columnView";
+import { countLabel, profileMono } from "../columnView";
 import { IconPaste, IconPlus, IconSettings } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -27,7 +27,7 @@ export function Sidebar({ columns, profiles, statuses, settingsOpen, onJump, onA
           const unread = (statuses[c.id]?.new_items ?? 0) > 0;
           return (
             <li key={c.id}>
-              <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={`${name}（新着${unread ? "あり" : "なし"}）`} title={name}>
+              <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={`${name}（${countLabel(c.site)}${unread ? "あり" : "なし"}）`} title={name}>
                 <SiteMark site={c.site} size={28} />
                 <span className="sidebar-profile" aria-hidden="true">{profileMono(name)}</span>
                 {unread && <span className="sidebar-dot" aria-hidden="true" />}

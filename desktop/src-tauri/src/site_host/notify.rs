@@ -23,6 +23,14 @@ fn site_name(site: SiteId) -> &'static str {
     }
 }
 
+/// 数えているもの。X は、X の「通知」に付く数字をそのまま使う
+fn count_label(site: SiteId) -> &'static str {
+    match site {
+        SiteId::X => "通知",
+        SiteId::Pommu | SiteId::Chiact => "新着",
+    }
+}
+
 /// 通知の見出し。同じサイトのカラムが複数あっても見分けられるよう、プロファイル名を添える
 pub(crate) fn headline(site: SiteId, profile: Option<&str>) -> String {
     match profile.map(str::trim).filter(|p| !p.is_empty()) {
@@ -84,7 +92,7 @@ pub(crate) fn show(app: &AppHandle, column: &ColumnId, site: SiteId, count: u32)
         .builder()
         .id(id)
         .title(headline(site, profile))
-        .body(format!("新着 {count} 件"))
+        .body(format!("{} {count} 件", count_label(site)))
         .show();
 }
 

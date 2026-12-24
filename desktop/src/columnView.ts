@@ -1,5 +1,6 @@
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { SiteId } from "./bindings/SiteId";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
 export type ColumnKind = "live" | "loading" | "suspended" | "discarded" | "login" | "failed";
@@ -47,3 +48,6 @@ export function columnLabel(c: Column, profileName: string): string {
 
 /** 通知を選べるか。X 以外は自分では一覧を更新しないので、自動更新がないと新着が分からない */
 export const canNotify = (c: Column): boolean => c.site === "x" || c.auto_refresh_secs !== null;
+
+/** 数えているもの。X は、X の「通知」に付く数字をそのまま使う */
+export const countLabel = (site: SiteId): string => (site === "x" ? "通知" : "新着");

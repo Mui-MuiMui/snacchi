@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
-import { refreshPage } from "../common/refresh";
-import { findPill, newItems, Received, stamps } from "./new-items";
+import { newItems, refresh } from "./new-items";
 import { layout } from "../common/layout-stub";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
@@ -164,8 +163,6 @@ describe("resolveAt", () => {
   });
 });
 
-const refresh = (doc: Document, opened: boolean) => refreshPage(doc, opened, findPill(doc));
-
 describe("newItems / refresh", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
@@ -174,13 +171,11 @@ describe("newItems / refresh", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("ピルがなければ 0、refresh は reload", () => {
-    expect(newItems(document)).toBe(0);
     expect(refresh(document, false)).toBe("reload");
   });
 
-  it("件数を数え、refresh で押す", () => {
+  it("refresh で押す", () => {
     document.body.innerHTML = '<div role="button"><span data-testid="pillLabel">12 件のポストを表示</span></div>';
-    expect(newItems(document)).toBe(12);
     let clicked = 0;
     document.querySelector("div")!.addEventListener("click", () => clicked++);
     expect(refresh(document, false)).toBe("done");
@@ -192,10 +187,8 @@ describe("newItems / refresh", () => {
     const pill = document.querySelector("div")!;
     pill.addEventListener("click", () => { throw new Error("押してはいけない"); });
     layout({ top: -80 });
-    expect(newItems(document)).toBe(0);
     expect(refresh(document, false)).toBe("reload");
     layout({ top: 60, visible: false });
-    expect(newItems(document)).toBe(0);
     expect(refresh(document, false)).toBe("reload");
   });
 
@@ -203,7 +196,6 @@ describe("newItems / refresh", () => {
     document.body.innerHTML = '<div role="button">3 件のポストを表示</div>';
     vi.stubGlobal("scrollY", 2000);
     expect(refresh(document, false)).toBe("busy");
-    expect(newItems(document)).toBe(3);
     vi.stubGlobal("scrollY", 0);
     expect(refresh(document, false)).toBe("done");
   });
@@ -235,32 +227,25 @@ describe("newItems / refresh", () => {
     expect(refresh(document, false)).toBe("done");
   });
 
-  it("投稿の番号で、新しさが分かる。番号のない広告などは NaN", () => {
-    document.body.innerHTML = `
-      <article><a href="/a/status/2071111111111111111"><time></time></a></article>
-      <article><a href="https://example.com/">広告</a></article>
-      <article><a href="/b/status/2071111122222222222"><time></time></a></article>`;
-    const [older, ad, newer] = stamps(document);
-    expect(newer).toBeGreaterThan(older!);
-    expect(ad).toBeNaN();
-  });
-
-  it("ホームの一覧で届いた投稿だけを、広告を除いて覚える", () => {
-    const received = new Received();
-    const entries = (...ids: string[]) => JSON.stringify({ entries: ids.map((entryId) => ({ entryId })) });
-    const from = (op: string, text: string) => received.onResponse(new URL(`https://x.com/i/api/graphql/abc/${op}?variables=x`), text);
-    from("HomeTimeline", entries("tweet-12", "promoted-tweet-99", "cursor-top-98"));
-    from("HomeLatestTimeline", entries("tweet-13", "tweet-12"));
-    from("UserTweets", entries("tweet-97"));
-    expect(received.stamps(window.location)).toEqual([12, 13]);
-    expect(received.stamps({ pathname: "/sample_01" } as Location)).toEqual([]);
-  });
-
-  it("件数のない文言は 1、英語の文言も読む", () => {
-    document.body.innerHTML = '<div role="button">新しいポストを表示</div>';
-    expect(newItems(document)).toBe(1);
+  it("英語の文言の部品も押す", () => {
     document.body.innerHTML = '<div role="button">Show 1,204 posts</div>';
-    expect(newItems(document)).toBe(1204);
+    expect(refresh(document, false)).toBe("done");
+  });
+
+  it("「通知」のリンクに付いた数字を読む", () => {
+    const link = (label: string, badge: string) => `<a href="/notifications" aria-label="${label}"><svg></svg>${badge}</a>`;
+    document.body.innerHTML = link("通知（未読の通知3件）", "<span>3</span>");
+    expect(newItems(document, 0)).toBe(3);
+    document.body.innerHTML = link("Notifications (1,204 unread notifications)", "");
+    expect(newItems(document, 0)).toBe(1204);
+  });
+
+  it("数字がなければ 0。読み込んだ直後とリンクがないときは、まだ分からない", () => {
+    document.body.innerHTML = '<a href="/notifications" aria-label="通知"></a><a href="/notifications/mentions">9</a>';
+    expect(newItems(document, 5_000)).toBeNull();
+    expect(newItems(document, 30_000)).toBe(0);
+    document.body.innerHTML = "";
+    expect(newItems(document, 30_000)).toBeNull();
   });
 });
 
@@ -290,7 +275,7 @@ describe("hookNetwork", () => {
       fetch: async () => new Response(body),
       XMLHttpRequest: window.XMLHttpRequest,
     } as unknown as Window & typeof globalThis;
-    hookNetwork(fakeWin, store, new Received());
+    hookNetwork(fakeWin, store);
     const res = await fakeWin.fetch("https://x.com/i/api/graphql/abc/HomeTimeline");
     expect(await res.text()).toBe(body);
     await new Promise((r) => setTimeout(r, 0));

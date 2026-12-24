@@ -5,7 +5,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countLabel, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -56,7 +56,7 @@ export function ColumnFrame({ column, profileName, status, notice, onCloseNotice
           <span className="spacer" />
           {chip && <span className="chip" data-tone={kind === "failed" ? "danger" : undefined}>{chip}</span>}
           {auto && <span className="chip chip-plain"><IconClock />{auto}</span>}
-          {newItems > 0 && <span className="chip chip-accent">新着 {newItems}</span>}
+          {newItems > 0 && <span className="chip chip-accent">{countLabel(column.site)} {newItems}</span>}
           <button className="icon-button" type="button" aria-label="カラムのメニュー" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><IconMore /></button>
         </div>
         <div className="column-url" role={notice ? (notice.failed ? "alert" : "status") : undefined} data-mode={progress ? "progress" : notice ? "notice" : "url"} data-failed={notice?.failed || undefined}>

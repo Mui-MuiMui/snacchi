@@ -33,6 +33,9 @@ enum class SiteId(
 
     /** 自分では一覧を更新しないサイト。自動更新がないと新着が分からない */
     val needsRefresh: Boolean get() = this != X
+
+    /** 数えているもの。X は、X の「通知」に付く数字をそのまま使う */
+    val countLabel: String get() = if (this == X) "通知" else "新着"
 }
 
 /** ログインの入口。サイトのホストの外にあるが、カラムの中で開く */
