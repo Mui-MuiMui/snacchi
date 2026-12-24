@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -6,6 +8,20 @@ plugins {
 
 // サイトに注入するアダプタ。Windows 版と同じものを使うので、先に `pnpm --filter @snacchi/adapters build` で作る
 val adapters = rootDir.resolve("../adapters/dist")
+
+// バージョンは Windows 版と同じ Cargo.toml の値を使う
+val appVersion = Regex("""(?m)^version = "(\d+)\.(\d+)\.(\d+)"""")
+    .find(rootDir.resolve("../desktop/src-tauri/Cargo.toml").readText())
+    ?.destructured
+    ?: error("Cargo.toml の version を x.y.z の形で読めません")
+
+// 配布用の鍵（docs/release.md）。CI は環境変数で、手元は android/local.properties で渡す
+val local = Properties().apply {
+    rootDir.resolve("local.properties").takeIf { it.exists() }?.reader()?.use(::load)
+}
+val releaseKeystore: String? = System.getenv("SNACCHI_KEYSTORE") ?: local.getProperty("snacchi.keystore")
+val releaseKeystorePassword: String? =
+    System.getenv("SNACCHI_KEYSTORE_PASSWORD") ?: local.getProperty("snacchi.keystore.password")
 
 android {
     namespace = "app.snacchi"
@@ -17,13 +33,24 @@ android {
         applicationId = "app.snacchi"
         minSdk = 31 // AVIF を OS だけで読める最初の版
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        val (major, minor, patch) = appVersion
+        versionCode = major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()
+        versionName = "$major.$minor.$patch"
+    }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = releaseKeystorePassword
+                keyAlias = "snacchi"
+                keyPassword = releaseKeystorePassword
+            }
+        }
     }
     buildTypes {
         release {
-            // 自分の端末に入れるだけなので、デバッグ用の鍵で署名する。配布するときは専用の鍵に変える
-            signingConfig = signingConfigs.getByName("debug")
+            // 配布用の鍵を渡していない PC では、デバッグ用の鍵で署名する。CI は署名を確かめてから配る
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures {
