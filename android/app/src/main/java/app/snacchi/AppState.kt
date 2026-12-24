@@ -322,6 +322,8 @@ class AppState(private val app: Application) : HostEvents {
         if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 
+    override fun allRead(column: Column) = Notifier.cancel(app, column.id)
+
     override fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>) =
         screen?.chooseFiles(params, done) ?: false
 
