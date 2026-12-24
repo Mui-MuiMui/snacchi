@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::workspace::Column;
 
 /// 新着を確かめる間隔
-pub const CHECK_EVERY: Duration = Duration::from_secs(30);
+pub const CHECK_EVERY: Duration = Duration::from_secs(10);
 
 /// 自動更新か通知がオンのカラム。動かし続けるので、休止も破棄もしない（`lifecycle::step` の `pinned`）
 pub fn pinned(c: &Column) -> bool {
@@ -279,7 +279,7 @@ mod tests {
                 }
             }
         }
-        assert!(refreshes >= 9, "{refreshes}");
+        assert!(refreshes >= 6, "{refreshes}"); // 確認と交互になっても、10 秒に 1 度は試す
         assert!(checks >= 3, "{checks}");
     }
 
@@ -314,14 +314,14 @@ mod tests {
         let t0 = Instant::now();
         let mut t = Timer::default();
         due(&mut t, None, true, true, t0);
-        assert_eq!(due(&mut t, None, true, true, at(t0, 29)), vec![]);
+        assert_eq!(due(&mut t, None, true, true, at(t0, 9)), vec![]);
         assert_eq!(
-            due(&mut t, None, true, true, at(t0, 30)),
+            due(&mut t, None, true, true, at(t0, 10)),
             vec![Action::CheckNewItems]
         );
-        assert_eq!(due(&mut t, None, true, true, at(t0, 59)), vec![]);
+        assert_eq!(due(&mut t, None, true, true, at(t0, 19)), vec![]);
         assert_eq!(
-            due(&mut t, None, true, true, at(t0, 60)),
+            due(&mut t, None, true, true, at(t0, 20)),
             vec![Action::CheckNewItems]
         );
     }
