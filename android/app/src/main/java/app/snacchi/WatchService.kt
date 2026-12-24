@@ -43,7 +43,12 @@ class WatchService : Service() {
         /** 裏からは始められないので、画面が出ている間に呼ぶ。動いていれば始め直さない（払って消した常駐の通知が、また出るため） */
         fun sync(context: Context, on: Boolean) {
             val i = Intent(context, WatchService::class.java)
-            if (!on) context.stopService(i) else if (running) scheduleWake(context) else context.startForegroundService(i)
+            if (on) {
+                if (running) scheduleWake(context) else context.startForegroundService(i)
+            } else {
+                running = false // すぐにオンに戻されても始め直せるように、終わるのを待たない
+                context.stopService(i)
+            }
         }
 
         /** 次に起こす時刻を決める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある */

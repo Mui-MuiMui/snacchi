@@ -48,6 +48,6 @@ class Scheduler {
     }
 
     companion object {
-        const val CHECK_EVERY_MS = 30_000L
+        const val CHECK_EVERY_MS = 10_000L
     }
 }

@@ -206,7 +206,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
                 }
             }
             Text(app.workspace.profileOf(current)?.name ?: "", Modifier.weight(1f).padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Badge(app.host(current).state.newItems)
+            Badge(current.site, app.host(current).state.newItems)
             IconButton(onMenu) { GlyphIcon(Glyph.More, "メニュー") }
         }
     }
@@ -227,10 +227,10 @@ private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun Badge(count: Int) {
+private fun Badge(site: SiteId, count: Int) {
     if (count <= 0) return
     val p = LocalPalette.current
-    Text("新着 $count", Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Text("${site.countLabel} $count", Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */
@@ -272,7 +272,7 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         SiteMark(c.site, 26.dp)
                         Text(app.workspace.profileOf(c)?.name ?: "", Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Badge(host.state.newItems)
+                        Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }
                     }
                     NoticeBar(host)

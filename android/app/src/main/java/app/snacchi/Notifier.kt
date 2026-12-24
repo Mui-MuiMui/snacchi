@@ -17,7 +17,7 @@ object Notifier {
     fun show(context: Context, column: Column, profile: String?, count: Int) {
         val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
             .setContentTitle(listOfNotNull(column.site.label, profile).joinToString(" "))
-            .setContentText("新着 $count")
+            .setContentText("${column.site.countLabel} $count")
             .setContentIntent(open(context, column.id))
             .setAutoCancel(true)
             .build()
@@ -31,6 +31,7 @@ object Notifier {
     fun watching(context: Context): Notification = builder(context, WATCH, "新着チェック中の表示", NotificationManager.IMPORTANCE_MIN)
         .setContentTitle("新着チェック中")
         .setContentIntent(open(context, null))
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) // 何も言わないと、OS が 10 秒遅らせる
         .build()
 
     private fun builder(context: Context, id: String, name: String, importance: Int): Notification.Builder {
