@@ -61,6 +61,25 @@ class CoreTest {
         assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
     }
 
+    @Test fun postPages() {
+        val posts = listOf(
+            "https://x.com/a/status/1", "https://x.com/a/status/1/photo/2",
+            "https://ch.dlsite.com/pommu/posts/12", "https://ch.dlsite.com/pommu/posts/12/images/1",
+            "https://chiact.net/posts/0d56fa02", "https://chiact.net/home?post=0d56fa02", "https://chiact.net/home?tab=a&post=0d56fa02",
+        )
+        val feeds = listOf("https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1")
+        assertEquals(posts, (posts + feeds).filter(::isPostPage))
+    }
+
+    /** Pommu と Chiact は、自動更新がオフなら新着が分からないので、通知のための常駐もしない */
+    @Test fun notifiesOnlyWhenNewItemsCanBeCounted() {
+        fun notifies(site: SiteId, refresh: Int?, on: Boolean) = Column("c1", site, "p1", site.home, autoRefreshSecs = refresh, notify = on).notifies
+        assertTrue(notifies(SiteId.X, null, true))
+        assertTrue(notifies(SiteId.Pommu, 60, true))
+        assertFalse(notifies(SiteId.Pommu, null, true))
+        assertFalse(notifies(SiteId.Pommu, 60, false))
+    }
+
     @Test fun refreshAndCheck() {
         val s = Scheduler()
         fun due(sec: Int, refresh: Int? = 60, ready: Boolean = true) = s.due(refresh, false, ready, sec * 1000L)

@@ -126,19 +126,26 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
-    fun tick(now: Long, suspendAfterSecs: Int, discardAfterSecs: Int) {
-        if (column.pinned) {
+    fun tick(now: Long, foreground: Boolean, suspendAfterSecs: Int, discardAfterSecs: Int) {
+        val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
+        if (column.notifies || (column.pinned && foreground)) {
             open()
             resume()
         } else {
             state.newItems = 0
-            val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
             if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
         }
         val w = web ?: return
         val ready = !state.loading && state.error == null && !paused
-        when (scheduler.due(column.autoRefreshSecs, column.notify && column.canNotify, ready, now)) {
-            Scheduler.Action.Refresh -> refresh(w)
+        val away = column.notifies && hidden >= suspendAfterSecs
+        if (away && ready && w.canGoBack() && isPostPage(state.url)) {
+            backToFeed(w)
+            return
+        }
+        // 自分で新着を出すサイトは、見ていない間は更新しない。更新すると、数える前に新着の表示が消える
+        val refreshSecs = column.autoRefreshSecs.takeUnless { showsNewItemsItself && hiddenSince != null }
+        when (scheduler.due(refreshSecs, column.notifies, ready, now)) {
+            Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
         }
@@ -151,27 +158,37 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             val n = raw?.toIntOrNull()
             if (n == null || n < 0 || w !== web) return@evaluateJavascript
             state.newItems = n
-            if (scheduler.observe(n, column.notify && column.canNotify)) events.newItems(column, n)
+            if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
         }
     }
 
-    /** アプリが裏に回ったとき。動かし続ける必要のないカラムは止める */
+    /** アプリが裏に回ったとき。新着を通知しないカラムは止める */
     fun appHidden() {
-        if (!column.pinned) pause()
+        if (!column.notifies) pause()
     }
 
-    private fun refresh(w: WebView) {
+    private val showsNewItemsItself get() = column.notifies && !column.site.needsRefresh
+
+    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
+    private fun backToFeed(w: WebView) = checkDraft { draft -> if (!draft && w === web && hiddenSince != null) w.goBack() }
+
+    /** `away`：しばらく見ていない。読んでいる途中でも、書きかけの文がなければ読み込み直す */
+    private fun refresh(w: WebView, away: Boolean) {
         w.evaluateJavascript(Adapter.REFRESH) { raw ->
             if (w !== web) return@evaluateJavascript
             when (raw) {
                 "\"done\"" -> state.newItems = 0
-                "\"busy\"" -> scheduler.postpone()
-                else -> {
-                    scheduler.refreshed()
-                    w.reload()
+                "\"busy\"" -> if (!away) scheduler.postpone() else checkDraft { draft ->
+                    if (draft || w !== web || hiddenSince == null) scheduler.postpone() else reloadToCount(w)
                 }
+                else -> reloadToCount(w)
             }
         }
+    }
+
+    private fun reloadToCount(w: WebView) {
+        scheduler.refreshed()
+        w.reload()
     }
 
     private fun pause() {
@@ -309,6 +326,10 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {
             if (events.inUse(column)) super.onProvideAutofillVirtualStructure(structure, flags)
         }
+
+        /** 自分で新着を出すサイトも、ページが隠れたと知ると新着を取りに行かないことがあるので、見えていることにする */
+        override fun onWindowVisibilityChanged(visibility: Int) =
+            super.onWindowVisibilityChanged(if (showsNewItemsItself) View.VISIBLE else visibility)
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)

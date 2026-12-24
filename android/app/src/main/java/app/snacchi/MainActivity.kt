@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     }
     private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) appState.setSaveFolder(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok && appState.notifying) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
+        if (!ok && appState.watching) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,8 +46,8 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
-            // 裏でも新着を確かめるカラムができたときと、通知をオンにしたときに、許可を聞く
-            LaunchedEffect(app.watching, app.notifying) { if (app.watching && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            // 通知をオンにしたときに、許可を聞く
+            LaunchedEffect(app.watching) { if (app.watching && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
             SnacchiTheme(dark) { MainScreen(app) }
         }
     }
