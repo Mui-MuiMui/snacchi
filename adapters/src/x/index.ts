@@ -4,6 +4,7 @@ import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
+import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
 import { newItems, refresh } from "./new-items";
 import { resolveAt } from "./resolve";
@@ -23,6 +24,7 @@ export function install(win: Window & typeof globalThis): void {
   const store = new PostStore();
   const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
+  const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
   hookNetwork(win, store);
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
@@ -32,6 +34,7 @@ export function install(win: Window & typeof globalThis): void {
     refresh: () => refresh(win.document, opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
+    columnsMoving,
   };
 }
 

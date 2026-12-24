@@ -3,6 +3,7 @@ import tokens from "../../../design/tokens.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { Shell } from "../state/useShell";
+import { useColumnScroll } from "../state/useColumnScroll";
 import { useLayoutReport } from "../state/useLayoutReport";
 import { getBackend } from "../ipc";
 import { ColumnFrame } from "./ColumnFrame";
@@ -14,7 +15,7 @@ const { min: WIDTH_MIN, max: WIDTH_MAX } = tokens.size["column-width"];
 const DRAG_START_PX = 5;
 
 /**
- * 横に並ぶカラムの列。サイトの上のホイールはサイト内のスクロールに使うので、横スクロールはヘッダーの上のホイールで受ける。
+ * 横に並ぶカラムの列。横スクロールは、ヘッダーの上のホイールと、サイトの上の横のホイール（`scroll_columns`）で受ける。
  * 幅変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows では
  * `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。ポインタをキャプチャするので、
  * サイトの WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。
@@ -27,12 +28,13 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
   const move = useRef<((ev: React.PointerEvent<HTMLElement>) => void) | null>(null);
   useLayoutReport(scroller, columns.map((c) => `${c.id}:${c.width_px}`).join(","), visible);
 
+  const scrollColumns = useColumnScroll(scroller);
   const onWheel = useCallback(
     (e: React.WheelEvent<HTMLElement>) => {
       if (!(e.target as Element).closest(".column-header")) return;
-      scroller.current?.scrollBy({ left: e.deltaY || e.deltaX });
+      scrollColumns(e.deltaY || e.deltaX);
     },
-    [scroller],
+    [scrollColumns],
   );
   const navigate = useCallback(
     (id: ColumnId, action: Parameters<Awaited<ReturnType<typeof getBackend>>["navigate"]>[1]) =>

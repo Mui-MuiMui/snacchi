@@ -6,6 +6,7 @@ import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
+import { handOverWheel } from "../common/wheel";
 import { pagePostUuid, resolveAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -33,6 +34,7 @@ export function install(win: Window & typeof globalThis): void {
   const unread = new Unread(win, stamps, () => win.location.pathname); // 右クリックを止める前に置く
   const opened = watchOpened(win, pagePostUuid);
   takeBackRightClick(win);
+  const columnsMoving = handOverWheel(win, () => false);
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
@@ -44,6 +46,7 @@ export function install(win: Window & typeof globalThis): void {
     refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, false), // 画像の表示はダイアログなので、触れた場所で分かる
+    columnsMoving,
   };
 }
 

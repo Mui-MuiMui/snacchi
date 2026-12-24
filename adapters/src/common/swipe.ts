@@ -26,6 +26,12 @@ function movesSideways(win: Window, e: Element): boolean {
   // 「横の動きは自分で使う」という宣言（pan-y だけ、none など）
   const touch = s.touchAction || "auto";
   if (touch !== "auto" && touch !== "manipulation" && !/pan-(x|left|right)/.test(touch)) return true;
+  return scrollsSideways(win, e);
+}
+
+// 横にはみ出した中身を送る部品か（複数の画像、タブの列など）。端まで送ってあっても、そうとみなす
+export function scrollsSideways(win: Window, e: Element): boolean {
+  const s = win.getComputedStyle(e);
   if (e.scrollWidth <= e.clientWidth + SLACK) return false;
   if (/auto|scroll/.test(s.overflowX)) return true;
   // はみ出した中身を transform で送る作り
