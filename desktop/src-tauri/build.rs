@@ -13,5 +13,10 @@ fn main() {
             file.display()
         );
     }
-    tauri_build::build()
+    // Tauri の既定のマニフェストに、対応する Windows の印（supportedOS）を足したもの。
+    // これがないと、子ウィンドウに WS_EX_LAYERED を付けられない（src/site_host/cover.rs）
+    let windows = tauri_build::WindowsAttributes::new()
+        .app_manifest(include_str!("windows-app-manifest.xml"));
+    tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+        .expect("tauri-build が失敗しました");
 }
