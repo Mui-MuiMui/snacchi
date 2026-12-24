@@ -1,6 +1,6 @@
 //! サイトごとの決まりごと：最初に開く URL、アダプタが返す URL のホストの許可リスト（architecture.md §3）。
 //!
-//! Pommu（#8）と Chiact（#9）のホストは実サイトで確かめた値。
+//! Pommu と Chiact のホストは実サイトで確かめた値。
 
 use super::SiteId;
 
