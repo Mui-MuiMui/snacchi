@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
+import app.snacchi.site.outsideHost
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
@@ -79,6 +80,20 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
             Text(notice.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, fontSize = 13.sp)
             if (notice.failed) IconButton({ host.state.notice = null }) { GlyphIcon(Glyph.Close, "閉じる", Modifier.size(18.dp)) }
         }
+    }
+}
+
+/**
+ * ヘッダーの名前。サイトの外にいる間だけ、いまのホストを下に添える（偽のログイン画面に気づけるように）。
+ * 入りきらないときは前を省く。本当の持ち主は、ホスト名の終わりで分かる
+ */
+@Composable
+fun HeaderName(name: String, host: ColumnHost, modifier: Modifier) {
+    val out = outsideHost(host.column.site, host.state.url)
+        ?: return Text(name, modifier, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(modifier) {
+        Text(name, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(out, color = LocalPalette.current.textMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
     }
 }
 
