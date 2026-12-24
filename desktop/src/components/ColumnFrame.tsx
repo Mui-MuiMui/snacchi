@@ -31,7 +31,7 @@ type Props = {
 const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 分ごと"], [300, "5 分ごと"], [900, "15 分ごと"]];
 
 /** 範囲は `workspace/model.rs` の `ZOOM_MIN`・`ZOOM_MAX` と同じ */
-const ZOOM = { min: 50, max: 300, step: 10 };
+const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
 
@@ -74,6 +74,9 @@ export function ColumnFrame({ column, profileName, status, notice, onCloseNotice
               <button className="icon-button small" type="button" aria-label="進む" disabled={!status?.can_go_forward} onClick={() => onNavigate({ type: "forward" })}><IconForward /></button>
               <button className="icon-button small" type="button" aria-label="再読み込み" onClick={() => onNavigate({ type: "reload" })}><IconReload /></button>
               <span className="url-text" title={url}>{displayUrl(url)}</span>
+              {column.zoom_percent !== ZOOM.default && (
+                <button className="url-zoom" type="button" title="100% に戻す" aria-label={`拡大率 ${column.zoom_percent}%。押すと 100% に戻す`} onClick={() => onApply({ type: "set_column_zoom", id: column.id, percent: ZOOM.default })}>{column.zoom_percent}%</button>
+              )}
             </>
           )}
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label="読み込み中" />}
