@@ -57,6 +57,9 @@ object Adapter {
     const val HAS_DRAFT = "(() => { $HAVE try { return ok && a.hasDraft() === true; } catch (e) { return false; } })()"
     const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
     const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
+    const val DRAWN = "(() => { $HAVE try { return ok ? a.drawn() : null; } catch (e) { return null; } })()"
+
+    fun parseDrawn(raw: String?): Drawn? = runCatching { json.decodeFromString<Drawn?>(raw ?: "null") }.getOrNull()
 
     fun parseResolve(expected: SiteId, text: String): Resolved {
         try {
