@@ -28,8 +28,8 @@ object Notifier {
         context.getSystemService(NotificationManager::class.java).cancel(columnId, 1)
 
     /** 常駐サービスの通知。OS の決まりで出す */
-    fun watching(context: Context): Notification = builder(context, WATCH, "新着通知のための動作中表示", NotificationManager.IMPORTANCE_MIN)
-        .setContentTitle("新着通知のため動作中")
+    fun watching(context: Context): Notification = builder(context, WATCH, "新着チェック中の表示", NotificationManager.IMPORTANCE_MIN)
+        .setContentTitle("新着チェック中")
         .setContentIntent(open(context, null))
         .build()
 
