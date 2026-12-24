@@ -13,7 +13,7 @@ export function watchOpened(win: Window, postOf: (loc: Location) => string | nul
 }
 
 // 画面の真ん中に、ページ全体を覆うものかダイアログが出ているか。URL を変えずに開く画像や投稿欄のため
-function isCovered(win: Window): boolean {
+export function isCovered(win: Window): boolean {
   const hit = win.document.elementFromPoint(win.innerWidth / 2, win.innerHeight / 2);
   if (hit?.closest(OVERLAY)) return true;
   for (let e = hit; e && e !== win.document.body; e = e.parentElement) {

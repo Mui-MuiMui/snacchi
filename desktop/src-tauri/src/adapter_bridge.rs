@@ -131,6 +131,25 @@ enum RawKind {
     Video,
 }
 
+/// 1 つのメッセージで動かせる幅。ホイールの 1 目盛りは 100 前後
+const MAX_SCROLL_DX: f64 = 2000.0;
+
+/// ページから届いたメッセージ（`protocol.ts` の `ScrollColumns`）を読む。サイトのスクリプトも送れるので、
+/// 受け付けるのは「カラムを横に動かす幅」だけにする
+pub fn parse_scroll(json: &str) -> Option<f64> {
+    #[derive(Deserialize)]
+    #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+    enum Message {
+        ScrollColumns { dx: f64 },
+    }
+    let Message::ScrollColumns { dx } = serde_json::from_str(json).ok()?;
+    (dx.is_finite() && dx != 0.0).then(|| dx.clamp(-MAX_SCROLL_DX, MAX_SCROLL_DX))
+}
+
+/// ほかのカラムの上で始まった横スクロールが続いていることを、ページに知らせる
+pub const COLUMNS_MOVING_SCRIPT: &str =
+    "(() => { try { window.__snacchi?.columnsMoving(); } catch (e) {} })()";
+
 /// `resolveAt` の結果を検査して型にする。`expected` はそのカラムのサイト
 pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeError> {
     let value: serde_json::Value =
@@ -349,6 +368,22 @@ mod tests {
         assert_eq!(parse_status(r#"{"account":null}"#), PageStatus::default());
         assert_eq!(parse_status("not json"), PageStatus::default());
         assert_eq!(parse_status("[]"), PageStatus::default());
+    }
+
+    #[test]
+    fn scroll_messages_carry_only_a_bounded_distance() {
+        let parse =
+            |dx: Value| parse_scroll(&json!({"type": "scroll_columns", "dx": dx}).to_string());
+        assert_eq!(parse(json!(-120.5)), Some(-120.5));
+        assert_eq!(parse(json!(1e9)), Some(MAX_SCROLL_DX));
+        assert_eq!(parse(json!(0)), None);
+        assert_eq!(parse(json!("100")), None);
+        assert_eq!(parse_scroll(r#"{"type":"open","dx":1}"#), None);
+        assert_eq!(
+            parse_scroll(r#"{"type":"scroll_columns","dx":1,"url":"x"}"#),
+            None
+        );
+        assert_eq!(parse_scroll("100"), None);
     }
 
     #[test]

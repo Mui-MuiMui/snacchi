@@ -3,7 +3,7 @@
 //! WebView は 1 つの環境（`env`）を共有し、プロファイルの名前だけで Cookie が分かれる。
 //! サイト用の WebView には Tauri の IPC を入れない（このファイルは Tauri の WebView を作らない。
 //! `AddScriptToExecuteOnDocumentCreated` で入れるのはアダプタだけ）。
-//! ページから WebView2 へのメッセージ（`chrome.webview.postMessage`）も受け付けない。
+//! ページから WebView2 へのメッセージ（`chrome.webview.postMessage`）は、カラムの横スクロールの幅だけを受け付ける。
 
 use url::Url;
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -15,7 +15,7 @@ use windows::{
     },
 };
 
-use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
+use crate::adapter_bridge::{parse_scroll, parse_status, STATUS_SCRIPT};
 use crate::lifecycle::Lifecycle;
 use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
@@ -154,7 +154,11 @@ unsafe fn configure(
         })?;
 
         let settings = wv.Settings()?;
-        settings.SetIsWebMessageEnabled(false)?;
+        settings.SetIsWebMessageEnabled(true)?;
+        // 横に払う動きはカラムを動かすのに使う。同時に前のページへ戻らないようにする
+        if let Ok(s) = settings.cast::<ICoreWebView2Settings6>() {
+            s.SetIsSwipeNavigationEnabled(false)?;
+        }
         settings.SetAreHostObjectsAllowed(false)?;
         settings.SetIsStatusBarEnabled(false)?;
         settings.SetAreDevToolsEnabled(cfg!(debug_assertions))?;
@@ -216,6 +220,22 @@ unsafe fn configure(
                         if wv.DocumentTitle(&mut p).is_ok() {
                             let title = take_pwstr(p);
                             update_page(&id, generation, |page| page.title = title);
+                        }
+                    }
+                    Ok(())
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_WebMessageReceived(
+            &WebMessageReceivedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |_, args| {
+                    if let Some(args) = args {
+                        let mut p = PWSTR::null();
+                        args.WebMessageAsJson(&mut p)?;
+                        if let Some(dx) = parse_scroll(&take_pwstr(p)) {
+                            super::scroll_columns(&id, generation, dx);
                         }
                     }
                     Ok(())

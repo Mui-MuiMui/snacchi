@@ -6,6 +6,7 @@ import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
+import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
 import { resolveAt } from "./resolve";
 import { PostStore } from "./store";
@@ -27,6 +28,7 @@ export function install(win: Window & typeof globalThis): void {
   const unread = new Unread(win, () => timeline.stamps(), feed); // 右クリックを止める前に置く
   const opened = watchOpened(win, postOf);
   takeBackRightClick(win);
+  const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
   hookNetwork(win, store, timeline);
 
   // 最初の描画に埋め込まれた投稿は API を通らないので、描画後に埋め込みのデータから読む
@@ -56,6 +58,7 @@ export function install(win: Window & typeof globalThis): void {
     refresh: () => unread.refresh(opened()),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
+    columnsMoving,
     drawn: () => drawn(win),
   };
 }

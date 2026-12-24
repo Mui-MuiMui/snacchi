@@ -21,6 +21,9 @@ export type ResolveResult =
 // done: サイトの操作で更新した。reload: アプリが再読み込みする。busy: いまは更新しない（読んでいる途中、投稿や画像を開いている、書きかけ）。すぐにまた聞く
 export type RefreshResult = "done" | "reload" | "busy";
 
+// アダプタからアプリに送る、ただ 1 つのメッセージ（Windows の chrome.webview.postMessage）。dx は CSS ピクセル
+export type ScrollColumns = { type: "scroll_columns"; dx: number };
+
 // 画面に出ている中身の量。page: ページの見分け（読み込み直すと変わる）。amount: 文や画像の量（0 なら空）
 export interface Drawn {
   page: number;
@@ -36,5 +39,6 @@ export interface AdapterApi {
   refresh(): RefreshResult;
   hasDraft(): boolean; // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean; // その場所の横の動きを、サイトが使わないか。座標は CSS ピクセル
+  columnsMoving(): void; // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
 }

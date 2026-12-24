@@ -12,6 +12,8 @@ pub mod event {
     pub const COLUMN_STATUS: &str = "column_status";
     pub const FOCUS_COLUMN: &str = "focus_column";
     pub const CONFIRM_OPEN: &str = "confirm_open";
+    /// 中身はカラムの列を横に動かす幅（枠の UI の CSS ピクセル）
+    pub const SCROLL_COLUMNS: &str = "scroll_columns";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
 }

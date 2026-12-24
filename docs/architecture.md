@@ -41,6 +41,7 @@ snacchi/
 - サイトのページに IPC の入口を作らずに済む。push 方式だと、サイト側の JS（X のスクリプトなど）も同じ入口を呼べてしまう
 - 右クリックや長押しはアプリ側で受けて、その座標をアダプタに渡す。投稿の上にボタンを注入する方式は、push が必要になるので採らない
 - 制約：`ExecuteScript` は Promise を待たない。**アダプタの関数はすべて同期にする**。ネットワークが要る情報（X の動画の URL など）は、ページが読み込んだ API の応答をアダプタが横取りしてためておき、そこから返す
+- **例外（Windows の横スクロールだけ）**：サイトの上の横のホイールは、その場でページが受け取り、アプリには届かない。アプリから聞きに行く形では間に合わないので、アダプタが `chrome.webview.postMessage` で動かす幅を送る（#66）。サイトのスクリプトも同じ入口を呼べるので、アプリは `{ type: "scroll_columns", dx: 数値 }` だけを受け付け、幅にも上限を付ける（`adapter_bridge::parse_scroll`）。悪用されてもカラムの列が横に動くだけで、ほかの操作には使えない
 
 ### 2.2 Windows のサイト用 WebView：webview2-com で直接作る
 
@@ -101,7 +102,8 @@ snacchi/
 - ダイアログ（カラムの追加、設定）を開いている間は、サイト用の WebView を隠す
 - カラムのメニューは、サイトの WebView に穴を開けて見せる（§2.2.1）。影は穴の外に出るので見えない
 - 右クリックメニューは WebView2 の標準メニュー（Chromium のもの）に snacchi の項目を足す。見た目は Chromium のまま
-- カラムの横スクロールは、ヘッダー上のホイール、下部のスクロールバー、サイドバーで操作する。サイトの上のホイールはサイト内の縦スクロールに使う
+- カラムの横スクロールは、ヘッダー上のホイール、サイトの上の横のホイール（Shift＋ホイール、タッチパッドも）、下部のスクロールバー、サイドバーで操作する。サイトの上の縦のホイールはサイト内のスクロールに使う
+- サイトの上の横のホイールを誰が使うかは、アダプタ（`adapters/src/common/wheel.ts`）が決める。横に送れる部品（X の複数画像など）の上と、画像やダイアログを開いている間はサイトのもの。端まで送ってあってもカラムは動かさない。それ以外はカラムを動かす。ひと続きの動きの途中では変えず、カラムが動いてポインタの下に来たほかのカラムにも `columnsMoving()` で知らせる
 - 例外として、再読み込みの間だけ、前の画面の写しをサイトの上に重ねる（`site_host/cover.rs`）。サイトは読み込み直すと、文や画像を描くまで真っ白か仮の灰色の箱だけになるため。枠の UI ではなく、帯の中の子ウィンドウ（`WS_EX_LAYERED`）に描く。この種類の子ウィンドウには、マニフェストの `supportedOS` が要る（`windows-app-manifest.xml`）
   - 外すのは、新しいページにアダプタの `drawn()` が前の 7 割の中身を数えたとき、4 秒たったとき、カラムに触ったとき
   - 写しが 0.7 秒ほどで撮れなければ、重ねずに再読み込みする。最初に開くときやリンクで移るときは重ねない
@@ -139,6 +141,7 @@ export interface AdapterApi {
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
+  columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
@@ -269,10 +272,11 @@ impl Workspace {
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | Rust → UI | `workspace_changed` | ワークスペースが変わった |
 | Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数、アカウント名、ログイン中か、読み込みの失敗 |
+| Rust → UI | `scroll_columns` | サイトの上の横スクロールで、カラムの列を動かす幅（px） |
 | Rust → UI | `notice` | トーストに出す文（カラム ID 付き） |
 | Rust → UI | `download_progress` | 動画などの進み具合 |
 
-サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。サイト用の WebView は Tauri の WebView ではなく webview2-com で作るので、Tauri の初期化スクリプトも入らない。ページから WebView2 へのメッセージ（`IsWebMessageEnabled`）とホストオブジェクトも切ってある。
+サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。サイト用の WebView は Tauri の WebView ではなく webview2-com で作るので、Tauri の初期化スクリプトも入らない。ホストオブジェクトも切ってある。ページから WebView2 へのメッセージは、横スクロールの幅だけを受け付ける（§2.1）。
 
 - `column_status` の `lifecycle`：まだ 1 度も開いていないカラムは、見えていれば `live`（読み込み中）、見えていなければ `suspended`（見える位置に来たら開く）で知らせる。`discarded` は開いたあとに破棄したものだけ
 - 読み込みに失敗している間（`load_error` が空でない間）は WebView を隠して、枠の UI の失敗の表示と再試行ボタンを見せる

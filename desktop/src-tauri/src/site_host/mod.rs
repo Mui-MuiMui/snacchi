@@ -33,8 +33,12 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow};
+use windows::{
+    core::HSTRING,
+    Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow},
+};
 
+use crate::adapter_bridge::COLUMNS_MOVING_SCRIPT;
 use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
@@ -539,6 +543,32 @@ fn reopen(id: &ColumnId) {
     drive(id, LifecycleEvent::Shown);
     view::create(id);
     emit_status(id);
+}
+
+/// サイトの上の横スクロールで、カラムの列を動かす。ポインタの下に来るほかのカラムにも、動いている途中だと知らせる
+fn scroll_columns(id: &ColumnId, generation: u64, dx: f64) {
+    let job = with(|h| {
+        let from = h.entry(id)?;
+        if !from.applied_visible || from.view()?.generation != generation {
+            return None;
+        }
+        // ページの CSS ピクセルは、カラムの拡大率の分だけ枠の UI と違う
+        let dx = dx * f64::from(from.column.zoom_percent) / 100.0;
+        let others: Vec<_> = h
+            .entries
+            .iter()
+            .filter(|e| e.applied_visible && &e.column.id != id)
+            .filter_map(|e| e.view().map(|v| v.wv.clone()))
+            .collect();
+        Some((h.app.clone()?, dx, others))
+    });
+    let Some((app, dx, others)) = job else { return };
+    let _ = app.emit(event::SCROLL_COLUMNS, dx);
+    for wv in others {
+        unsafe {
+            let _ = wv.ExecuteScript(&HSTRING::from(COLUMNS_MOVING_SCRIPT), None);
+        }
+    }
 }
 
 /// 枠の UI がクリックされた。最小化から戻したときに、サイトへ入力先を戻さない

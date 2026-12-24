@@ -16,6 +16,8 @@ export type ShellEvents = {
   notice: Notice;
   focus_column: ColumnId;
   confirm_open: ConfirmOpen;
+  /** サイトの上の横スクロール。カラムの列を動かす幅（px） */
+  scroll_columns: number;
   download_progress: DownloadProgress;
 };
 
