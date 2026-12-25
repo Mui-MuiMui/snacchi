@@ -17,6 +17,9 @@ class ColumnState {
     var canGoForward by mutableStateOf(false)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+
+    /** 通信の失敗のあと、自動で読み込み直している */
+    var reconnecting by mutableStateOf(false)
     var newItems by mutableIntStateOf(0)
     var notice by mutableStateOf<Notice?>(null)
     var progress by mutableStateOf<Progress?>(null)
