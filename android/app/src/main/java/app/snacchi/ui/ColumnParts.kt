@@ -121,7 +121,13 @@ fun SiteBody(host: ColumnHost, visible: Boolean, modifier: Modifier = Modifier) 
             ) { it.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE }
         }
         if (!visible) return@Box
-        if (host.state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        // WebView が出すエラーのページを隠す
+        if (host.state.reconnecting) {
+            Box(Modifier.fillMaxSize().background(LocalPalette.current.surface).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
+                Text("つなぎ直しています…", color = LocalPalette.current.textMuted, fontSize = 13.sp)
+            }
+        }
+        if (host.state.loading || host.state.reconnecting) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         host.state.error?.let { error ->
             Column(Modifier.fillMaxSize().background(LocalPalette.current.surface).padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 GlyphIcon(Glyph.Warn, null, Modifier.size(32.dp), LocalPalette.current.textMuted)

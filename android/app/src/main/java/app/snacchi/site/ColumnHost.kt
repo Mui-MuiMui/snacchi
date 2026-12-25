@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
 import android.util.Log
@@ -68,6 +70,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
+    private val main = Handler(Looper.getMainLooper())
+    private val reconnect = Reconnect()
+    private val retry = Runnable { web?.reload() }
 
     fun update(column: Column) {
         this.column = column
@@ -78,9 +83,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** 見えているかどうか。見えたら、破棄していても開き直す */
     fun setVisible(visible: Boolean) {
         if (visible) {
+            val back = hiddenSince != null
             hiddenSince = null
             open()
             resume()
+            if (back && (state.reconnecting || reconnect.gaveUp)) reconnectNow()
         } else if (hiddenSince == null) {
             hiddenSince = SystemClock.elapsedRealtime()
         }
@@ -97,6 +104,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     fun navigate(url: String) {
         state.error = null
+        stopReconnecting()
         web?.loadUrl(url) ?: open()
     }
 
@@ -107,6 +115,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     fun reload() {
         state.error = null
+        stopReconnecting()
         // 裏で作ったページなどは、いまの画面で作り直す（入力補助が効くように）
         if (web != null && builtFor !== events.screen()) destroy()
         web?.let(cover::reload) ?: open()
@@ -125,6 +134,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         web = null
         zoom = null
         cover.lift()
+        stopReconnecting()
         (w.parent as? ViewGroup)?.removeView(w)
         w.destroy()
         state.generation++
@@ -143,7 +153,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
         }
         val w = web ?: return
-        val ready = !state.loading && state.error == null && !paused
+        if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
+        val ready = !state.loading && state.error == null && !state.reconnecting && !paused
         val away = column.notifies && hidden >= suspendAfterSecs
         if (away && ready && w.canGoBack() && isPostPage(state.url)) {
             backToFeed(w)
@@ -196,6 +207,21 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private fun reloadToCount(w: WebView) {
         scheduler.refreshed()
         cover.reload(w)
+    }
+
+    /** はじめから試し直す */
+    private fun reconnectNow() {
+        stopReconnecting()
+        state.error = null
+        state.reconnecting = true
+        retry.run()
+    }
+
+    /** 読み込めたか、もう試さなくてよい */
+    private fun stopReconnecting() {
+        main.removeCallbacks(retry)
+        reconnect.reset()
+        state.reconnecting = false
     }
 
     private fun pause() {
@@ -350,16 +376,26 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     private inner class Client : WebViewClient() {
+        /** いまの読み込みが失敗したか。失敗したときも、WebView はエラーのページを「読み込み終えた」と知らせる */
+        private var failed = false
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
             request.isForMainFrame && divert(request.url.toString(), request.hasGesture())
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             state.loading = true
             state.error = null
+            failed = false
+            main.removeCallbacks(retry)
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            if (!failed) stopReconnecting()
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             state.loading = false
+            if (!failed) stopReconnecting()
             scheduler.refreshed() // 起動したときと手動の再読み込みのあとも、間隔を待たずに数える
         }
 
@@ -373,8 +409,13 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
+            failed = true
             state.loading = false
-            state.error = error.description.toString()
+            val wait = if (Reconnect.canRecover(error.errorCode)) reconnect.failed(SystemClock.elapsedRealtime()) else null
+            Log.i("snacchi", "${column.site.id} load failed: ${error.description} (${error.errorCode}) retry=$wait")
+            main.removeCallbacks(retry)
+            state.reconnecting = wait != null
+            if (wait != null) main.postDelayed(retry, wait) else state.error = error.description.toString()
         }
 
         /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
