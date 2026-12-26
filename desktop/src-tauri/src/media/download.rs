@@ -4,6 +4,7 @@
 //! - `<保存先>.part` に書いてから本名へ置き換える。失敗したら `.part` を消す。やり直しても結果は同じ
 //! - 転送は、サイトごとに決めたホストへだけついていく（`redirect_hosts`）。Cookie と Referer は転送先に送らない
 
+use crate::lang::tr;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -38,17 +39,17 @@ pub enum DownloadOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DownloadError {
-    #[error("サーバーが {0} を返しました")]
+    #[error("{}", tr!("サーバーが {0} を返しました", "the server returned {0}", .0))]
     Status(u16),
-    #[error("通信に失敗しました（{0}）")]
+    #[error("{}", tr!("通信に失敗しました（{0}）", "network error ({0})", .0))]
     Network(String),
-    #[error("ファイルに書き込めませんでした（{0}）")]
+    #[error("{}", tr!("ファイルに書き込めませんでした（{0}）", "couldn’t write the file ({0})", .0))]
     Io(String),
-    #[error("通信が途中で切れました")]
+    #[error("{}", tr("通信が途中で切れました", "the connection was interrupted"))]
     Truncated,
-    #[error("動画を mp4 に変換できませんでした（{0}）")]
+    #[error("{}", tr!("動画を mp4 に変換できませんでした（{0}）", "couldn’t convert the video to MP4 ({0})", .0))]
     Remux(String),
-    #[error("画像を PNG に変換できませんでした（{0}）")]
+    #[error("{}", tr!("画像を PNG に変換できませんでした（{0}）", "couldn’t convert the image to PNG ({0})", .0))]
     Convert(String),
 }
 

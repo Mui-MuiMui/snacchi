@@ -3,6 +3,7 @@ import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
+import type { Lang } from "./bindings/Lang";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
@@ -61,6 +62,8 @@ export interface Backend {
   exportSettings(): Promise<void>;
   /** 書き出したファイルを選んで読む。まだ何も変えない。選ばなかったときと、読めないとき（`notice` が届く）は null */
   pickSettingsFile(): Promise<PickedSettings | null>;
+  /** 設定が「OS に合わせる」のときの言語 */
+  getOsLang(): Promise<Lang>;
   getVersion(): Promise<string>;
   getUpdate(): Promise<UpdateState>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
@@ -95,6 +98,7 @@ async function tauriBackend(): Promise<Backend> {
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),
     pickSettingsFile: () => invoke<PickedSettings | null>("pick_settings_file"),
+    getOsLang: () => invoke<Lang>("get_os_lang"),
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),

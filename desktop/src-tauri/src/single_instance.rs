@@ -21,6 +21,7 @@ use windows::{
     },
 };
 
+use crate::lang::tr;
 use crate::launch;
 
 /// 起動の途中や終わりかけの相手を待つ時間
@@ -51,8 +52,11 @@ impl Instance {
             Claim::First(instance) => Some(instance),
             Claim::HandedOver => None,
             Claim::NoAnswer => {
-                let text = w!("起動中の snacchi が応答しないため、開けませんでした");
-                unsafe { MessageBoxW(None, text, w!("snacchi"), MB_ICONWARNING) };
+                let text = HSTRING::from(tr(
+                    "起動中の snacchi が応答しないため、開けませんでした",
+                    "Couldn’t open snacchi because the copy already running isn’t responding.",
+                ));
+                unsafe { MessageBoxW(None, &text, w!("snacchi"), MB_ICONWARNING) };
                 None
             }
         }

@@ -14,6 +14,7 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostRef
 import app.snacchi.site.Progress
 import app.snacchi.site.unquote
+import app.snacchi.tr
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
 import java.io.File
@@ -50,7 +51,7 @@ class Saver(private val app: Context) {
 
     private companion object {
         const val MAX_REDIRECTS = 3
-        const val UNWRITABLE = "保存先のフォルダに書き込めません。設定で選び直してください"
+        val UNWRITABLE get() = tr("保存先のフォルダに書き込めません。設定で選び直してください", "Can’t write to the save folder. Choose it again in Settings.")
     }
 
     /** 頼まれている保存がすべて終わってから、メインスレッドで呼ぶ */
@@ -77,9 +78,9 @@ class Saver(private val app: Context) {
                 }
                 Notice(summary(media.size, saved, lastName))
             } catch (e: TemplateException) {
-                Notice("ファイル名の形式が使えません（${e.message}）", failed = true)
+                Notice(tr("ファイル名の形式が使えません（${e.message}）", "This file name format can’t be used (${e.message})"), failed = true)
             } catch (e: SaveException) {
-                Notice("保存できませんでした：${e.message}：$lastName", failed = true)
+                Notice(tr("保存できませんでした：${e.message}：$lastName", "Couldn’t save $lastName: ${e.message}"), failed = true)
             } catch (_: SecurityException) {
                 // 許可が取り消された、フォルダが消えた、SD カードが抜かれたなど
                 Notice(UNWRITABLE, failed = true)
@@ -88,7 +89,7 @@ class Saver(private val app: Context) {
             } catch (_: IllegalArgumentException) {
                 Notice(UNWRITABLE, failed = true)
             } catch (e: IOException) {
-                Notice("保存できませんでした：通信か書き込みに失敗しました（${e.message}）：$lastName", failed = true)
+                Notice(tr("保存できませんでした：通信か書き込みに失敗しました（${e.message}）：$lastName", "Couldn’t save $lastName: network or write error (${e.message})"), failed = true)
             }
             main.post {
                 host.state.progress = null
@@ -115,7 +116,7 @@ class Saver(private val app: Context) {
         val resolver = app.contentResolver
         val uri = to.create(path, video)
         try {
-            (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書き込めません")).use { out ->
+            (resolver.openOutputStream(uri) ?: throw SaveException(tr("保存先に書き込めません", "can’t write to the save folder"))).use { out ->
                 when {
                     bytes == null -> download(profile, post, m, out, progress)
                     toPng -> writePng(bytes, out)
@@ -133,7 +134,7 @@ class Saver(private val app: Context) {
     /** 断片を順に取ってつなぎ、mp4 に詰め替える。全体の大きさは、取り終えるまで分からない */
     private fun storeHls(to: Destination, profile: String, post: PostRef, m: MediaRef, path: String, onProgress: (Long) -> Unit): Boolean {
         val list = java.io.ByteArrayOutputStream().also { download(profile, post, m, it) { _, _ -> } }.toString("UTF-8")
-        val segments = Hls.segments(m.url, list) ?: throw SaveException("対応していない配信形式です")
+        val segments = Hls.segments(m.url, list) ?: throw SaveException(tr("対応していない配信形式です", "unsupported streaming format"))
         val ts = File.createTempFile("video", ".ts", app.cacheDir)
         try {
             ts.outputStream().use { out ->
@@ -144,11 +145,11 @@ class Saver(private val app: Context) {
             }
             val uri = to.create(path, true)
             try {
-                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException("保存先に書き込めません")).use { Hls.toMp4(ts, it.fileDescriptor) }
+                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException(tr("保存先に書き込めません", "can’t write to the save folder"))).use { Hls.toMp4(ts, it.fileDescriptor) }
                 to.finish(uri)
             } catch (e: IllegalStateException) {
                 to.discard(uri)
-                throw SaveException("動画を mp4 に変換できませんでした（${e.message}）")
+                throw SaveException(tr("動画を mp4 に変換できませんでした（${e.message}）", "couldn’t convert the video to MP4 (${e.message})"))
             } catch (e: Exception) {
                 to.discard(uri)
                 throw e
@@ -160,9 +161,9 @@ class Saver(private val app: Context) {
     }
 
     private fun writePng(bytes: ByteArray, out: OutputStream) {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw SaveException("画像を PNG に変換できませんでした")
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw SaveException(tr("画像を PNG に変換できませんでした", "couldn’t convert the image to PNG"))
         try {
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw SaveException("画像を PNG に変換できませんでした")
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw SaveException(tr("画像を PNG に変換できませんでした", "couldn’t convert the image to PNG"))
         } finally {
             bitmap.recycle()
         }
@@ -197,7 +198,7 @@ class Saver(private val app: Context) {
             c = connect(profile, post, m.fallbackUrl)
         }
         try {
-            if (c.responseCode != 200) throw SaveException("サーバーが ${c.responseCode} を返しました")
+            if (c.responseCode != 200) throw SaveException(tr("サーバーが ${c.responseCode} を返しました", "the server returned ${c.responseCode}"))
             val total = c.contentLengthLong.takeIf { it >= 0 }
             var got = 0L
             var told = 0L
@@ -215,7 +216,7 @@ class Saver(private val app: Context) {
                     }
                 }
             }
-            if (total != null && total != got) throw SaveException("通信が途中で切れました")
+            if (total != null && total != got) throw SaveException(tr("通信が途中で切れました", "the connection was interrupted"))
         } finally {
             c.disconnect()
         }
@@ -229,8 +230,8 @@ class Saver(private val app: Context) {
             "if (r.status !== 200) return done({ status: String(r.status) });" +
             "const f = new FileReader(); f.onload = () => done({ body: String(f.result).split(',')[1] ?? '' });" +
             "f.onerror = () => done({ error: 'read' }); f.readAsDataURL(await r.blob()); }).catch((e) => done({ error: String(e) })); return true; })()"
-        val web = onMain { host.web } ?: throw SaveException("カラムのページが開いていません")
-        if (evaluate(web, start) != "true") throw SaveException("ページでダウンロードを開始できませんでした")
+        val web = onMain { host.web } ?: throw SaveException(tr("カラムのページが開いていません", "the column’s page isn’t open"))
+        if (evaluate(web, start) != "true") throw SaveException(tr("ページでダウンロードを開始できませんでした", "couldn’t start the download in the page"))
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
         while (System.nanoTime() < deadline) {
             Thread.sleep(150)
@@ -238,10 +239,10 @@ class Saver(private val app: Context) {
             if (raw == null || raw == "null") continue
             val o = Json.parseToJsonElement(unquote(raw)).jsonObject
             o["body"]?.jsonPrimitive?.contentOrNull?.let { return Base64.decode(it) }
-            o["status"]?.jsonPrimitive?.contentOrNull?.let { throw SaveException("サーバーが $it を返しました") }
-            throw SaveException("ページから取得できませんでした")
+            o["status"]?.jsonPrimitive?.contentOrNull?.let { throw SaveException(tr("サーバーが $it を返しました", "the server returned $it")) }
+            throw SaveException(tr("ページから取得できませんでした", "couldn’t get it from the page"))
         }
-        throw SaveException("応答がありません")
+        throw SaveException(tr("応答がありません", "no response"))
     }
 
     private fun evaluate(web: WebView, js: String): String? {
@@ -260,14 +261,14 @@ class Saver(private val app: Context) {
         return try {
             f.get(10, TimeUnit.SECONDS)
         } catch (e: ExecutionException) {
-            throw SaveException(e.cause?.message ?: "失敗しました")
+            throw SaveException(e.cause?.message ?: tr("失敗しました", "unknown error"))
         }
     }
 
     private fun summary(total: Int, saved: Int, name: String) = when {
-        total == 1 && saved == 1 -> "保存しました：$name"
-        total == 1 -> "保存済みです：$name"
-        saved == total -> "$saved 件を保存しました"
-        else -> "$saved 件を保存しました（${total - saved} 件は保存済み）"
+        total == 1 && saved == 1 -> tr("保存しました：$name", "Saved: $name")
+        total == 1 -> tr("保存済みです：$name", "Already saved: $name")
+        saved == total -> tr("$saved 件を保存しました", "Saved $saved files")
+        else -> tr("$saved 件を保存しました（${total - saved} 件は保存済み）", "Saved $saved new, ${total - saved} already saved")
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
 import app.snacchi.site.PostLink
 import app.snacchi.site.WebAddress
+import app.snacchi.tr
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.freeName
 
@@ -48,7 +49,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
 
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
-            Text("カラムを追加", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(tr("カラムを追加", "Add column"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 4) {
                 SiteId.entries.forEach { s ->
                     val on = s == site
@@ -66,18 +67,18 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
             if (web) {
                 OutlinedTextField(
                     address, { address = it; badAddress = false }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("https://") }, singleLine = true,
-                    isError = badAddress, supportingText = if (badAddress) ({ Text("開けない URL です") }) else null,
+                    isError = badAddress, supportingText = if (badAddress) ({ Text(tr("開けない URL です", "This URL can’t be opened")) }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             }
-            Text("プロファイル（アカウント）", color = p.textMuted, fontSize = 13.sp)
-            (mine.map { it.id to it.name } + (null to "新しいプロファイル")).forEach { (id, label) ->
+            Text(tr("プロファイル（アカウント）", "Profile (account)"), color = p.textMuted, fontSize = 13.sp)
+            (mine.map { it.id to it.name } + (null to tr("新しいプロファイル", "New profile"))).forEach { (id, label) ->
                 Row(Modifier.fillMaxWidth().selectable(picked == id, role = Role.RadioButton) { picked = id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(picked == id, null)
                     Text(label, Modifier.padding(start = 12.dp))
                 }
             }
-            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) "名前（省略可）" else "名前（例：仕事用）") }, singleLine = true)
+            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) tr("名前（省略可）", "Name (optional)") else tr("名前（例：仕事用）", "Name (e.g. Work)")) }, singleLine = true)
             Button(
                 {
                     if (!web) finish(null, "") else when (val a = WebAddress.parse(address)) {
@@ -87,7 +88,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
                     }
                 },
                 Modifier.fillMaxWidth(), enabled = if (web) address.isNotBlank() else picked != null || name.isNotBlank(),
-            ) { Text("カラムを追加") }
+            ) { Text(tr("カラムを追加", "Add column")) }
         }
     }
 }

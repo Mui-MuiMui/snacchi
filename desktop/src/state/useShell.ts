@@ -7,6 +7,7 @@ import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
+import { followLanguage, setOsLang } from "../lang";
 
 export const NOTICE_MS = 3000;
 const PROGRESS_IDLE_MS = 8000;
@@ -48,11 +49,13 @@ export function useShell(): Shell {
     let disposed = false;
     const unlisten: Array<() => void> = [];
     const onWorkspace = (w: Workspace) => {
+      followLanguage(w.settings.language);
       setWorkspace(w);
       waiters.current = waiters.current.filter((x) => (x.pred(w) ? (x.resolve(w), false) : true));
     };
     void (async () => {
       const b = await getBackend();
+      setOsLang(await b.getOsLang());
       const subs = await Promise.all([
         b.listen("workspace_changed", onWorkspace),
         b.listen("column_status", (s) => setStatuses((m) => ({ ...m, [s.column]: s }))),

@@ -9,6 +9,7 @@ use webview2_com::{
 use windows::core::{HSTRING, PCWSTR};
 
 use super::{app, with, EnvState};
+use crate::lang::tr;
 
 /// プロファイルの Cookie などを置くフォルダ。枠の UI の WebView2 とは別にする（環境の設定が違うと同じフォルダは使えない）。
 /// 中にプロファイルごとの `WV2Profile_<名前>` ができる（architecture.md §4.7）
@@ -45,7 +46,10 @@ pub fn ensure() {
 }
 
 fn start_creating() -> Result<(), String> {
-    let dir = user_data_dir().ok_or("データの保存先フォルダが見つかりません")?;
+    let dir = user_data_dir().ok_or(tr(
+        "データの保存先フォルダが見つかりません",
+        "the data folder can’t be found",
+    ))?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let options = CoreWebView2EnvironmentOptions::default();
     // 動作確認用（debug ビルドだけ）。WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS は枠の UI の WebView2 にも効いて
@@ -63,7 +67,13 @@ fn start_creating() -> Result<(), String> {
                 match (err, env) {
                     (Ok(()), Some(env)) => ready(env),
                     (Err(e), _) => failed(format!("{e}")),
-                    (Ok(()), None) => failed("WebView2 の環境を取得できませんでした".into()),
+                    (Ok(()), None) => failed(
+                        tr(
+                            "WebView2 の環境を取得できませんでした",
+                            "couldn’t get the WebView2 environment",
+                        )
+                        .into(),
+                    ),
                 }
                 Ok(())
             })),
@@ -89,8 +99,9 @@ fn failed(message: String) {
     });
     super::notice(
         None,
-        format!(
-            "WebView2 を起動できませんでした（{message}）。WebView2 ランタイムを確認してください"
+        tr!(
+            "WebView2 を起動できませんでした（{message}）。WebView2 ランタイムを確認してください",
+            "Couldn’t start WebView2 ({message}). Check that the WebView2 Runtime is installed."
         ),
     );
     for id in waiting {

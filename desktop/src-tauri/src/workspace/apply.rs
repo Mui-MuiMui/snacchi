@@ -7,13 +7,14 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use ts_rs::TS;
 
-use super::model::DEFAULT_SET_NAME;
+use super::model::default_set_name;
 use super::transfer::{FileSet, FileSite};
 use super::{
     clamp_column_width, clamp_zoom, Column, ColumnId, ColumnSet, Kept, KeptItem, Profile,
     ProfileId, SetId, Settings, SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand,
     COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
+use crate::lang::{tr, Lang};
 use crate::media::filename::{validate_template, TemplateError};
 use crate::post_link;
 use crate::web_address::{self, WebAddress};
@@ -61,41 +62,80 @@ pub enum Change {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum WorkspaceError {
-    #[error("カラムが見つかりません")]
+    #[error("{}", tr("カラムが見つかりません", "Column not found"))]
     ColumnNotFound,
-    #[error("プロファイルが見つかりません")]
+    #[error("{}", tr("プロファイルが見つかりません", "Profile not found"))]
     ProfileNotFound,
-    #[error("プロファイルのサイトとカラムのサイトが違います")]
+    #[error(
+        "{}",
+        tr(
+            "プロファイルのサイトとカラムのサイトが違います",
+            "The profile and the column are for different sites"
+        )
+    )]
     ProfileSiteMismatch,
-    #[error("開けない URL です")]
+    #[error("{}", tr("開けない URL です", "This URL can’t be opened"))]
     InvalidAddress,
-    #[error("このページは、最初に開くページにできません")]
+    #[error(
+        "{}",
+        tr(
+            "このページは、最初に開くページにできません",
+            "This page can’t be used as the start page"
+        )
+    )]
     InvalidStartPage,
-    #[error("プロファイル名が空か長すぎます")]
+    #[error(
+        "{}",
+        tr(
+            "プロファイル名が空か長すぎます",
+            "The profile name is empty or too long"
+        )
+    )]
     InvalidProfileName,
-    #[error("同じ名前のプロファイルがあります")]
+    #[error(
+        "{}",
+        tr(
+            "同じ名前のプロファイルがあります",
+            "A profile with this name already exists"
+        )
+    )]
     DuplicateProfileName,
-    #[error("プロファイル ID が重複しています")]
+    #[error("{}", tr("プロファイル ID が重複しています", "Duplicate profile ID"))]
     DuplicateProfileId,
-    #[error("セットが見つかりません")]
+    #[error("{}", tr("セットが見つかりません", "Set not found"))]
     SetNotFound,
-    #[error("セット名が空か長すぎます")]
+    #[error(
+        "{}",
+        tr("セット名が空か長すぎます", "The set name is empty or too long")
+    )]
     InvalidSetName,
-    #[error("同じ名前のセットがあります")]
+    #[error(
+        "{}",
+        tr("同じ名前のセットがあります", "A set with this name already exists")
+    )]
     DuplicateSetName,
-    #[error("セット ID が重複しています")]
+    #[error("{}", tr("セット ID が重複しています", "Duplicate set ID"))]
     DuplicateSetId,
-    #[error("最後のセットは削除できません")]
+    #[error(
+        "{}",
+        tr("最後のセットは削除できません", "The last set can’t be deleted")
+    )]
     LastSet,
-    #[error("移動先が範囲外です")]
+    #[error("{}", tr("移動先が範囲外です", "Can’t move it there"))]
     MoveOutOfRange,
-    #[error("自動更新の間隔は 1 秒以上にしてください")]
+    #[error(
+        "{}",
+        tr(
+            "自動更新の間隔は 1 秒以上にしてください",
+            "The auto-refresh interval must be at least 1 second"
+        )
+    )]
     InvalidRefreshInterval,
-    #[error("ファイル名の形式が不正です: {0}")]
+    #[error("{}", tr!("ファイル名の形式が不正です: {0}", "Invalid file name format: {0}", .0))]
     InvalidFilenameTemplate(#[from] TemplateError),
-    #[error("休止と破棄の時間が不正です（休止は 1 秒以上、破棄は休止以上）")]
+    #[error("{}", tr("休止と破棄の時間が不正です（休止は 1 秒以上、破棄は休止以上）", "Invalid pause or unload time (pause must be at least 1 second, and unload can’t be shorter than pause)"))]
     InvalidLifecycleTimes,
-    #[error("通知を止める時間帯が不正です")]
+    #[error("{}", tr("通知を止める時間帯が不正です", "Invalid quiet hours"))]
     InvalidQuietHours,
 }
 
@@ -279,6 +319,7 @@ impl Workspace {
                     return Ok(vec![]);
                 }
                 self.settings = settings.clone();
+                self.name_default_set();
                 Ok(vec![Change::SettingsUpdated { settings }])
             }
             WorkspaceCommand::Import { file } => self.import(file),
@@ -498,11 +539,13 @@ impl Workspace {
                 .windows_close_to_tray
                 .unwrap_or(self.settings.close_to_tray),
             quiet_hours: s.quiet_hours.unwrap_or(self.settings.quiet_hours),
+            language: s.language.unwrap_or(self.settings.language),
             unknown: self.settings.unknown.clone(),
         };
         validate_settings(&settings)?;
         if self.settings != settings {
             next.settings = settings.clone();
+            next.name_default_set();
             changes.push(Change::SettingsUpdated { settings });
         }
         if sets_changed {
@@ -531,7 +574,15 @@ impl Workspace {
 
     /// セットを使っていないか。このときは、保存ファイルと書き出すファイルにセットのことを書かない
     pub fn has_only_the_default_set(&self) -> bool {
-        matches!(&self.sets[..], [only] if only.name == DEFAULT_SET_NAME && only.unknown.is_empty())
+        matches!(&self.sets[..], [only] if only.unknown.is_empty()
+            && [Lang::Ja, Lang::En].iter().any(|&l| only.name == default_set_name(l)))
+    }
+
+    /// セットを使っていないときのセットの名前を、設定の言語に合わせる
+    pub(super) fn name_default_set(&mut self) {
+        if self.has_only_the_default_set() {
+            self.sets[0].name = default_set_name(self.settings.language.resolve()).into();
+        }
     }
 
     fn set_index(&self, id: &SetId) -> Result<usize, WorkspaceError> {

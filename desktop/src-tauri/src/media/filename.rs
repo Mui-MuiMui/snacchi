@@ -10,6 +10,7 @@
 
 use serde::Deserialize;
 
+use crate::lang::tr;
 use crate::workspace::SiteId;
 
 const MAX_STEM_CHARS: usize = 150;
@@ -35,17 +36,26 @@ pub struct FilenameVars {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TemplateError {
-    #[error("不明な変数 {{{0}}} です")]
+    #[error("{}", tr!("不明な変数 {{{0}}} です", "unknown variable {{{0}}}", .0))]
     UnknownVariable(String),
-    #[error("{{ が閉じられていません")]
+    #[error("{}", tr!("{{ が閉じられていません", "{{ is never closed"))]
     Unclosed,
-    #[error("対応する {{ のない }} があります")]
+    #[error("{}", tr!("対応する {{ のない }} があります", "}} has no matching {{"))]
     StrayBrace,
-    #[error("ファイル名が空になります")]
+    #[error("{}", tr("ファイル名が空になります", "the file name would be empty"))]
     Empty,
-    #[error("フォルダ名が空になります（先頭の / や //、. や .. は使えません）")]
+    #[error(
+        "{}",
+        tr(
+            "フォルダ名が空になります（先頭の / や //、. や .. は使えません）",
+            "a folder name would be empty (a leading /, //, . and .. aren’t allowed)"
+        )
+    )]
     BadFolder,
-    #[error("保存先のフォルダの外に出ます")]
+    #[error(
+        "{}",
+        tr("保存先のフォルダの外に出ます", "the path leaves the save folder")
+    )]
     OutsideRoot,
 }
 

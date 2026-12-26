@@ -3,6 +3,7 @@
 //! Pommu と Chiact のホストは実サイトで確かめた値。Android 版の `SiteId` と `adapters/fixtures/sites.json` で突き合わせる。
 
 use super::SiteId;
+use crate::lang::tr;
 
 /// ログインの入口。`host` はサブドメインも含み、`path_prefix` が空ならパスは問わない
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +97,10 @@ impl SiteId {
     /// この項目があるサイトで使える保存は、1 つずつだけ
     pub fn unavailable_saving(&self) -> Option<&'static str> {
         match self {
-            SiteId::Mixi2 => Some("snacchi: すべての画像を保存（mixi2 では使えません）"),
+            SiteId::Mixi2 => Some(tr(
+                "snacchi: すべての画像を保存（mixi2 では使えません）",
+                "snacchi: Save all images (not available for mixi2)",
+            )),
             SiteId::X
             | SiteId::Bluesky
             | SiteId::Pommu

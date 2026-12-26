@@ -49,6 +49,7 @@
     "suspend_after_secs": 300,
     "discard_after_secs": 1800,
     "theme": "system",
-    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 }
+    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 },
+    "language": "system"
   }
 }

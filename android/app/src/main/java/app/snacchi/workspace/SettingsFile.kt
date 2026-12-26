@@ -1,5 +1,6 @@
 package app.snacchi.workspace
 
+import app.snacchi.tr
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -41,7 +42,7 @@ data class SettingsFile(
         fun of(ws: Workspace) = SettingsFile(
             ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
             ws.columns.map { FileColumn(it.profile, it.home, it.startUrl, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
-            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours) },
+            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours, language) },
             if (ws.hasOnlyTheDefaultSet) emptyList() else ws.sets.map { FileSet(it.id, it.name) },
         )
 
@@ -49,11 +50,11 @@ data class SettingsFile(
         fun parse(text: String): SettingsFile = try {
             val all = lenient.parseToJsonElement(text).jsonObject
             require(all["format"]?.jsonPrimitive?.content == FORMAT)
-            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください")
+            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException(tr("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください", "This file was exported from a newer version of snacchi. Update this app first."))
             lenient.decodeFromJsonElement(serializer(), all)
         } catch (e: Exception) {
             // `SerializationException` は `IllegalArgumentException` の一種
-            if (e is IllegalArgumentException || e is NoSuchElementException) throw WorkspaceException("snacchi の設定ファイルではないか、壊れています")
+            if (e is IllegalArgumentException || e is NoSuchElementException) throw WorkspaceException(tr("snacchi の設定ファイルではないか、壊れています", "This isn’t a snacchi settings file, or it’s corrupted"))
             throw e
         }
     }
@@ -100,4 +101,5 @@ data class FileSettings(
     @SerialName("discard_after_secs") val discardAfterSecs: Int,
     val theme: Theme,
     @SerialName("quiet_hours") @EncodeDefault(EncodeDefault.Mode.NEVER) val quietHours: QuietHours? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val language: Language? = null,
 )

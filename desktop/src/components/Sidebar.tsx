@@ -3,7 +3,8 @@ import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
 import type { UpdateState } from "../bindings/UpdateState";
-import { countLabel, countsNew, profileMono } from "../columnView";
+import { countsNew, newsLabel, profileMono } from "../columnView";
+import { tr } from "../lang";
 import { IconPaste, IconPlus, IconSettings } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -21,17 +22,17 @@ type Props = {
 
 export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJump, onAdd, onOpenCopied, onSettings }: Props) {
   const offered = update.type !== "none" && update.type !== "downloading";
-  const settingsLabel = offered ? "設定（アプリの更新あり）" : "設定";
+  const settingsLabel = offered ? tr("設定（アプリの更新あり）", "Settings (update available)") : tr("設定", "Settings");
   const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
   return (
-    <nav className="sidebar" aria-label="カラム一覧">
+    <nav className="sidebar" aria-label={tr("カラム一覧", "Columns")}>
       <ul>
         {columns.map((c) => {
           const name = profileName(c.profile);
           const unread = (statuses[c.id]?.new_items ?? 0) > 0;
           return (
             <li key={c.id}>
-              <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={countsNew(c.site) ? `${name}（${countLabel(c.site)}${unread ? "あり" : "なし"}）` : name} title={name}>
+              <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={countsNew(c.site) ? tr(`${name}（${newsLabel(c.site, unread)}）`, `${name} (${newsLabel(c.site, unread)})`) : name} title={name}>
                 <SiteMark site={c.site} home={c.home} size={28} />
                 <span className="sidebar-profile" aria-hidden="true">{profileMono(name)}</span>
                 {unread && <span className="sidebar-dot" aria-hidden="true" />}
@@ -41,9 +42,9 @@ export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJ
         })}
       </ul>
       <div className="sidebar-actions">
-        {update.type === "downloading" && <div className="sidebar-progress">更新中<br />{update.percent}%</div>}
-        <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label="カラムを追加" title="カラムを追加"><IconPlus /></button>
-        <button className="sidebar-button" type="button" onClick={onOpenCopied} aria-label="コピーした URL を開く" title="コピーした URL を開く"><IconPaste /></button>
+        {update.type === "downloading" && <div className="sidebar-progress">{tr("更新中", "Updating")}<br />{update.percent}%</div>}
+        <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label={tr("カラムを追加", "Add column")} title={tr("カラムを追加", "Add column")}><IconPlus /></button>
+        <button className="sidebar-button" type="button" onClick={onOpenCopied} aria-label={tr("コピーした URL を開く", "Open copied URL")} title={tr("コピーした URL を開く", "Open copied URL")}><IconPaste /></button>
         <button className="sidebar-button" type="button" onClick={onSettings} aria-label={settingsLabel} aria-pressed={settingsOpen} title={settingsLabel}>
           <IconSettings />
           {offered && <span className="sidebar-dot" aria-hidden="true" />}

@@ -11,22 +11,23 @@ use super::{
     clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, Workspace,
     COLUMN_WIDTH_DEFAULT,
 };
+use crate::lang::tr;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    #[error("設定ファイルを読み込めません: {0}")]
+    #[error("{}", tr!("設定ファイルを読み込めません: {0}", "Couldn’t read the settings file: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("設定ファイルの形式が不正です: {0}")]
+    #[error("{}", tr!("設定ファイルの形式が不正です: {0}", "The settings file is not valid: {0}", .0))]
     Parse(#[from] serde_json::Error),
-    #[error("設定ファイルの内容が矛盾しています: {0}")]
+    #[error("{}", tr!("設定ファイルの内容が矛盾しています: {0}", "The settings file is inconsistent: {0}", .0))]
     Inconsistent(&'static str),
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
-    #[error("設定ファイルに書き込めません: {0}")]
+    #[error("{}", tr!("設定ファイルに書き込めません: {0}", "Couldn’t write the settings file: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("設定を JSON に変換できません: {0}")]
+    #[error("{}", tr!("設定を JSON に変換できません: {0}", "Couldn’t convert the settings to JSON: {0}", .0))]
     Serialize(#[from] serde_json::Error),
 }
 
@@ -55,6 +56,7 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     let mut ws: Workspace = serde_json::from_value(value)?;
     ws.kept = kept;
     settle_sets(&mut ws);
+    ws.name_default_set();
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
         c.zoom_percent = clamp_zoom(c.zoom_percent);
@@ -127,7 +129,7 @@ pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
     let unused = serde_json::to_value(Settings::default())?;
     if let Some(settings) = value["settings"].as_object_mut() {
-        for key in ["close_to_tray", "quiet_hours"] {
+        for key in ["close_to_tray", "quiet_hours", "language"] {
             if settings.get(key) == unused.get(key) {
                 settings.remove(key);
             }
@@ -168,52 +170,71 @@ pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
     let set_ids: HashSet<_> = ws.sets.iter().map(|s| &s.id).collect();
     if set_ids.len() != ws.sets.len() {
-        return Err(LoadError::Inconsistent("セット ID が重複しています"));
+        return Err(LoadError::Inconsistent(tr(
+            "セット ID が重複しています",
+            "Duplicate set ID",
+        )));
     }
     let mut profile_ids = HashSet::new();
     for p in &ws.profiles {
         if !profile_ids.insert(&p.id) {
-            return Err(LoadError::Inconsistent("プロファイル ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "プロファイル ID が重複しています",
+                "Duplicate profile ID",
+            )));
         }
     }
     let mut column_ids = HashSet::new();
     for c in &ws.columns {
         if !column_ids.insert(&c.id) {
-            return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "カラム ID が重複しています",
+                "Duplicate column ID",
+            )));
         }
         if c.home.is_some() != c.site.home_url().is_none() {
-            return Err(LoadError::Inconsistent(
+            return Err(LoadError::Inconsistent(tr(
                 "カラムのサイトと最初の URL が一致しません",
-            ));
+                "A column’s site doesn’t match its first URL",
+            )));
         }
         match ws.profiles.iter().find(|p| p.id == c.profile) {
             None => {
-                return Err(LoadError::Inconsistent(
+                return Err(LoadError::Inconsistent(tr(
                     "存在しないプロファイルを使うカラムがあります",
-                ))
+                    "A column uses a profile that doesn’t exist",
+                )))
             }
             Some(p) if p.site != c.site => {
-                return Err(LoadError::Inconsistent(
+                return Err(LoadError::Inconsistent(tr(
                     "カラムとプロファイルのサイトが違います",
-                ))
+                    "A column and its profile are for different sites",
+                )))
             }
             Some(_) => {}
         }
     }
     for p in &ws.kept.profiles {
         if p.text("id").is_empty() || ws.profiles.iter().any(|q| q.id.0 == p.text("id")) {
-            return Err(LoadError::Inconsistent("プロファイル ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "プロファイル ID が重複しています",
+                "Duplicate profile ID",
+            )));
         }
     }
     for c in &ws.kept.columns {
         if c.text("id").is_empty() || ws.columns.iter().any(|d| d.id.0 == c.text("id")) {
-            return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "カラム ID が重複しています",
+                "Duplicate column ID",
+            )));
         }
         let mut owners = ws.kept.profiles.iter();
         if !owners.any(|p| p.text("id") == c.text("profile") && p.text("site") == c.text("site")) {
-            return Err(LoadError::Inconsistent(
+            return Err(LoadError::Inconsistent(tr(
                 "カラムとプロファイルのサイトが違います",
-            ));
+                "A column and its profile are for different sites",
+            )));
         }
     }
     Ok(())
@@ -222,6 +243,7 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lang::Language;
     use crate::workspace::{SiteId, WorkspaceCommand};
 
     /// worktree の `target/` の中に置く（cargo clean で消える）
@@ -260,9 +282,27 @@ mod tests {
         assert!(to_json(&ws).unwrap()["settings"]
             .get("quiet_hours")
             .is_none());
+        assert!(to_json(&ws).unwrap()["settings"].get("language").is_none());
         ws.settings.close_to_tray = true;
         ws.settings.quiet_hours.on = true;
+        ws.settings.language = Language::Ja;
         assert_eq!(from_json(to_json(&ws).unwrap()).unwrap(), ws);
+    }
+
+    /// 「Set 1」を利用者が付けた名前とみなして書くと、セットを知らない 0.3.0 までの版で消えるものが増える
+    #[test]
+    fn the_only_set_is_named_in_the_chosen_language_and_still_not_saved() {
+        let mut ws = sample();
+        let settings = Settings {
+            language: Language::En,
+            ..ws.settings.clone()
+        };
+        ws.apply(WorkspaceCommand::UpdateSettings { settings })
+            .unwrap();
+        assert_eq!(ws.sets[0].name, "Set 1");
+        let saved = to_json(&ws).unwrap();
+        assert!(saved.get("sets").is_none());
+        assert_eq!(from_json(saved).unwrap(), ws);
     }
 
     #[test]

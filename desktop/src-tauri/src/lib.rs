@@ -2,6 +2,7 @@ pub mod adapter_bridge;
 mod autostart;
 mod commands;
 pub mod ipc;
+pub mod lang;
 mod launch;
 pub mod lifecycle;
 pub mod media;
@@ -23,6 +24,7 @@ use single_instance::Instance;
 use state::AppState;
 
 pub fn run() {
+    lang::read_os();
     let request = launch::pick(
         std::env::args_os()
             .skip(1)
@@ -44,12 +46,10 @@ pub fn run() {
             app.manage(update::Updater::default());
             update::init(app.handle());
 
-            let config = app
-                .config()
-                .app
-                .windows
-                .first()
-                .ok_or("main ウィンドウの設定がありません")?;
+            let config = app.config().app.windows.first().ok_or(lang::tr(
+                "main ウィンドウの設定がありません",
+                "The main window isn’t configured",
+            ))?;
             let mut builder = WebviewWindowBuilder::from_config(app.handle(), config)?;
             if let Some(dir) = paths::shell_data_dir() {
                 builder = builder.data_directory(dir);
@@ -102,6 +102,7 @@ pub fn run() {
             commands::pick_folder,
             commands::export_settings,
             commands::pick_settings_file,
+            commands::get_os_lang,
             commands::get_update,
             commands::start_update,
             commands::postpone_update,

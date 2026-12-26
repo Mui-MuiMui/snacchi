@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::adapter_bridge::{MediaKind, MediaRef, PostRef};
 use crate::ipc::{event, DownloadProgress, Notice};
+use crate::lang::tr;
 use crate::site_host::{PageFetchError, PageJob};
 use crate::state::AppState;
 use crate::workspace::ColumnId;
@@ -175,18 +176,32 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
         return notice(
             app,
             &req.column,
-            "保存先のフォルダが見つかりませんでした".into(),
+            tr(
+                "保存先のフォルダが見つかりませんでした",
+                "Couldn’t find the folder to save to",
+            )
+            .into(),
             true,
         );
     };
     let files = match plan(&req, &root, &settings.filename_template, &today()) {
         Ok(f) if !f.is_empty() => f,
-        Ok(_) => return notice(app, &req.column, "保存するものがありません".into(), false),
+        Ok(_) => {
+            return notice(
+                app,
+                &req.column,
+                tr("保存するものがありません", "Nothing to save").into(),
+                false,
+            )
+        }
         Err(e) => {
             return notice(
                 app,
                 &req.column,
-                format!("ファイル名の形式が使えません（{e}）"),
+                tr!(
+                    "ファイル名の形式が使えません（{e}）",
+                    "This file name format can’t be used ({e})"
+                ),
                 true,
             )
         }
@@ -335,7 +350,9 @@ fn ask_page(app: &AppHandle, column: &ColumnId, job: PageJob) -> Result<Vec<u8>,
         Ok(Ok(bytes)) => Ok(bytes),
         Ok(Err(PageFetchError::Status(code))) => Err(DownloadError::Status(code)),
         Ok(Err(PageFetchError::Failed(m))) => Err(DownloadError::Network(m)),
-        Err(_) => Err(DownloadError::Network("応答がありません".into())),
+        Err(_) => Err(DownloadError::Network(
+            tr("応答がありません", "no response").into(),
+        )),
     }
 }
 
@@ -353,18 +370,24 @@ fn summary(
             .unwrap_or_default()
     };
     if let Some((file, e)) = failure {
-        return format!("保存できませんでした：{e}：{file}");
+        return tr!(
+            "保存できませんでした：{e}：{file}",
+            "Couldn’t save {file}: {e}"
+        );
     }
     if total == 1 {
         return if saved == 1 {
-            format!("保存しました：{}", name(&last))
+            tr!("保存しました：{}", "Saved: {}", name(&last))
         } else {
-            format!("保存済みです：{}", name(&last))
+            tr!("保存済みです：{}", "Already saved: {}", name(&last))
         };
     }
     match existed {
-        0 => format!("{saved} 件を保存しました"),
-        _ => format!("{saved} 件を保存しました（{existed} 件は保存済み）"),
+        0 => tr!("{saved} 件を保存しました", "Saved {saved} files"),
+        _ => tr!(
+            "{saved} 件を保存しました（{existed} 件は保存済み）",
+            "Saved {saved} new, {existed} already saved"
+        ),
     }
 }
 

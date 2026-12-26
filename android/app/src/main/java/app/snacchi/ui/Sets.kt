@@ -18,8 +18,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
+import app.snacchi.plural
+import app.snacchi.tr
 import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.freeSetName
 
 /** カラムのセットの切り替え。セットが 1 つだけのときは出さない */
@@ -34,7 +37,7 @@ fun SetTabs(app: AppState, modifier: Modifier = Modifier) {
             val unread = !here && ws.columns.any { it.set == s.id && app.host(it).state.newItems > 0 }
             FilterChip(
                 here, { app.switchSet(s.id) }, { Text(s.name, Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                trailingIcon = if (unread) ({ Box(Modifier.size(8.dp).clip(CircleShape).background(p.accent).semantics { contentDescription = "新着あり" }) }) else null,
+                trailingIcon = if (unread) ({ Box(Modifier.size(8.dp).clip(CircleShape).background(p.accent).semantics { contentDescription = tr("新着あり", "New posts") }) }) else null,
             )
         }
     }
@@ -53,29 +56,36 @@ fun SetList(app: AppState) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { editing = s }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Text(s.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${ws.columns.count { it.set == s.id }} カラム", color = p.textMuted, fontSize = 13.sp)
-                GlyphIcon(Glyph.Forward, "編集", Modifier.size(16.dp), p.textMuted)
+                Text(columnCount(ws.columns.count { it.set == s.id }), color = p.textMuted, fontSize = 13.sp)
+                GlyphIcon(Glyph.Forward, tr("編集", "Edit"), Modifier.size(16.dp), p.textMuted)
             }
             if (ws.sets.size > 1) {
-                IconButton({ app.dispatch(Command.MoveSet(s.id, i - 1)) }, enabled = i > 0) { GlyphIcon(Glyph.Up, "${s.name} を上へ移動", Modifier.size(18.dp), LocalContentColor.current) }
-                IconButton({ app.dispatch(Command.MoveSet(s.id, i + 1)) }, enabled = i < ws.sets.lastIndex) { GlyphIcon(Glyph.Down, "${s.name} を下へ移動", Modifier.size(18.dp), LocalContentColor.current) }
+                IconButton({ app.dispatch(Command.MoveSet(s.id, i - 1)) }, enabled = i > 0) { GlyphIcon(Glyph.Up, tr("${s.name} を上へ移動", "Move ${s.name} up"), Modifier.size(18.dp), LocalContentColor.current) }
+                IconButton({ app.dispatch(Command.MoveSet(s.id, i + 1)) }, enabled = i < ws.sets.lastIndex) { GlyphIcon(Glyph.Down, tr("${s.name} を下へ移動", "Move ${s.name} down"), Modifier.size(18.dp), LocalContentColor.current) }
             }
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ adding = false }) { Text("セットを追加") }
-        if (ws.shown.isNotEmpty()) OutlinedButton({ adding = true }) { Text("「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        OutlinedButton({ adding = false }) { Text(tr("セットを追加", "Add set")) }
+        if (ws.shown.isNotEmpty()) OutlinedButton({ adding = true }) { Text(copyLabel(ws), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     editing?.let { SetDialog(app, it) { editing = null } }
-    adding?.let { copy -> SetNameDialog(if (copy) "「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加" else "セットを追加", ws.freeSetName(), "追加", { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
+    adding?.let { copy -> SetNameDialog(if (copy) copyLabel(ws) else tr("セットを追加", "Add set"), ws.freeSetName(), tr("追加", "Add"), { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
+}
+
+private fun columnCount(n: Int) = tr("$n カラム", plural(n, "column"))
+
+private fun copyLabel(ws: Workspace): String {
+    val name = ws.sets.first { it.id == ws.currentSet }.name
+    return tr("「$name」をコピーして追加", "Duplicate “$name”")
 }
 
 @Composable
-private fun SetNameDialog(title: String, initial: String, action: String, onClose: () -> Unit, dismiss: @Composable () -> Unit = { TextButton(onClose) { Text("キャンセル") } }, onDone: (String) -> Boolean) {
+private fun SetNameDialog(title: String, initial: String, action: String, onClose: () -> Unit, dismiss: @Composable () -> Unit = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } }, onDone: (String) -> Boolean) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onClose, title = { Text(title) },
-        text = { OutlinedTextField(name, { name = it }, label = { Text("名前") }, singleLine = true) },
+        text = { OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true) },
         confirmButton = { TextButton({ if (onDone(name)) onClose() }, enabled = name.isNotBlank()) { Text(action) } },
         dismissButton = dismiss,
     )
@@ -86,14 +96,14 @@ private fun SetDialog(app: AppState, set: ColumnSet, onClose: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     val danger = LocalPalette.current.danger
     if (!deleting) {
-        val delete: @Composable () -> Unit = { if (app.workspace.sets.size > 1) TextButton({ deleting = true }) { Text("削除", color = danger) } }
-        return SetNameDialog("カラムのセット", set.name, "保存", onClose, delete) { app.dispatch(Command.RenameSet(set.id, it)) }
+        val delete: @Composable () -> Unit = { if (app.workspace.sets.size > 1) TextButton({ deleting = true }) { Text(tr("削除", "Delete"), color = danger) } }
+        return SetNameDialog(tr("カラムのセット", "Column set"), set.name, tr("保存", "Save"), onClose, delete) { app.dispatch(Command.RenameSet(set.id, it)) }
     }
     val closing = app.workspace.columns.count { it.set == set.id }
     AlertDialog(
-        onClose, title = { Text("「${set.name}」を削除しますか？") },
-        text = if (closing > 0) ({ Text("このセットの $closing カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。") }) else null,
-        confirmButton = { TextButton({ app.dispatch(Command.DeleteSet(set.id)); onClose() }) { Text("削除", color = danger) } },
-        dismissButton = { TextButton(onClose) { Text("キャンセル") } },
+        onClose, title = { Text(tr("「${set.name}」を削除しますか？", "Delete “${set.name}”?")) },
+        text = if (closing > 0) ({ Text(tr("このセットの $closing カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。", "This also closes ${plural(closing, "column")} in this set. Any unsent text will be lost. You’ll stay logged in.")) }) else null,
+        confirmButton = { TextButton({ app.dispatch(Command.DeleteSet(set.id)); onClose() }) { Text(tr("削除", "Delete"), color = danger) } },
+        dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
     )
 }

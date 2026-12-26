@@ -3,13 +3,14 @@ package app.snacchi.media
 import app.snacchi.site.MediaKind
 import app.snacchi.site.MediaRef
 import app.snacchi.site.PostRef
+import app.snacchi.tr
 
 sealed interface PostAction {
     val label: String
 
-    data class CopyUrl(val url: String) : PostAction { override val label = "URL をコピー" }
-    data class CopyText(val text: String) : PostAction { override val label = "本文をコピー" }
-    data class SelectText(val text: String) : PostAction { override val label = "本文を選択してコピー" }
+    data class CopyUrl(val url: String) : PostAction { override val label = tr("URL をコピー", "Copy URL") }
+    data class CopyText(val text: String) : PostAction { override val label = tr("本文をコピー", "Copy text") }
+    data class SelectText(val text: String) : PostAction { override val label = tr("本文を選択してコピー", "Select text to copy") }
     data class Save(override val label: String, val media: List<MediaRef>) : PostAction
 
     /** このサイトでは使えないことを示すだけ。灰色で出す */
@@ -25,9 +26,9 @@ fun actionsFor(post: PostRef, hit: Int?, text: String?): List<PostAction> = buil
         add(PostAction.CopyText(text))
         add(PostAction.SelectText(text))
     }
-    (images.find { it.index == hit } ?: images.singleOrNull())?.let { add(PostAction.Save("この画像を保存", listOf(it))) }
+    (images.find { it.index == hit } ?: images.singleOrNull())?.let { add(PostAction.Save(tr("この画像を保存", "Save this image"), listOf(it))) }
     val unavailable = post.site.unavailableActions
-    if (images.size >= 2 && unavailable.isEmpty()) add(PostAction.Save("すべての画像を保存", images))
-    (videos.find { it.index == hit } ?: videos.firstOrNull())?.let { add(PostAction.Save("動画を保存", listOf(it))) }
+    if (images.size >= 2 && unavailable.isEmpty()) add(PostAction.Save(tr("すべての画像を保存", "Save all images"), images))
+    (videos.find { it.index == hit } ?: videos.firstOrNull())?.let { add(PostAction.Save(tr("動画を保存", "Save video"), listOf(it))) }
     unavailable.forEach { add(PostAction.Unavailable(it)) }
 }

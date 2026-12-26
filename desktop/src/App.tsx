@@ -16,11 +16,19 @@ import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { getBackend } from "./ipc";
+import { plural, tr } from "./lang";
 import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
 type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
+
+function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): string {
+  return tr(
+    `今の ${closes} カラム${hidden ? `（このバージョンでは開けない ${hidden} カラムを含む）` : ""}を閉じて、ファイルの ${opens} カラムを開きます。入力中の文章があれば消えます。`,
+    `This closes your ${plural(closes, "column")}${hidden ? ` (including ${hidden} this version can’t open)` : ""} and opens ${opens} from the file. Any unsent text will be lost.`,
+  );
+}
 
 export function App() {
   const shell = useShell();
@@ -264,28 +272,28 @@ export function App() {
         <ChooseColumnDialog columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
-        <ConfirmDialog title="入力中の文章があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={tr("入力中の文章があります", "You have unsent text")} text={tr("別のページを開くと消えます。", "Opening another page will discard it.")} action={tr("開く", "Open")} onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "reload" && (
         <ConfirmDialog
-          title="入力中の文章があります" text="再読み込みすると消えます。" action="再読み込み" onClose={() => { setDialog(null); goTo(dialog.column); }}
+          title={tr("入力中の文章があります", "You have unsent text")} text={tr("再読み込みすると消えます。", "Reloading will discard it.")} action={tr("再読み込み", "Reload")} onClose={() => { setDialog(null); goTo(dialog.column); }}
           onConfirm={() => { setDialog(null); goTo(dialog.column); void getBackend().then((b) => b.navigate(dialog.column, { type: "reload" })); }}
         />
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog
-          title="カラムと設定を入れ替えますか？" text={`今の ${dialog.picked.closes} カラム${dialog.picked.closes_hidden ? `（このバージョンでは開けない ${dialog.picked.closes_hidden} カラムを含む）` : ""}を閉じて、ファイルの ${dialog.picked.opens} カラムを開きます。入力中の文章があれば消えます。`} action="入れ替える"
+          title={tr("カラムと設定を入れ替えますか？", "Replace your columns and settings?")} text={importText(dialog.picked)} action={tr("入れ替える", "Replace")}
           onConfirm={() => void importFile(dialog.picked.file)} onClose={() => setDialog(null)}
         />
       )}
       {updateDialog?.type === "available" && updateDialog.ask && (
-        <ConfirmDialog title={`新しいバージョン ${updateDialog.version}`} text="更新すると、アプリが再起動します。" action="更新する" later={{ label: "あとで", onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr(`新しいバージョン ${updateDialog.version}`, `Version ${updateDialog.version} is available`)} text={tr("更新すると、アプリが再起動します。", "The app will restart to finish updating.")} action={tr("更新する", "Update")} later={{ label: tr("あとで", "Later"), onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "draft" && (
-        <ConfirmDialog title="入力中の文章があります" text="更新すると消えます。" action="更新" onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr("入力中の文章があります", "You have unsent text")} text={tr("更新すると消えます。", "Updating will discard it.")} action={tr("更新", "Update")} onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "failed" && (
-        <ConfirmDialog title="更新できませんでした" text={updateDialog.message} action="再試行" onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr("更新できませんでした", "Couldn’t update")} text={updateDialog.message} action={tr("再試行", "Try again")} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
     </div>
   );

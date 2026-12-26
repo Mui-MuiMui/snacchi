@@ -1,5 +1,7 @@
 package app.snacchi.workspace
 
+import app.snacchi.plural
+import app.snacchi.tr
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.JsonArray
@@ -47,7 +49,8 @@ fun Workspace.toFile(): JsonObject {
         all = JsonObject(all - "sets" - "current_set" + ("columns" to columns))
     }
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
-    if (settings.quietHours == QuietHours()) all = JsonObject(all + ("settings" to JsonObject(all.getValue("settings").jsonObject - "quiet_hours")))
+    val unused = listOfNotNull("quiet_hours".takeIf { settings.quietHours == QuietHours() }, "language".takeIf { settings.language == Language.System })
+    all = JsonObject(all + ("settings" to JsonObject(all.getValue("settings").jsonObject - unused.toSet())))
     fun woven(key: String, kept: List<KeptItem>) = key to JsonArray((all[key] as JsonArray).putBack(kept) { it.json })
     return JsonObject(all + woven("columns", kept.columns) + woven("profiles", kept.profiles))
 }
@@ -58,7 +61,7 @@ fun <T> List<T>.putBack(kept: List<KeptItem>, make: (KeptItem) -> T): List<T> =
 
 /** 見えないカラムがあることを知らせる文。なければ null */
 val Workspace.keptNotice: String?
-    get() = kept.columns.size.takeIf { it > 0 }?.let { "このバージョンでは開けないカラムが $it 個あります。新しいバージョンの snacchi で開けます" }
+    get() = kept.columns.size.takeIf { it > 0 }?.let { tr("このバージョンでは開けないカラムが $it 個あります。新しいバージョンの snacchi で開けます", "${plural(it, "column")} can’t be opened in this version. Update snacchi to use them.") }
 
 /** 新しい版が書いた、この版の知らない項目を `unknown` に入れておき、書くときに元の場所へ戻す */
 abstract class KeepUnknown<T : Any>(private val inner: KSerializer<T>) : JsonTransformingSerializer<T>(inner) {

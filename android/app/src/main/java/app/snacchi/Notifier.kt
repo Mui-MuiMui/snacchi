@@ -18,10 +18,10 @@ object Notifier {
 
     /** 通知を止めていた間の新着。1 つにまとめる */
     fun showHeld(context: Context, news: List<Triple<Column, String?, Int>>) {
-        val lines = news.joinToString("\n") { (column, profile, count) -> "${title(column, profile)}：${column.site.countLabel} $count" }
-        val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
-            .setContentTitle("通知を止めていた間の新着")
-            .setContentText(lines.lineSequence().joinToString("、"))
+        val lines = news.joinToString("\n") { (column, profile, count) -> val name = title(column, profile); val news = column.site.news(count); tr("$name：$news", "$name: $news") }
+        val n = builder(context, NEW, tr("新着", "New posts"), NotificationManager.IMPORTANCE_DEFAULT)
+            .setContentTitle(tr("通知を止めていた間の新着", "New during quiet hours"))
+            .setContentText(lines.lineSequence().joinToString(tr("、", ", ")))
             .setStyle(Notification.BigTextStyle().bigText(lines))
             .setContentIntent(open(context, null))
             .setAutoCancel(true)
@@ -35,9 +35,9 @@ object Notifier {
 
     /** 新着の通知。押すとそのカラムを開く。カラムごとに 1 つにまとめる */
     fun show(context: Context, column: Column, profile: String?, count: Int) {
-        val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
+        val n = builder(context, NEW, tr("新着", "New posts"), NotificationManager.IMPORTANCE_DEFAULT)
             .setContentTitle(title(column, profile))
-            .setContentText("${column.site.countLabel} $count")
+            .setContentText(column.site.news(count))
             .setContentIntent(open(context, column.id))
             .setAutoCancel(true)
             .build()
@@ -48,8 +48,8 @@ object Notifier {
         context.getSystemService(NotificationManager::class.java).cancel(columnId, 1)
 
     /** 常駐サービスの通知。OS の決まりで出す */
-    fun watching(context: Context): Notification = builder(context, WATCH, "新着チェック中の表示", NotificationManager.IMPORTANCE_MIN)
-        .setContentTitle("新着チェック中")
+    fun watching(context: Context): Notification = builder(context, WATCH, tr("新着チェック中の表示", "Checking status"), NotificationManager.IMPORTANCE_MIN)
+        .setContentTitle(tr("新着チェック中", "Checking for new posts"))
         .setContentIntent(open(context, null))
         .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) // 何も言わないと、OS が 10 秒遅らせる
         .build()

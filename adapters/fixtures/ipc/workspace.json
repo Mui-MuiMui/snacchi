@@ -52,6 +52,7 @@
     "discard_after_secs": 1800,
     "theme": "system",
     "close_to_tray": false,
-    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 }
+    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 },
+    "language": "system"
   }
 }

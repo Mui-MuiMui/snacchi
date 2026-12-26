@@ -14,6 +14,7 @@ use crate::ipc::{
     event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
     Rect, UpdateState,
 };
+use crate::lang::{self, tr, Lang};
 use crate::launch;
 use crate::media;
 use crate::post_link;
@@ -55,8 +56,8 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
 pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> Result<(), String> {
     let importing = matches!(cmd, WorkspaceCommand::Import { .. });
     let sent = match &cmd {
-        WorkspaceCommand::MoveColumnToSet { set, .. } => Some((set.clone(), "移動")),
-        WorkspaceCommand::CopyColumnToSet { set, .. } => Some((set.clone(), "コピー")),
+        WorkspaceCommand::MoveColumnToSet { set, .. } => Some((set.clone(), true)),
+        WorkspaceCommand::CopyColumnToSet { set, .. } => Some((set.clone(), false)),
         _ => None,
     };
     match state.apply(cmd) {
@@ -64,15 +65,22 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
             site_host::apply_changes(&changes);
             for change in &changes {
                 if let Change::SettingsUpdated { settings } = change {
+                    lang::follow(settings.language);
                     tray::set(app, settings.close_to_tray);
                 }
             }
             if !changes.is_empty() {
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
             }
-            if let Some((set, did)) = sent.filter(|_| !changes.is_empty()) {
+            if let Some((set, moved)) = sent.filter(|_| !changes.is_empty()) {
                 if let Some(set) = workspace.sets.iter().find(|s| s.id == set) {
-                    notify(app, format!("「{}」に{did}しました", set.name));
+                    let name = &set.name;
+                    let done = if moved {
+                        tr!("「{name}」に移動しました", "Moved to “{name}”")
+                    } else {
+                        tr!("「{name}」にコピーしました", "Copied to “{name}”")
+                    };
+                    notify(app, done);
                 }
             }
             if let Some(message) = workspace.kept_notice().filter(|_| importing) {
@@ -160,7 +168,14 @@ fn read_clipboard(app: &AppHandle) -> String {
 pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
     let text = clipboard_text(&app);
     let Some((site, url)) = post_link::find(&text) else {
-        notify(&app, "対応サイトの URL がコピーされていません".into());
+        notify(
+            &app,
+            tr(
+                "対応サイトの URL がコピーされていません",
+                "No URL from a supported site has been copied",
+            )
+            .into(),
+        );
         return CopiedUrl::None;
     };
     open_in_column(site, url)
@@ -173,7 +188,11 @@ pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> Optio
     let Some((site, url)) = launch::supported(&request) else {
         notify(
             &app,
-            "対応サイトの URL ではないため、開けませんでした".into(),
+            tr(
+                "対応サイトの URL ではないため、開けませんでした",
+                "Couldn’t open the URL because the site isn’t supported",
+            )
+            .into(),
         );
         return Some(CopiedUrl::None);
     };
@@ -207,6 +226,12 @@ pub fn parse_web_address(text: String) -> WebAddress {
     web_address::parse(&text)
 }
 
+/// 設定が「OS に合わせる」のときの言語
+#[tauri::command]
+pub fn get_os_lang() -> Lang {
+    lang::Language::System.resolve()
+}
+
 /// 起動時の確認の結果。UI が聞き始める前に終わっていることがあるので、取りに来てもらう
 #[tauri::command]
 pub fn get_update(updater: State<update::Updater>) -> UpdateState {
@@ -234,7 +259,13 @@ pub fn get_autostart() -> bool {
 #[tauri::command]
 pub fn set_autostart(app: AppHandle, on: bool) -> bool {
     if let Err(e) = autostart::set(on) {
-        notify(&app, format!("設定を変更できませんでした：{e}"));
+        notify(
+            &app,
+            tr!(
+                "設定を変更できませんでした：{e}",
+                "Couldn’t change the setting: {e}"
+            ),
+        );
     }
     autostart::is_on()
 }
@@ -264,8 +295,8 @@ pub async fn export_settings(app: AppHandle) {
     notify(
         &app,
         match result {
-            Ok(()) => format!("書き出しました：{}", path.display()),
-            Err(e) => format!("書き出せませんでした：{e}"),
+            Ok(()) => tr!("書き出しました：{}", "Exported: {}", path.display()),
+            Err(e) => tr!("書き出せませんでした：{e}", "Couldn’t export: {e}"),
         },
     );
 }
@@ -280,7 +311,10 @@ pub async fn pick_settings_file(app: AppHandle) -> Option<PickedSettings> {
     match read_settings_file(&path, app.state::<AppState>().snapshot()) {
         Ok(picked) => Some(picked),
         Err(e) => {
-            notify(&app, format!("読み込めませんでした：{e}"));
+            notify(
+                &app,
+                tr!("読み込めませんでした：{e}", "Couldn’t import: {e}"),
+            );
             None
         }
     }
@@ -314,7 +348,7 @@ fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings,
 }
 
 fn settings_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
-    file_dialog(app).add_filter("snacchi の設定", &["json"])
+    file_dialog(app).add_filter(tr("snacchi の設定", "snacchi settings"), &["json"])
 }
 
 fn file_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {

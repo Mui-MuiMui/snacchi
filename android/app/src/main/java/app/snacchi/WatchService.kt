@@ -1,6 +1,7 @@
 package app.snacchi
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -49,6 +50,11 @@ class WatchService : Service() {
                 running = false // すぐにオンに戻されても始め直せるように、終わるのを待たない
                 context.stopService(i)
             }
+        }
+
+        /** 言語が変わった。常駐の通知を、その言語で出し直す */
+        fun renamed(context: Context) {
+            if (running) context.getSystemService(NotificationManager::class.java).notify(1, Notifier.watching(context))
         }
 
         /** 次に起こす時刻を決める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある */

@@ -35,9 +35,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
+import app.snacchi.plural
 import app.snacchi.site.MediaKind
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
+import app.snacchi.tr
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
@@ -102,7 +104,7 @@ fun MainScreen(app: AppState) {
                     val usable = a !is PostAction.Unavailable
                     Row(Modifier.fillMaxWidth().clickable(usable) { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                         GlyphIcon(glyphOf(a), null, Modifier.size(20.dp), if (usable) p.text else p.textMuted)
-                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label, color = if (usable) p.text else p.textMuted)
+                        Text(if (count > 1) tr("${a.label}（$count 枚）", "${a.label} ($count)") else a.label, color = if (usable) p.text else p.textMuted)
                     }
                 }
             }
@@ -112,7 +114,7 @@ fun MainScreen(app: AppState) {
         AlertDialog(
             { app.selecting = null },
             text = { SelectionContainer(Modifier.verticalScroll(rememberScrollState())) { Text(text, color = p.text, fontSize = 16.sp, lineHeight = 26.sp) } },
-            confirmButton = { TextButton({ app.selecting = null }) { Text("閉じる") } },
+            confirmButton = { TextButton({ app.selecting = null }) { Text(tr("閉じる", "Close")) } },
         )
     }
     if (adding) AddColumnSheet(app) { adding = false }
@@ -120,19 +122,23 @@ fun MainScreen(app: AppState) {
         is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Choose -> ChooseColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Draft -> AlertDialog(
-            { app.pendingOpen = null }, title = { Text("入力中の文章があります") }, text = { Text("別のページを開くと消えます。") },
-            confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text("開く") } },
-            dismissButton = { TextButton({ app.pendingOpen = null }) { Text("キャンセル") } },
+            { app.pendingOpen = null }, title = { Text(tr("入力中の文章があります", "You have unsent text")) }, text = { Text(tr("別のページを開くと消えます。", "Opening another page will discard it.")) },
+            confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text(tr("開く", "Open")) } },
+            dismissButton = { TextButton({ app.pendingOpen = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
         null -> Unit
     }
     app.pendingImport?.let { picked ->
         val hidden = app.workspace.kept.columns.size
         AlertDialog(
-            { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（このバージョンでは開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。入力中の文章があれば消えます。") },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) app.settingsOpen = false }) { Text("入れ替える") } },
-            dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
+            { app.pendingImport = null }, title = { Text(tr("カラムと設定を入れ替えますか？", "Replace your columns and settings?")) },
+            text = {
+                val closes = app.workspace.columns.size + hidden
+                val ofWhich = if (hidden > 0) tr("（このバージョンでは開けない $hidden カラムを含む）", " (including $hidden this version can’t open)") else ""
+                Text(tr("今の $closes カラム${ofWhich}を閉じて、ファイルの ${picked.opens} カラムを開きます。入力中の文章があれば消えます。", "This closes your ${plural(closes, "column")}$ofWhich and opens ${picked.opens} from the file. Any unsent text will be lost."))
+            },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) app.settingsOpen = false }) { Text(tr("入れ替える", "Replace")) } },
+            dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
     UpdateDialogs(app, busy = adding || app.settingsOpen || menu != null || app.pendingImport != null)
@@ -141,7 +147,7 @@ fun MainScreen(app: AppState) {
     Box(Modifier.fillMaxSize()) {
         app.message?.let { text ->
             SwipeAway(text, { app.message = null }, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
-                Snackbar(action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) })
+                Snackbar(action = { TextButton({ app.message = null }) { Text(tr("閉じる", "Close"), color = p.surface) } }, content = { Text(text) })
             }
         }
     }
@@ -171,7 +177,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
     val mine = app.columnsOf(link.site)
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text("開くカラム", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(tr("開くカラム", "Open in"), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             mine.forEach { c ->
                 Row(Modifier.fillMaxWidth().clickable { app.openChecked(c, link) }.heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     SiteMark(c, 36.dp)
@@ -191,9 +197,9 @@ private fun Empty(app: AppState, onAdd: () -> Unit, onSettings: () -> Unit) = Co
     SetTabs(app)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
-    Button(onAdd) { Text("カラムを追加") }
+    Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
     // カラムが無いとメニューも無いので、ここに出す
-    if (app.workspace.sets.size > 1) TextButton(onSettings) { Text("設定") } else TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
+    if (app.workspace.sets.size > 1) TextButton(onSettings) { Text(tr("設定", "Settings")) } else TextButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))
     UpdateProgress(app)
     }
@@ -256,7 +262,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
                     DropdownMenu(list, { list = false }) {
                         columns.forEach { c ->
                             val n = app.host(c).state.newItems
-                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) "（$n）" else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c, 28.dp) })
+                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) tr("（$n）", " ($n)") else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c, 28.dp) })
                         }
                     }
                 }
@@ -264,7 +270,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
             HeaderName(app.workspace.profileOf(current)?.name ?: "", app.host(current), Modifier.weight(1f).padding(horizontal = 8.dp))
             Badge(current.site, app.host(current).state.newItems)
             UpdateProgress(app)
-            IconButton(onMenu) { UpdateDotIcon(app, Glyph.More, "メニュー") }
+            IconButton(onMenu) { UpdateDotIcon(app, Glyph.More, tr("メニュー", "Menu")) }
         }
     }
 }
@@ -287,7 +293,7 @@ private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit
 private fun Badge(site: SiteId, count: Int) {
     if (count <= 0) return
     val p = LocalPalette.current
-    Text("${site.countLabel} $count", Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Text(site.news(count), Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */
@@ -303,9 +309,9 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
                 }
             }
             UpdateProgress(app)
-            IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, "カラムを追加") }
-            IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, "コピーした URL を開く") }
-            IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, "設定") }
+            IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column")) }
+            IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, tr("コピーした URL を開く", "Open copied URL")) }
+            IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, tr("設定", "Settings")) }
         }
         Column {
             SetTabs(app)
@@ -334,7 +340,7 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                         SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
-                        IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }
+                        IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, tr("メニュー", "Menu")) }
                     }
                     NoticeBar(host)
                     bodies(c)(true, Modifier.fillMaxSize())

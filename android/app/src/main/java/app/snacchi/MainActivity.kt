@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) appState.exportSettings(uri) }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) appState.readSettingsFile(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok && appState.watching) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
+        if (!ok && appState.watching) appState.message = tr("通知が許可されていません。端末の設定で、snacchi の通知を許可してください", "Notifications are blocked. Allow them for snacchi in your phone’s settings.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
