@@ -166,20 +166,18 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
     open_in_column(site, url)
 }
 
-/// 起動のときに渡された URL を開く。流れは `open_copied_url` と同じ
+/// 起動のときに渡された URL を 1 つ開く。流れは `open_copied_url` と同じ。もうなければ `None`
 #[tauri::command]
-pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> CopiedUrl {
-    let Some(request) = pending.take() else {
-        return CopiedUrl::None;
-    };
+pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> Option<CopiedUrl> {
+    let request = pending.take()?;
     let Some((site, url)) = launch::supported(&request) else {
         notify(
             &app,
             "対応サイトの URL ではないため、開けませんでした".into(),
         );
-        return CopiedUrl::None;
+        return Some(CopiedUrl::None);
     };
-    open_in_column(site, url)
+    Some(open_in_column(site, url))
 }
 
 fn open_in_column(site: SiteId, url: String) -> CopiedUrl {

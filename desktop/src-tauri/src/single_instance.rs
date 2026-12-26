@@ -4,7 +4,8 @@
 //! 相手が受け取ったと分かってから終わるので、渡したものがなくならない。
 
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
-use std::sync::{mpsc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -23,39 +24,58 @@ use windows::{
 use crate::launch;
 
 /// 起動の途中や終わりかけの相手を待つ時間
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(30);
 const RETRY: Duration = Duration::from_millis(50);
 /// 受け取る文の長さの上限（UTF-16 の単位で）
 const MAX_CHARS: usize = 8 * 1024;
 const CLASS: PCWSTR = w!("SNACCHI_INSTANCE");
+
+enum Claim {
+    First(Instance),
+    HandedOver,
+    NoAnswer,
+}
 
 pub struct Instance {
     name: HSTRING,
     /// 作れなかったときと、手放したあとは `None`
     event: Mutex<Option<OwnedHandle>>,
     listener: Mutex<Option<(isize, JoinHandle<()>)>>,
+    ending: Arc<AtomicBool>,
 }
 
 impl Instance {
     /// すでに動いていれば、`request` を渡して `None` を返す
     pub fn claim(name: &str, request: &str) -> Option<Self> {
-        Self::claim_within(name, request, WAIT)
+        match Self::claim_within(name, request, WAIT) {
+            Claim::First(instance) => Some(instance),
+            Claim::HandedOver => None,
+            Claim::NoAnswer => {
+                let text = w!("起動中の snacchi が応答しないため、開けませんでした");
+                unsafe { MessageBoxW(None, text, w!("snacchi"), MB_ICONWARNING) };
+                None
+            }
+        }
     }
 
-    fn claim_within(name: &str, request: &str, wait: Duration) -> Option<Self> {
+    fn claim_within(name: &str, request: &str, wait: Duration) -> Claim {
         let name = HSTRING::from(name);
         let since = Instant::now();
         loop {
             // 待っている間に相手が終わったら、こちらが 1 つ目になる
             if let Some(event) = own(&name) {
-                return Some(Self {
+                return Claim::First(Self {
                     name,
                     event: Mutex::new(event),
                     listener: Mutex::default(),
+                    ending: Arc::default(),
                 });
             }
-            if send(&name, request) || since.elapsed() >= wait {
-                return None;
+            if send(&name, request) {
+                return Claim::HandedOver;
+            }
+            if since.elapsed() >= wait {
+                return Claim::NoAnswer;
             }
             std::thread::sleep(RETRY);
         }
@@ -69,11 +89,20 @@ impl Instance {
 
     fn receive(&self, on_request: impl Fn(String) + Send + 'static) {
         let name = self.name.clone();
+        let receiver = Receiver {
+            on_request: Box::new(on_request),
+            ending: self.ending.clone(),
+        };
         let (tx, rx) = mpsc::channel();
-        let thread = std::thread::spawn(move || run_window(&name, Box::new(on_request), &tx));
+        let thread = std::thread::spawn(move || run_window(&name, receiver, &tx));
         if let (Ok(Some(window)), Ok(mut listener)) = (rx.recv(), self.listener.lock()) {
             *listener = Some((window, thread));
         }
+    }
+
+    /// 終わり始めた。もう開けないので受け取らず、渡そうとしたほうを次の 1 つ目にする
+    pub fn ending(&self) {
+        self.ending.store(true, Ordering::SeqCst);
     }
 
     /// 次に起動するものが、1 つ目になれるようにする
@@ -130,9 +159,12 @@ fn send(name: &HSTRING, request: &str) -> bool {
     }
 }
 
-type OnRequest = Box<dyn Fn(String)>;
+struct Receiver {
+    on_request: Box<dyn Fn(String) + Send>,
+    ending: Arc<AtomicBool>,
+}
 
-fn run_window(name: &HSTRING, on_request: OnRequest, ready: &mpsc::Sender<Option<isize>>) {
+fn run_window(name: &HSTRING, receiver: Receiver, ready: &mpsc::Sender<Option<isize>>) {
     unsafe {
         let made = GetModuleHandleW(None).and_then(|module| {
             RegisterClassExW(&WNDCLASSEXW {
@@ -161,8 +193,8 @@ fn run_window(name: &HSTRING, on_request: OnRequest, ready: &mpsc::Sender<Option
             let _ = ready.send(None);
             return;
         };
-        let on_request = Box::new(on_request);
-        SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *on_request as isize);
+        let receiver = Box::new(receiver);
+        SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *receiver as isize);
         let _ = ready.send(Some(window.0 as isize));
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -175,8 +207,11 @@ unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
     unsafe {
         match msg {
             WM_COPYDATA => {
-                let on_request = GetWindowLongPtrW(window, GWLP_USERDATA) as *const OnRequest;
-                let Some(on_request) = on_request.as_ref() else {
+                let receiver = GetWindowLongPtrW(window, GWLP_USERDATA) as *const Receiver;
+                let Some(Receiver { on_request, .. }) = receiver
+                    .as_ref()
+                    .filter(|r| !r.ending.load(Ordering::SeqCst))
+                else {
                     return LRESULT(0);
                 };
                 let data = &*(lp.0 as *const COPYDATASTRUCT);
@@ -212,36 +247,56 @@ mod tests {
 
     const SHORT: Duration = Duration::from_millis(100);
 
+    fn first(name: &str) -> Instance {
+        match Instance::claim_within(name, "", SHORT) {
+            Claim::First(instance) => instance,
+            _ => panic!("1 つ目になれない"),
+        }
+    }
+
     #[test]
     fn the_second_one_hands_over_its_request_and_ends() {
         let name = format!("snacchi-test-{}", std::process::id());
-        let first = Instance::claim_within(&name, "", SHORT).unwrap();
+        let one = first(&name);
+        assert!(matches!(
+            Instance::claim_within(&name, "", SHORT),
+            Claim::NoAnswer
+        ));
         let (tx, rx) = mpsc::channel();
-        first.receive(move |r| tx.send(r).unwrap());
-        for request in ["https://x.com/a?b=日本語", "", &"長".repeat(MAX_CHARS + 1)] {
-            assert!(Instance::claim_within(&name, request, SHORT).is_none());
-            let expected = if request.chars().count() > MAX_CHARS {
-                "…"
-            } else {
-                request
-            };
+        one.receive(move |r| tx.send(r).unwrap());
+        let long = "長".repeat(MAX_CHARS + 1);
+        for (request, expected) in [
+            ("https://x.com/a?b=日本語", "https://x.com/a?b=日本語"),
+            ("", ""),
+            (&long, "…"),
+        ] {
+            assert!(matches!(
+                Instance::claim_within(&name, request, SHORT),
+                Claim::HandedOver
+            ));
             assert_eq!(rx.recv_timeout(SHORT).unwrap(), expected);
         }
-        assert!(Instance::claim_within(&format!("{name}-other"), "", SHORT).is_some());
-        first.release();
-        assert!(Instance::claim_within(&name, "", SHORT).is_some());
+        first(&format!("{name}-other"));
+        one.release();
+        first(&name);
     }
 
     #[test]
     fn a_launch_while_the_first_is_ending_becomes_the_first() {
         let name = format!("snacchi-test-ending-{}", std::process::id());
-        let first = Instance::claim_within(&name, "", SHORT).unwrap();
+        let one = first(&name);
+        let (tx, rx) = mpsc::channel();
+        one.receive(move |r| tx.send(r).unwrap());
+        one.ending();
         let next = {
             let name = name.clone();
-            std::thread::spawn(move || Instance::claim_within(&name, "", WAIT).is_some())
+            std::thread::spawn(move || {
+                matches!(Instance::claim_within(&name, "a", WAIT), Claim::First(_))
+            })
         };
         std::thread::sleep(SHORT);
-        first.release();
+        assert!(rx.try_recv().is_err(), "終わり始めたら受け取らない");
+        one.release();
         assert!(next.join().unwrap());
     }
 }

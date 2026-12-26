@@ -77,6 +77,8 @@ pub fn run() {
                     let _ = state.flush();
                     if state.snapshot().settings.close_to_tray && tray::hide_window(&handle) {
                         api.prevent_close();
+                    } else {
+                        handle.state::<Instance>().ending();
                     }
                 }
                 _ => {}
@@ -108,11 +110,13 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("snacchi の起動に失敗しました")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { .. } => app.state::<Instance>().ending(),
+            tauri::RunEvent::Exit => {
                 // 先に手放さないと、更新して起動した exe が、終わりかけのこちらを開こうとして終わってしまう
                 app.state::<Instance>().release();
                 update::relaunch(app);
             }
+            _ => {}
         });
 }

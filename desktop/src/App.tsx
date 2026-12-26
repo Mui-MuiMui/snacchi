@@ -93,6 +93,8 @@ export function App() {
     if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
     if (r.type === "choose") setDialog({ kind: "choose", columns: r.columns, url: r.url });
   }, []);
+  /** 起動のときに渡された URL が、まだあるかもしれない */
+  const [launched, setLaunched] = useState(false);
   const openCopied = async () => openFound(await (await getBackend()).openCopiedUrl());
   const choose = useCallback((column: string, url: string) => {
     setDialog(null);
@@ -177,20 +179,32 @@ export function App() {
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
-    const openLaunched = async () => openFound(await (await getBackend()).takeLaunchUrl());
     void getBackend()
-      .then((b) => Promise.all([b.listen("focus_column", (id) => handlers.current.goTo(id)), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id)), b.listen("launch_url", () => void openLaunched())]))
+      .then((b) => Promise.all([b.listen("focus_column", (id) => handlers.current.goTo(id)), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id)), b.listen("launch_url", () => setLaunched(true))]))
       .then((all) => {
         const u = () => all.forEach((f) => f());
         if (disposed) return u();
         off = u;
-        void openLaunched(); // 聞き始める前に渡されたもの
+        setLaunched(true); // 聞き始める前に渡されたもの
       });
     return () => {
       disposed = true;
       off?.();
     };
-  }, [openFound]);
+  }, []);
+
+  // 1 つずつ開く。確かめているダイアログがあれば、閉じるまで待つ
+  const ready = workspace !== null;
+  useEffect(() => {
+    if (!launched || !ready || dialog !== null) return;
+    setLaunched(false);
+    void (async () => {
+      const r = await (await getBackend()).takeLaunchUrl();
+      if (!r) return;
+      openFound(r);
+      setLaunched(true);
+    })();
+  }, [launched, ready, dialog, openFound]);
 
   const add = useCallback(async (choice: AddColumnChoice, url?: string, urlSite?: SiteId) => {
     setDialog(null);

@@ -1,5 +1,6 @@
 //! 起動のときに渡された URL（`snacchi.exe <URL>`）。引数は外から来る値なので、対応サイトの http(s) の URL だけを使う。
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -9,15 +10,24 @@ use crate::{post_link, tray};
 
 /// 枠の UI が取りに来るまで持っておく。起動した直後は、まだ聞いていないため
 #[derive(Default)]
-pub struct Pending(Mutex<Option<String>>);
+pub struct Pending(Mutex<VecDeque<String>>);
 
 impl Pending {
     pub fn new(request: String) -> Self {
-        Self(Mutex::new(Some(request).filter(|r| !r.is_empty())))
+        let pending = Self::default();
+        pending.push(request);
+        pending
     }
 
+    fn push(&self, request: String) {
+        if let Ok(mut queue) = self.0.lock() {
+            queue.extend(Some(request).filter(|r| !r.is_empty()));
+        }
+    }
+
+    /// 渡された順に 1 つ
     pub fn take(&self) -> Option<String> {
-        self.0.lock().ok()?.take()
+        self.0.lock().ok()?.pop_front()
     }
 }
 
@@ -39,12 +49,7 @@ pub fn request(app: &AppHandle, request: String) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         tray::open_window(&handle);
-        if request.is_empty() {
-            return;
-        }
-        if let Ok(mut pending) = handle.state::<Pending>().0.lock() {
-            *pending = Some(request);
-        }
+        handle.state::<Pending>().push(request);
         let _ = handle.emit(event::LAUNCH_URL, ());
     });
 }
@@ -61,6 +66,16 @@ mod tests {
 
     fn picked(args: &[&str]) -> String {
         pick(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn urls_handed_over_together_are_all_kept() {
+        let pending = Pending::new("a".into());
+        pending.push(String::new());
+        pending.push("b".into());
+        assert_eq!(pending.take().as_deref(), Some("a"));
+        assert_eq!(pending.take().as_deref(), Some("b"));
+        assert_eq!(pending.take(), None);
     }
 
     #[test]
