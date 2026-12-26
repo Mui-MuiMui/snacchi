@@ -6,7 +6,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{clamp_column_width, clamp_zoom, Workspace, COLUMN_WIDTH_DEFAULT};
+use super::kept::{put_back, take_unknown_sites};
+use super::{clamp_column_width, clamp_zoom, Kept, Workspace, COLUMN_WIDTH_DEFAULT};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -31,19 +32,32 @@ pub fn workspace_path(config_root: &Path) -> PathBuf {
     config_root.join("app.snacchi").join("workspace.json")
 }
 
-/// ファイルがなければ空のワークスペースを返す。壊れていたらエラーにして、上書きはしない
+/// ファイルがなければ空のワークスペースを返す。壊れていたらエラーにして、上書きはしない。
+/// 新しい版が書いた、知らないサイトのものと知らない項目は、使わずに持っておく
 pub fn load(path: &Path) -> Result<Workspace, LoadError> {
     let text = match fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Workspace::default()),
         Err(e) => return Err(e.into()),
     };
-    let mut value: serde_json::Value = serde_json::from_str(&text)?;
+    from_json(serde_json::from_str(&text)?)
+}
+
+pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadError> {
+    let kept = Kept {
+        columns: take_unknown_sites(value.get_mut("columns")),
+        profiles: take_unknown_sites(value.get_mut("profiles")),
+    };
     migrate_column_widths(&mut value);
     let mut ws: Workspace = serde_json::from_value(value)?;
+    ws.kept = kept;
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
         c.zoom_percent = clamp_zoom(c.zoom_percent);
+        // 知らないサイトだった版で読み込んだカラムは、最初の URL が分からないので空にしてある
+        if c.url.is_empty() {
+            c.url = c.home_url().unwrap_or_default().to_string();
+        }
     }
     check_consistency(&ws)?;
     ws.raise_profile_seq();
@@ -70,7 +84,22 @@ fn migrate_column_widths(value: &mut serde_json::Value) {
 }
 
 pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
-    Ok(write_atomically(path, &serde_json::to_vec_pretty(ws)?)?)
+    let bytes = serde_json::to_vec_pretty(&to_json(ws)?)?;
+    Ok(write_atomically(path, &bytes)?)
+}
+
+/// 保存ファイルの形。UI に渡す形と違い、知らないサイトのものも入る
+pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(ws)?;
+    for (key, kept) in [
+        ("columns", &ws.kept.columns),
+        ("profiles", &ws.kept.profiles),
+    ] {
+        if let Some(list) = value[key].as_array_mut() {
+            put_back(list, kept.iter().map(|k| (k.index, k.json.clone().into())));
+        }
+    }
+    Ok(value)
 }
 
 /// 一時ファイルに書いてから置き換える。失敗しても、前の中身は残る
@@ -123,6 +152,22 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
                 ))
             }
             Some(_) => {}
+        }
+    }
+    for p in &ws.kept.profiles {
+        if p.text("id").is_empty() || ws.profiles.iter().any(|q| q.id.0 == p.text("id")) {
+            return Err(LoadError::Inconsistent("プロファイル ID が重複しています"));
+        }
+    }
+    for c in &ws.kept.columns {
+        if c.text("id").is_empty() || ws.columns.iter().any(|d| d.id.0 == c.text("id")) {
+            return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+        }
+        let mut owners = ws.kept.profiles.iter();
+        if !owners.any(|p| p.text("id") == c.text("profile") && p.text("site") == c.text("site")) {
+            return Err(LoadError::Inconsistent(
+                "カラムとプロファイルのサイトが違います",
+            ));
         }
     }
     Ok(())
@@ -244,6 +289,29 @@ mod tests {
     fn files_without_web_columns_stay_readable_by_older_versions() {
         let value = serde_json::to_value(sample()).unwrap();
         assert!(value["columns"][0].get("home").is_none());
+    }
+
+    #[test]
+    fn things_from_a_newer_version_are_kept() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../adapters/fixtures/newer-workspace.json"
+        ))
+        .unwrap();
+        for c in cases.as_array().unwrap() {
+            let name = c["name"].as_str().unwrap();
+            let mut ws = from_json(c["input"].clone()).unwrap();
+            for cmd in c["commands"].as_array().unwrap() {
+                ws.apply(serde_json::from_value(cmd.clone()).unwrap())
+                    .unwrap();
+            }
+            let visible: Vec<&str> = ws.columns.iter().map(|c| c.id.0.as_str()).collect();
+            assert_eq!(
+                serde_json::to_value(visible).unwrap(),
+                c["visible"],
+                "{name}"
+            );
+            assert_eq!(to_json(&ws).unwrap(), c["saved"], "{name}");
+        }
     }
 
     #[test]

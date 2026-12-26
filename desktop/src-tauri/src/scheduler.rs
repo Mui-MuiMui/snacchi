@@ -182,6 +182,7 @@ mod tests {
             zoom_percent: 100,
             auto_refresh_secs: auto,
             notify,
+            unknown: Default::default(),
         }
     }
 

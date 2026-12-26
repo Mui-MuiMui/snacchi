@@ -724,6 +724,297 @@
     }
   },
   {
+    "name": "知らないサイトのカラムは、使わずに残す",
+    "ok": true,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "X 本アカ",
+          "site": "x"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p1",
+          "width_px": 5,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": true
+        },
+        {
+          "profile": "p2",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "profile": "p1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "home": "https://a.example/"
+        }
+      ],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    },
+    "expected": {
+      "columns": [
+        {
+          "id": "c4",
+          "site": "future_a",
+          "profile": "p4",
+          "url": "",
+          "width_px": 240,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": true
+        },
+        {
+          "id": "c5",
+          "site": "x",
+          "profile": "p1",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c6",
+          "site": "future_a",
+          "profile": "p4",
+          "url": "https://a.example/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "home": "https://a.example/"
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p2",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p3",
+          "name": "bsky.app",
+          "site": "web"
+        },
+        {
+          "id": "p4",
+          "name": "本アカ",
+          "site": "future_a"
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  },
+  {
+    "name": "知らないサイトでも、同じ名前のプロファイルはそのまま使う",
+    "ok": true,
+    "base": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "x",
+          "profile": "p1",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": 300,
+          "notify": true
+        },
+        {
+          "id": "c2",
+          "site": "pommu",
+          "profile": "p2",
+          "url": "https://pommu.example/",
+          "width_px": 480,
+          "zoom_percent": 125,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "web",
+          "profile": "p3",
+          "url": "https://bsky.app/notifications",
+          "home": "https://bsky.app/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": 300,
+          "notify": false
+        },
+        {
+          "id": "c9",
+          "site": "future_a",
+          "profile": "p8",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p2",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p3",
+          "name": "bsky.app",
+          "site": "web"
+        },
+        {
+          "id": "p8",
+          "name": "本アカ",
+          "site": "future_a"
+        }
+      ],
+      "profile_seq": 8,
+      "settings": {
+        "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    },
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "future_b"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "profile": "p2",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    },
+    "expected": {
+      "columns": [
+        {
+          "id": "c10",
+          "site": "future_a",
+          "profile": "p8",
+          "url": "",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c11",
+          "site": "future_b",
+          "profile": "p9",
+          "url": "",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p2",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p3",
+          "name": "bsky.app",
+          "site": "web"
+        },
+        {
+          "id": "p8",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p9",
+          "name": "本アカ",
+          "site": "future_b"
+        }
+      ],
+      "profile_seq": 9,
+      "settings": {
+        "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  },
+  {
     "name": "負の幅",
     "ok": false,
     "input": {
@@ -863,7 +1154,7 @@
     }
   },
   {
-    "name": "知らないサイト",
+    "name": "知らないサイトのプロファイル名の重複",
     "ok": false,
     "input": {
       "format": "snacchi-settings",
@@ -872,7 +1163,65 @@
         {
           "id": "p1",
           "name": "a",
-          "site": "unknown"
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "A",
+          "site": "future_a"
+        }
+      ],
+      "columns": [],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  },
+  {
+    "name": "知らないサイトの https でない URL",
+    "ok": false,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "a",
+          "site": "future_a"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "home": "javascript:alert(1)"
+        }
+      ],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  },
+  {
+    "name": "サイトが文字でない",
+    "ok": false,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "a",
+          "site": 1
         }
       ],
       "columns": [],

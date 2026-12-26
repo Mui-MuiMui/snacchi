@@ -5,6 +5,8 @@ import app.snacchi.media.validateTemplate
 import app.snacchi.site.WebAddress
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** ワークスペースを変える手段はこれだけ。形は Windows 版の `WorkspaceCommand` と同じ */
 @Serializable
@@ -82,7 +84,7 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
     is Command.SetNotify -> update(cmd.id) { it.copy(notify = cmd.on) }
     is Command.CreateProfile -> {
         val name = checkedName(cmd.site, cmd.name, null)
-        val seq = maxOf(profileSeq, nextNumber(profiles.map { it.id }, "p") - 1) + 1 // 消した番号は使い回さない
+        val seq = lastProfileNumber + 1 // 消した番号は使い回さない
         copy(profiles = profiles + Profile("p$seq", name, cmd.site), profileSeq = seq)
     }
     is Command.RenameProfile -> {
@@ -102,20 +104,26 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
 
 private fun Workspace.import(file: SettingsFile): Workspace {
     if (file.profiles.distinctBy { it.id }.size != file.profiles.size) fail("プロファイル ID が重複しています")
-    var next = this
-    var listed = Workspace()
-    // ファイルの中の ID → この端末のプロファイル。サイトと名前が同じなら、今のログインをそのまま使う
-    val mine = file.profiles.associate { p ->
-        val name = listed.checkedName(p.site, p.name, null)
-        listed = listed.copy(profiles = listed.profiles + p.copy(name = name))
-        val known = profiles.find { it.site == p.site && it.name.equals(name, ignoreCase = true) }
-        if (known == null) next = next.apply(Command.CreateProfile(p.site, name))
-        p.id to (known ?: next.profiles.last())
+    val names = file.profiles.map { trimmedName(it.name) }
+    file.profiles.indices.groupBy { file.profiles[it].site }.values.forEach { same ->
+        for (a in same) for (b in same) if (a < b && names[a].equals(names[b], ignoreCase = true)) fail("同じ名前のプロファイルがあります")
+    }
+    var next = copy(columns = emptyList(), kept = kept.copy(columns = emptyList()))
+    // ファイルの中の ID → この端末のプロファイルの ID。サイトと名前が同じなら、今のログインをそのまま使う
+    val mine = file.profiles.zip(names).associate { (p, name) ->
+        val site = SiteId.entries.find { it.id == p.site }
+        val known = if (site != null) {
+            profiles.find { it.site == site && it.name.equals(name, ignoreCase = true) }?.id
+        } else {
+            kept.profiles.find { it.text("site") == p.site && it.text("name").equals(name, ignoreCase = true) }?.text("id")
+        }
+        if (known == null) next = if (site != null) next.apply(Command.CreateProfile(site, name)) else next.keepProfile(p.site, name)
+        p.id to ((site to p.site) to (known ?: "p${next.profileSeq}"))
     }
     // 閉じるカラムの ID は使い回さない。WebView と通知が、前のカラムのものと混ざらないように
-    val first = nextNumber(columns.map { it.id }, "c")
-    val opened = file.columns.mapIndexed { i, c ->
-        val profile = mine[c.profile] ?: fail("プロファイルが見つかりません")
+    val first = nextNumber(columnIds, "c")
+    file.columns.forEachIndexed { i, c ->
+        val (site, profile) = mine[c.profile] ?: fail("プロファイルが見つかりません")
         // 対応サイトが増えたあとに、前の版で書き出した URL のカラムも読めるように、対応サイトの URL も受け取る
         val home = c.home?.let {
             when (val a = WebAddress.parse(it)) {
@@ -124,14 +132,56 @@ private fun Workspace.import(file: SettingsFile): Workspace {
                 WebAddress.Invalid -> fail("開けない URL です")
             }
         }
-        if ((home == null) == (profile.site.home == null)) fail("カラムのサイトと最初の URL が合いません")
         if (c.autoRefreshSecs != null && c.autoRefreshSecs < 1) fail("自動更新の間隔は 1 秒以上にしてください")
         if (c.widthPx < 0 || c.zoomPercent < 0) fail("幅か拡大率が不正です")
-        Column("c${first + i}", profile.site, profile.id, profile.site.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify)
+        val id = "c${first + i}"
+        val (usable, name) = site
+        next = if (usable != null) {
+            if ((home == null) == (usable.home == null)) fail("カラムのサイトと最初の URL が合いません")
+            next.copy(columns = next.columns + Column(id, usable, profile, usable.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify))
+        } else {
+            // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
+            val json = buildJsonObject {
+                put("id", id)
+                put("site", name)
+                put("profile", profile)
+                put("url", home.orEmpty())
+                if (home != null) put("home", home)
+                put("width_px", c.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX))
+                put("zoom_percent", c.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX))
+                put("auto_refresh_secs", c.autoRefreshSecs)
+                put("notify", c.notify)
+            }
+            next.copy(kept = next.kept.copy(columns = next.kept.columns + KeptItem(i, json)))
+        }
     }
     val settings = file.settings.run { settings.copy(filenameTemplate = filenameTemplate, suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme) }
-    return next.copy(columns = opened, settings = settings.checked()).checked()
+    return next.copy(settings = settings.checked()).checked()
 }
+
+/** この版の知らないサイトのプロファイルを足す。ID は `profileSeq` の番号になる */
+private fun Workspace.keepProfile(site: String, name: String): Workspace {
+    val seq = lastProfileNumber + 1
+    val json = buildJsonObject {
+        put("id", "p$seq")
+        put("name", name)
+        put("site", site)
+    }
+    return copy(profileSeq = seq, kept = kept.copy(profiles = kept.profiles + KeptItem(profiles.size + kept.profiles.size, json)))
+}
+
+/** 読めなかった設定ファイルの代わりに、空で始める。同じ番号を使い直すと、残っているログイン情報が別のプロファイルのものになる */
+fun emptyWorkspaceAfter(unreadable: String): Workspace {
+    val ids = Regex("\"p([0-9]+)\"|\"profile_seq\"\\s*:\\s*([0-9]+)").findAll(unreadable).map { it.groupValues[1] + it.groupValues[2] }
+    // 壊れた大きな番号で、次の番号があふれないようにする
+    return Workspace(profileSeq = ids.mapNotNull { it.toIntOrNull() }.filter { it < 1_000_000_000 }.maxOrNull() ?: 0)
+}
+
+/** 使ったことのあるプロファイルの番号のうち、最大のもの */
+private val Workspace.lastProfileNumber: Int
+    get() = maxOf(profileSeq, nextNumber(profiles.map { it.id } + kept.profiles.map { it.text("id") }, "p") - 1)
+
+private val Workspace.columnIds: List<String> get() = columns.map { it.id } + kept.columns.map { it.text("id") }
 
 private fun Settings.checked(): Settings {
     try {
@@ -145,13 +195,24 @@ private fun Settings.checked(): Settings {
 
 /** 読み込んだものの矛盾を調べる。合わなければ例外 */
 fun Workspace.checked(): Workspace {
-    if (profiles.distinctBy { it.id }.size != profiles.size) fail("プロファイル ID が重複しています")
+    val profileIds = profiles.map { it.id }
+    if (profileIds.distinct().size != profileIds.size) fail("プロファイル ID が重複しています")
+    if (kept.profiles.any { it.text("id").isEmpty() || it.text("id") in profileIds }) fail("プロファイル ID が重複しています")
     if (columns.distinctBy { it.id }.size != columns.size) fail("カラム ID が重複しています")
+    if (kept.columns.any { k -> k.text("id").isEmpty() || columns.any { it.id == k.text("id") } }) fail("カラム ID が重複しています")
+    for (c in kept.columns) if (kept.profiles.none { it.text("id") == c.text("profile") && it.text("site") == c.text("site") }) fail("カラムとプロファイルが合いません")
     for (c in columns) if (profileOf(c)?.site != c.site) fail("カラムとプロファイルが合いません")
     for (c in columns) if ((c.home == null) == (c.site.home == null)) fail("カラムのサイトと最初の URL が合いません")
     return copy(
-        columns = columns.map { it.copy(widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX), zoomPercent = it.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX)) },
-        profileSeq = maxOf(profileSeq, nextNumber(profiles.map { it.id }, "p") - 1),
+        columns = columns.map {
+            it.copy(
+                // 知らないサイトだった版で読み込んだカラムは、最初の URL が分からないので空にしてある
+                url = it.url.ifEmpty { it.homeUrl },
+                widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX),
+                zoomPercent = it.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX),
+            )
+        },
+        profileSeq = lastProfileNumber,
     )
 }
 
@@ -159,7 +220,7 @@ private fun fail(message: String): Nothing = throw WorkspaceException(message)
 
 private fun Workspace.add(site: SiteId, profile: String, url: String, home: String?): Workspace {
     if (profile(profile).site != site) fail("プロファイルのサイトとカラムのサイトが違います")
-    return copy(columns = columns + Column("c${nextNumber(columns.map { it.id }, "c")}", site, profile, url, home))
+    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home))
 }
 
 private fun Workspace.column(id: String) = columns.find { it.id == id } ?: fail("カラムが見つかりません")
@@ -171,9 +232,14 @@ private fun Workspace.update(id: String, f: (Column) -> Column): Workspace {
     return copy(columns = columns.map { if (it.id == id) f(it) else it })
 }
 
-private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): String {
+private fun trimmedName(raw: String): String {
     val name = raw.trim()
     if (name.isEmpty() || name.codePointCount(0, name.length) > MAX_PROFILE_NAME) fail("プロファイル名が空か長すぎます")
+    return name
+}
+
+private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): String {
+    val name = trimmedName(raw)
     if (profiles.any { it.site == site && it.id != except && it.name.equals(name, ignoreCase = true) }) fail("同じ名前のプロファイルがあります")
     return name
 }
