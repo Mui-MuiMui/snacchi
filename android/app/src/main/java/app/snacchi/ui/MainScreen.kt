@@ -293,7 +293,7 @@ private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit
 private fun Badge(site: SiteId, count: Int) {
     if (count <= 0) return
     val p = LocalPalette.current
-    Text(site.news(count), Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    Text(site.newsBadge(count), Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */

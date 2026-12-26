@@ -25,9 +25,9 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
-    #[error("{}", tr!("サーバーが {0} を返しました", "the server returned {0}", .0))]
+    #[error("{}", tr!("サーバーが {0} を返しました", "The server returned {0}", .0))]
     Status(u16),
-    #[error("{}", tr!("通信に失敗しました（{0}）", "network error ({0})", .0))]
+    #[error("{}", tr!("通信に失敗しました（{0}）", "Network error ({0})", .0))]
     Network(String),
     #[error(
         "{}",
@@ -37,9 +37,9 @@ pub enum UpdateError {
         )
     )]
     Checksum,
-    #[error("{}", tr("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移動してください", "Can’t write to the folder that contains snacchi.exe. Move it to a folder you can write to."))]
+    #[error("{}", tr("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移動してください", "Can’t write to the folder that contains snacchi.exe. Move snacchi.exe to a folder you can write to."))]
     NotWritable,
-    #[error("{}", tr!("ファイルに書き込めませんでした（{0}）", "couldn’t write the file ({0})", .0))]
+    #[error("{}", tr!("ファイルに書き込めませんでした（{0}）", "Couldn’t write the file ({0})", .0))]
     Write(String),
     #[error("{}", tr!("snacchi.exe を置き換えられませんでした（{0}）", "Couldn’t replace snacchi.exe ({0})", .0))]
     Replace(String),

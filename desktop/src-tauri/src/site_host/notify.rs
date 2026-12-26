@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::ipc::event;
-use crate::lang::tr;
+use crate::lang::{plural, tr};
 use crate::state::AppState;
 use crate::tray;
 use crate::workspace::{ColumnId, SiteId, Workspace};
@@ -31,7 +31,8 @@ fn site_name(site: SiteId) -> &'static str {
 
 fn count_label(site: SiteId, count: u32) -> String {
     if site.counts_own_unread() {
-        tr!("通知 {count} 件", "{count} unread")
+        let unread = plural(count as usize, "unread notification");
+        tr!("通知 {count} 件", "{unread}")
     } else {
         tr!("新着 {count} 件", "{count} new")
     }

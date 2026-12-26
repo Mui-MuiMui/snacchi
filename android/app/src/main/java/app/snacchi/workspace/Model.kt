@@ -86,8 +86,8 @@ enum class SiteId(
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
     val countsOwnUnread: Boolean get() = this == X || this == Bluesky || this == Crepu
 
-    /** 新着の数を知らせる文 */
-    fun news(count: Int): String = if (countsOwnUnread) tr("通知 $count", "$count unread") else tr("新着 $count", "$count new")
+    /** 新着の数のバッジ */
+    fun newsBadge(count: Int): String = if (countsOwnUnread) tr("通知 $count", "$count unread") else tr("新着 $count", "$count new")
 }
 
 /** ログインの入口。サイトのホストの外にあるが、カラムの中で開く */

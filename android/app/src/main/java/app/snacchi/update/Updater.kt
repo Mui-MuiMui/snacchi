@@ -226,7 +226,7 @@ class Updater(
             c.readTimeout = 30_000
             c.setRequestProperty("User-Agent", "snacchi/${BuildConfig.VERSION_NAME}") // GitHub の API は、名乗らない要求を断る
             c.setRequestProperty("Accept-Encoding", "identity")
-            if (c.responseCode != 200) throw UpdateException(tr("サーバーが ${c.responseCode} を返しました", "the server returned ${c.responseCode}"))
+            if (c.responseCode != 200) throw UpdateException(tr("サーバーが ${c.responseCode} を返しました", "The server returned ${c.responseCode}"))
             return c.inputStream.use { read(it, c.contentLengthLong) }
         } finally {
             c.disconnect()

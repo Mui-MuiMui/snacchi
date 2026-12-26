@@ -24,10 +24,10 @@ Any other site can also be opened in a column by entering its URL. For those sit
 |---|---|:-:|:-:|:-:|:-:|:-:|
 | X | | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Bluesky | | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Pommu | Japanese social network run by DLsite, a store for indie games and comics | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
-| Chiact | Japanese social network for sharing art | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
+| Pommu | Japanese social network for anime and game fans, from the company behind the DLsite store | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
+| Chiact | Social network for artists and their fans, from the maker of Clip Studio Paint | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
 | mixi2 | Social network from the company behind mixi, a long-running Japanese social network | ✓ | ✓ | One at a time (as PNG) | One at a time | – |
-| Crepu (くるっぷ) | Japanese social network built around hobbies | ✓ | ✓ | – | – | ✓ |
+| Crepu (くるっぷ) | Japanese social network for sharing manga, art, and fiction | ✓ | ✓ | – | – | ✓ |
 
 On Bluesky, posts from people who host their data outside Bluesky’s own servers are saved with display-size images, and their videos can’t be saved.
 
