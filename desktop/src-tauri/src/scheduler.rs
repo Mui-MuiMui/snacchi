@@ -86,8 +86,9 @@ pub fn due(
         let last_refresh = *t.last_refresh.get_or_insert(now);
         let due = t.postponed
             || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
-        // 見送りが続いている間も、新着の確認は止めない
-        if due && !(t.postponed && check_due) {
+        // 見送りが続いている間は、確認と更新を交互にする。数えられないページでは確認の番が続くので、確認ばかりを先にすると更新が止まる
+        let check_first = t.postponed && check_due && last_check <= last_refresh;
+        if due && !check_first {
             t.last_refresh = Some(now);
             t.postponed = false;
             // 確認の番と重なったら更新を先にする。確認は次の呼び出しで行う（更新が短くても確認は止まらない）
