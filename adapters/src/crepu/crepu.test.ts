@@ -57,6 +57,13 @@ describe("一覧", () => {
     expect(resolve()).toMatchObject({ post: { postId: "100", media: [] } });
   });
 
+  it("大きく開いた画像が後ろの一覧に出ていなくても、その画像は保存できる", () => {
+    document.body.insertAdjacentHTML("beforeend", `<div><img id="big" src="${file("09")}.origin"></div>`);
+    at("#big");
+    expect(resolve()).toMatchObject({ ok: true, hit: 0, post: { url: null, account: "crepu", media: [{ url: `${file("09")}.origin`, ext: "png", fallbackUrl: file("09") }] } });
+    expect(textAt(document, 0, 0)).toBeNull();
+  });
+
   it("広告と、投稿の外では、投稿なし", () => {
     for (const id of ["#ad", "body"]) {
       at(id);
@@ -65,13 +72,16 @@ describe("一覧", () => {
   });
 
   it("大きく開いた画像の上では、後ろの同じ画像の投稿", () => {
-    document.body.insertAdjacentHTML("beforeend", `<div role="dialog"><img id="big" src="${file("02", "jpg")}"></div>`);
-    at("#big");
-    expect(resolve()).toEqual(fixture);
-    // 大きく開いたときだけ別の場所から来るなら、そちらを保存する
-    const large = file("02", "jpg").replace("/files/", "/files/large/");
-    document.querySelector("#big")!.setAttribute("src", large);
-    expect(resolve()).toMatchObject({ hit: 1, post: { postId: "100", media: [{ url: file("01") }, { url: large }] } });
+    // 囲む箱がダイアログでも、ただの箱でもよい。画像の外側の余白に触れてもよい
+    for (const role of ['role="dialog"', ""]) {
+      document.querySelector("#viewer")?.remove();
+      document.body.insertAdjacentHTML("beforeend", `<div id="viewer" ${role}><div id="veil"><img id="big" src="${file("02", "jpg")}.origin" alt="2ページ目"></div></div>`);
+      for (const id of ["#big", "#veil"]) {
+        at(id);
+        expect(resolve()).toEqual(fixture);
+        expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
+      }
+    }
   });
 });
 
@@ -82,6 +92,9 @@ it("投稿のページでは、番号をページの URL から取り、題名�
   at("#frame-01");
   expect(resolve()).toMatchObject({ ok: true, hit: 0, post: { account: "sample_user", url: "https://crepu.net/post/100", media: [{}] } });
   expect(textAt(document, 0, 0)).toBe("題名\n本文");
+  document.body.insertAdjacentHTML("beforeend", `<div><img id="big" src="${file("09")}.origin"></div>`);
+  at("#big");
+  expect(resolve()).toMatchObject({ hit: 1, post: { postId: "100", account: "sample_user", media: [{}, { url: `${file("09")}.origin` }] } });
   at("#comment");
   expect(resolve()).toMatchObject({ ok: true, post: { url: "https://crepu.net/post/100" } });
   expect(textAt(document, 0, 0)).toBeNull();

@@ -10,15 +10,17 @@
         "kind": "image",
         "index": 0,
         "mediaId": "00000000-0000-4000-8000-000000000001",
-        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000001.png",
-        "ext": "png"
+        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000001.png.origin",
+        "ext": "png",
+        "fallbackUrl": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000001.png"
       },
       {
         "kind": "image",
         "index": 1,
         "mediaId": "00000000-0000-4000-8000-000000000002",
-        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000002.jpg",
-        "ext": "jpg"
+        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000002.jpg.origin",
+        "ext": "jpg",
+        "fallbackUrl": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000002.jpg"
       }
     ]
   },
