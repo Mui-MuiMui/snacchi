@@ -37,9 +37,17 @@ sealed interface Command {
     @Serializable @SerialName("set_notify")
     data class SetNotify(val id: String, val on: Boolean) : Command
 
-    /** 空のセットを足して、それに切り替える */
+    /** 別のセットの最後に移す */
+    @Serializable @SerialName("move_column_to_set")
+    data class MoveColumnToSet(val id: String, val set: String) : Command
+
+    /** 同じプロファイルの同じカラムを、別のセットの最後にも作る */
+    @Serializable @SerialName("copy_column_to_set")
+    data class CopyColumnToSet(val id: String, val set: String) : Command
+
+    /** セットを足して、それに切り替える。`copyCurrent` なら、今のセットのカラムのコピーを入れる */
     @Serializable @SerialName("add_set")
-    data class AddSet(val name: String) : Command
+    data class AddSet(val name: String, @SerialName("copy_current") val copyCurrent: Boolean) : Command
 
     @Serializable @SerialName("rename_set")
     data class RenameSet(val id: String, val name: String) : Command
@@ -101,10 +109,17 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         update(cmd.id) { it.copy(autoRefreshSecs = cmd.everySecs) }
     }
     is Command.SetNotify -> update(cmd.id) { it.copy(notify = cmd.on) }
+    is Command.MoveColumnToSet -> {
+        val c = column(cmd.id)
+        val to = set(cmd.set).id
+        if (c.set == to) this else copy(columns = columns - c + c.copy(set = to))
+    }
+    is Command.CopyColumnToSet -> copyColumn(column(cmd.id), set(cmd.set).id)
     is Command.AddSet -> {
         val used = sets.map { it.id } + kept.columns.map { it.text("set") }
         val set = ColumnSet("s${nextNumber(used, "s")}", checkedSetName(cmd.name, null))
-        copy(sets = sets + set, currentSet = set.id)
+        val copied = if (cmd.copyCurrent) shown else emptyList()
+        copied.fold(copy(sets = sets + set, currentSet = set.id)) { ws, c -> ws.copyColumn(c, set.id) }
     }
     is Command.RenameSet -> {
         set(cmd.id)
@@ -151,7 +166,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         for (a in same) for (b in same) if (a < b && names[a].equals(names[b], ignoreCase = true)) fail("同じ名前のプロファイルがあります")
     }
     if (file.sets.distinctBy { it.id }.size != file.sets.size) fail("セット ID が重複しています")
-    val newSets = file.sets.fold(Workspace(sets = emptyList())) { w, s -> w.apply(Command.AddSet(s.name)) }.sets.ifEmpty { listOf(ColumnSet()) }
+    val newSets = file.sets.fold(Workspace(sets = emptyList())) { w, s -> w.apply(Command.AddSet(s.name, copyCurrent = false)) }.sets.ifEmpty { listOf(ColumnSet()) }
     val setOf = file.sets.map { it.id }.zip(newSets.map { it.id }).toMap()
     var next = copy(sets = newSets, currentSet = newSets[0].id, columns = emptyList(), kept = kept.copy(columns = emptyList()))
     // ファイルの中の ID → この端末のプロファイルの ID。サイトと名前が同じなら、今のログインをそのまま使う
@@ -278,6 +293,8 @@ private fun Workspace.add(site: SiteId, profile: String, url: String, home: Stri
     if (profile(profile).site != site) fail("プロファイルのサイトとカラムのサイトが違います")
     return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home, set = currentSet))
 }
+
+private fun Workspace.copyColumn(c: Column, set: String) = copy(columns = columns + c.copy(id = "c${nextNumber(columnIds, "c")}", set = set))
 
 private fun Workspace.column(id: String) = columns.find { it.id == id } ?: fail("カラムが見つかりません")
 

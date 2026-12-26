@@ -822,9 +822,12 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return None;
                     }
                     let notify = e.column.notify;
-                    let o = scheduler::observe(&mut e.timer, count, notify);
+                    let mut o = scheduler::observe(&mut e.timer, count, notify);
                     e.page.new_items = o.count;
-                    Some((o, e.column.site))
+                    let column = e.column.clone();
+                    let now = std::time::Instant::now();
+                    o.notify = o.notify && h.announced.admit(&column, o.count, now);
+                    Some((o, column.site))
                 });
                 if let Some((o, site)) = seen {
                     emit_status(&id);

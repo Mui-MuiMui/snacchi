@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::workspace::{Column, SiteId};
+use crate::workspace::{Column, ColumnId, ProfileId, SiteId};
 
 /// 新着を確かめる間隔
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
@@ -164,9 +164,105 @@ pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
     }
 }
 
+/// サイト自身の未読の数が、同じアカウントのほかのカラムに出るまで待つ時間
+const UNREAD_SETTLES_IN: Duration = Duration::from_secs(5 * 60);
+
+struct Told {
+    column: ColumnId,
+    site: SiteId,
+    profile: ProfileId,
+    url: String,
+    count: u32,
+    at: Instant,
+}
+
+/// カラムごとの、最後に出した通知。同じカラムがいくつかのセットにあるとき、同じ新着を二重に知らせないために見る。
+/// 数えるのはどのカラムも続ける。1 つに任せると、それがログインや通信でつまずいたときに、気づかないうちに通知が止まる
+#[derive(Default)]
+pub struct Announcements(Vec<Told>);
+
+impl Announcements {
+    /// このカラムの新着を通知してよいか。よければ、出したものとして覚える
+    pub fn admit(&mut self, c: &Column, count: u32, now: Instant) -> bool {
+        let told_by_another = self.0.iter().any(|t| {
+            let ago = now.saturating_duration_since(t.at);
+            t.column != c.id
+                && t.site == c.site
+                && t.profile == c.profile
+                && if c.site.counts_own_unread() {
+                    // アカウントに 1 つの数なので、知らせた数より多ければ、別の新着
+                    count <= t.count && ago < UNREAD_SETTLES_IN
+                } else {
+                    // 数は前に見たところからで、カラムごとに違う。次の更新までに数えたものは、同じ新着とみなす。
+                    // 別の新着が混ざっていても、先に知らせたカラムが、次の更新で知らせる
+                    let every = Duration::from_secs(c.auto_refresh_secs.unwrap_or(0).into());
+                    t.url == c.url && ago < every + Duration::from_secs(60)
+                }
+        });
+        if told_by_another {
+            return false;
+        }
+        self.0.retain(|t| t.column != c.id);
+        self.0.push(Told {
+            column: c.id.clone(),
+            site: c.site,
+            profile: c.profile.clone(),
+            url: c.url.clone(),
+            count,
+            at: now,
+        });
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_a_column_announce_the_same_news_once() {
+        let t0 = Instant::now();
+        let mut told = Announcements::default();
+        let a = col(Some(60), true);
+        let copy = Column {
+            id: ColumnId("copy".into()),
+            ..a.clone()
+        };
+        assert!(told.admit(&a, 3, t0));
+        assert!(!told.admit(&copy, 3, at(t0, 10)));
+        assert!(told.admit(&copy, 4, at(t0, 20))); // 増えた分は、先に気づいたほうが知らせる
+        assert!(!told.admit(&a, 4, at(t0, 30)));
+        assert!(told.admit(&a, 5, at(t0, 40))); // 自分の続きは、いつでも
+        assert!(told.admit(&copy, 1, at(t0, 40 + 300))); // もう片方が黙っていれば、代わりに知らせる
+        let other = Column {
+            profile: ProfileId("p2".into()),
+            ..copy
+        };
+        assert!(told.admit(&other, 1, at(t0, 341)));
+    }
+
+    #[test]
+    fn list_sites_compare_the_page_and_the_time() {
+        let t0 = Instant::now();
+        let mut told = Announcements::default();
+        let a = Column {
+            site: SiteId::Pommu,
+            url: "https://ch.dlsite.com/pommu/".into(),
+            ..col(Some(60), true)
+        };
+        let copy = Column {
+            id: ColumnId("copy".into()),
+            ..a.clone()
+        };
+        assert!(told.admit(&a, 1, t0));
+        assert!(!told.admit(&copy, 5, at(t0, 59)));
+        let elsewhere = Column {
+            url: "https://ch.dlsite.com/pommu/tag".into(),
+            ..copy.clone()
+        };
+        assert!(told.admit(&elsewhere, 1, at(t0, 59)));
+        assert!(told.admit(&copy, 5, at(t0, 120)));
+    }
     use crate::workspace::{ColumnId, ProfileId, SiteId};
 
     fn at(base: Instant, secs: u64) -> Instant {

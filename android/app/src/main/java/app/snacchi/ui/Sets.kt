@@ -41,12 +41,14 @@ fun SetTabs(app: AppState, modifier: Modifier = Modifier) {
 }
 
 /** 設定の「カラムのセット」。追加、名前の変更、並べ替え、削除 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetList(app: AppState) {
     val ws = app.workspace
     val p = LocalPalette.current
     var editing by remember { mutableStateOf<ColumnSet?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    /** 追加するセットに、今のセットをコピーするか。null なら追加していない */
+    var adding by remember { mutableStateOf<Boolean?>(null) }
     ws.sets.forEachIndexed { i, s ->
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { editing = s }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -60,9 +62,12 @@ fun SetList(app: AppState) {
             }
         }
     }
-    OutlinedButton({ adding = true }) { Text("セットを追加") }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton({ adding = false }) { Text("セットを追加") }
+        if (ws.shown.isNotEmpty()) OutlinedButton({ adding = true }) { Text("「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
     editing?.let { SetDialog(app, it) { editing = null } }
-    if (adding) SetNameDialog("セットを追加", ws.freeSetName(), "追加", { adding = false }) { app.dispatch(Command.AddSet(it)) }
+    adding?.let { copy -> SetNameDialog(if (copy) "「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加" else "セットを追加", ws.freeSetName(), "追加", { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
 }
 
 @Composable

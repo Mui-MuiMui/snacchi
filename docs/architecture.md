@@ -295,7 +295,9 @@ pub enum WorkspaceCommand {
     SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
-    AddSet { name: String },             // 空のセットを足して切り替える
+    MoveColumnToSet { id: ColumnId, set: SetId },
+    CopyColumnToSet { id: ColumnId, set: SetId },
+    AddSet { name: String, copy_current: bool },   // 足して切り替える
     RenameSet { id: SetId, name: String },
     MoveSet { id: SetId, to: usize },
     DeleteSet { id: SetId },             // 中のカラムも閉じる。最後の 1 つは消せない
@@ -326,6 +328,7 @@ impl Workspace {
 - **`set` のないカラム**：今のセットに入れる（0.3.0 で足したもの）。開いてすぐ見えるところに置く
 - **セットを使っていないとき**（最初の「セット 1」だけ）：保存ファイルと書き出すファイルに、セットのことを書かない
 - **ほかのセットのカラム**：WebView を閉じず、画面の外のカラムと同じ休止と破棄に任せる（§4.4）。通知がオンなら動かし続け、自動更新だけなら止める。通知を止めると気づけず、誰も見ていないページの更新は通信の無駄になるため
+- **同じカラムのコピー**：数えるのはどのカラムも続け、ほかのカラムが知らせたばかりの新着は通知しない（`scheduler::Announcements`）。1 つのカラムに任せる方式は、そのカラムがログインや通信でつまずくと、気づかないうちに通知が止まるので採らない
 - **知らないサイトのカラム**：セットを消しても残す。知っている版が読むときに、そのときのセットに入る
 
 #### 新しい版が書いた設定

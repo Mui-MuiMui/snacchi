@@ -117,6 +117,9 @@ data class Column(
     /** 新着を通知するカラム。アプリが裏に回っても止めない */
     val notifies: Boolean get() = notify && canNotify
 
+    /** 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う */
+    fun hasSameNews(other: Column): Boolean = site == other.site && profile == other.profile && (site.countsOwnUnread || url == other.url)
+
     /** アプリが表にある間、見えていなくても動かし続けるカラム */
     val pinned: Boolean get() = autoRefreshSecs != null || notify
 }

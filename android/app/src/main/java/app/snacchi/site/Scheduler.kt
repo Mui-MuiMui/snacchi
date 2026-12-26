@@ -1,5 +1,29 @@
 package app.snacchi.site
 
+import app.snacchi.workspace.Column
+
+private const val UNREAD_SETTLES_IN_MS = 5 * 60_000L
+
+/**
+ * カラムごとの、最後に出した通知。同じカラムがいくつかのセットにあるとき、同じ新着を二重に知らせないために見る。
+ * 決まりと理由は `scheduler.rs` の `Announcements` と同じ
+ */
+class Announcements {
+    private class Told(val column: Column, val count: Int, val at: Long)
+
+    private val last = mutableMapOf<String, Told>()
+
+    /** このカラムの新着を通知してよいか。よければ、出したものとして覚える */
+    fun admit(c: Column, count: Int, now: Long): Boolean {
+        val toldByAnother = last.values.any {
+            it.column.id != c.id && it.column.hasSameNews(c) &&
+                if (c.site.countsOwnUnread) count <= it.count && now - it.at < UNREAD_SETTLES_IN_MS else now - it.at < (c.autoRefreshSecs ?: 0) * 1000L + 60_000
+        }
+        if (!toldByAnother) last[c.id] = Told(c, count, now)
+        return !toldByAnother
+    }
+}
+
 /** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数える */
 class Scheduler(private val clears: Boolean = false) {
     enum class Action { Refresh, CheckNewItems }

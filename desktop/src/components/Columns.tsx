@@ -109,6 +109,7 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
         <Fragment key={c.id}>
           <ColumnFrame
             column={c}
+            otherSets={(workspace?.sets ?? []).filter((s) => s.id !== c.set)}
             profileName={workspace?.profiles.find((p) => p.id === c.profile)?.name ?? ""}
             status={statuses[c.id]}
             notice={notices[c.id]}

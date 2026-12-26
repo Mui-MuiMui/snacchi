@@ -221,6 +221,18 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 Spacer(Modifier.weight(1f))
                 TextButton({ onClose(); app.dispatch(Command.RemoveColumn(column.id)) }) { Text("閉じる", color = LocalPalette.current.danger) }
             }
+            val others = app.workspace.sets.filter { it.id != column.set }
+            if (others.isNotEmpty()) {
+                HorizontalDivider()
+                Text("ほかのセット", color = LocalPalette.current.textMuted, fontSize = 13.sp)
+                others.forEach { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton({ onClose(); app.moveToSet(column, s) }, Modifier.semantics { contentDescription = "${s.name} に移動" }) { Text("移動") }
+                        TextButton({ onClose(); app.copyToSet(column, s) }, Modifier.semantics { contentDescription = "${s.name} にコピー" }) { Text("コピー") }
+                    }
+                }
+            }
             HorizontalDivider()
             TextButton({ onClose(); app.openCopied() }, Modifier.fillMaxWidth()) {
                 GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)

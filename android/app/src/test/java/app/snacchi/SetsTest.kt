@@ -1,5 +1,7 @@
 package app.snacchi
 
+import app.snacchi.site.Announcements
+import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
@@ -16,7 +18,7 @@ class SetsTest {
     private val column = Command.AddColumn(SiteId.X, "p1")
 
     /** セット 1 に c1、交流用に c2、またセット 1 に c3 と c4 */
-    private val two = Workspace().run(Command.CreateProfile(SiteId.X, "本アカ"), column, Command.AddSet(" 交流用 "), column, Command.SwitchSet("s1"), column, column)
+    private val two = Workspace().run(Command.CreateProfile(SiteId.X, "本アカ"), column, Command.AddSet(" 交流用 ", false), column, Command.SwitchSet("s1"), column, column)
     private fun Workspace.ids() = shown.map { it.id }
 
     @Test fun columnsBelongToTheSetTheyWereAddedTo() {
@@ -34,6 +36,32 @@ class SetsTest {
         two.refuses(Command.MoveColumn("c2", 1))
     }
 
+    @Test fun columnsMoveAndCopyBetweenSets() {
+        val moved = two.run(Command.MoveColumnToSet("c1", "s2"))
+        assertEquals(listOf("c3", "c4"), moved.ids())
+        assertEquals(listOf("c2", "c1"), moved.run(Command.SwitchSet("s2")).ids())
+        assertEquals(two, two.run(Command.MoveColumnToSet("c1", "s1")))
+        val copied = two.run(Command.SetColumnZoom("c1", 150), Command.CopyColumnToSet("c1", "s2")).columns.last()
+        assertEquals(listOf("c5", "s2", "p1", 150), listOf(copied.id, copied.set, copied.profile, copied.zoomPercent))
+        assertEquals(listOf("c5", "c6", "c7"), two.run(Command.AddSet("コピー", true)).ids())
+        two.refuses(Command.CopyColumnToSet("c1", "s9"))
+    }
+
+    @Test fun copiesOfAColumnAnnounceTheSameNewsOnce() {
+        val told = Announcements()
+        val a = Column("a", SiteId.X, "p1", "https://x.com/home", autoRefreshSecs = 60, notify = true)
+        val copy = a.copy(id = "copy")
+        val got = listOf(told.admit(a, 3, 0), told.admit(copy, 3, 10_000), told.admit(copy, 4, 20_000), told.admit(a, 4, 30_000), told.admit(a, 5, 40_000), told.admit(copy, 1, 340_000))
+        assertEquals(listOf(true, false, true, false, true, true), got)
+        val list = a.copy(site = SiteId.Pommu, url = "https://ch.dlsite.com/pommu/")
+        val listCopy = list.copy(id = "copy")
+        val pages = Announcements()
+        assertTrue(pages.admit(list, 1, 0))
+        assertEquals(false, pages.admit(listCopy, 5, 59_000))
+        assertTrue(pages.admit(listCopy.copy(url = listCopy.url + "tag"), 1, 59_000))
+        assertTrue(pages.admit(listCopy, 5, 120_000))
+    }
+
     @Test fun deletingASetClosesItsColumnsAndShowsANeighbor() {
         val left = two.run(Command.DeleteSet("s1"))
         assertEquals(listOf("c2"), left.columns.map { it.id })
@@ -46,6 +74,6 @@ class SetsTest {
         assertEquals(listOf("交流用", "絵を見る用"), two.run(Command.RenameSet("s1", "絵を見る用"), Command.MoveSet("s2", 0)).sets.map { it.name })
         two.refuses(Command.RenameSet("s1", "交流用"))
         two.refuses(Command.RenameSet("s1", " "))
-        two.refuses(Command.AddSet("交流用"))
+        two.refuses(Command.AddSet("交流用", false))
     }
 }

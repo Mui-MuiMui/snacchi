@@ -249,9 +249,20 @@ pub enum WorkspaceCommand {
         id: ColumnId,
         on: bool,
     },
-    /// 空のセットを足して、それに切り替える
+    /// 別のセットの最後に移す
+    MoveColumnToSet {
+        id: ColumnId,
+        set: SetId,
+    },
+    /// 同じプロファイルの同じカラムを、別のセットの最後にも作る
+    CopyColumnToSet {
+        id: ColumnId,
+        set: SetId,
+    },
+    /// セットを足して、それに切り替える。`copy_current` なら、今のセットのカラムのコピーを入れる
     AddSet {
         name: String,
+        copy_current: bool,
     },
     RenameSet {
         id: SetId,

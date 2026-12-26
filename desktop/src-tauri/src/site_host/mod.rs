@@ -45,7 +45,7 @@ use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
-use crate::scheduler::{pinned, Timer};
+use crate::scheduler::{pinned, Announcements, Timer};
 use crate::state::AppState;
 use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
 
@@ -199,6 +199,7 @@ pub(crate) struct Host {
     pub entries: Vec<Entry>,
     /// 画面に出しているセット
     current_set: SetId,
+    announced: Announcements,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
     pub cfg: LifecycleConfig,
@@ -221,6 +222,7 @@ impl Host {
             placement: None,
             entries: Vec::new(),
             current_set: SetId::default(),
+            announced: Announcements::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
