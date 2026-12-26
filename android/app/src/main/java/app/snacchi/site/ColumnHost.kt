@@ -270,8 +270,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         // 入力欄では、文字の選択と貼り付けのメニューを残す
         if (w.hitTestResult.type == WebView.HitTestResult.EDIT_TEXT_TYPE) return false
         val (x, y) = w.touchedCss()
-        w.evaluateJavascript(Adapter.resolveScript(x, y)) { raw ->
-            events.resolved(column, runCatching { Adapter.parseResolve(column.site, unquote(raw)) })
+        w.evaluateJavascript(Adapter.pressScript(x, y)) { raw ->
+            events.resolved(column, runCatching { Adapter.parsePress(column.site, unquote(raw)) })
         }
         return true
     }

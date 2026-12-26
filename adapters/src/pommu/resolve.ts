@@ -1,4 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
+import { textOf } from "../common/post-text";
 import { imageFromUrl, type PostStore, type StoredImage } from "./store";
 
 export const HOST = "ch.dlsite.com";
@@ -37,6 +38,11 @@ function domImages(container: Element): StoredImage[] {
     if (i && !out.some((o) => o.mediaId === i.mediaId)) out.push(i);
   }
   return out;
+}
+
+export function textAt(doc: Document, x: number, y: number): string | null {
+  const container = doc.elementFromPoint(x, y)?.closest(CONTAINER);
+  return container ? textOf(own(container, '[data-testid="post-text-content"]')[0]) : null;
 }
 
 export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {

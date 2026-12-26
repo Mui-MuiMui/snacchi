@@ -1,5 +1,6 @@
 // Chiact のページが受け取ったデータから、画面に出ていないものを覚える。
 // - 投稿者の ID（user_name / userName）
+// - 本文（caption）
 // - 元のサイズの画像の URL（投稿ページのデータだけにある）
 // 応答の形は Chiact が決めるので、型を信用せず値を一つずつ確かめる。
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +21,12 @@ function put(map: Map<string, string>, key: string, value: string): void {
 
 export class PostStore {
   private accounts = new Map<string, string>();
+  private captions = new Map<string, string>();
   private originals = new Map<string, string>();
+
+  caption(uuid: string): string | undefined {
+    return this.captions.get(uuid);
+  }
 
   account(uuid: string): string | undefined {
     return this.accounts.get(uuid);
@@ -49,6 +55,10 @@ export class PostStore {
   private take(r: Rec): void {
     this.remember(r.uuid, isRecord(r.user) ? r.user.user_name : null); // API の応答
     this.remember(r.postUuid, isRecord(r.author) ? r.author.userName : null); // 投稿ページの埋め込み
+    const uuid = r.uuid ?? r.postUuid;
+    if (typeof uuid === "string" && UUID.test(uuid) && typeof r.caption === "string" && r.caption.trim()) {
+      put(this.captions, uuid.toLowerCase(), r.caption.trim());
+    }
     if (typeof r.srcoriginal !== "string") return;
     try {
       const u = new URL(r.srcoriginal);

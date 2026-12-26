@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
+import app.snacchi.site.MediaKind
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
 import app.snacchi.workspace.Column
@@ -86,16 +88,26 @@ fun MainScreen(app: AppState) {
         ColumnMenu(app, c, app.workspace.profileOf(c)?.name ?: "", { menu = null }, { adding = true }, { settings = true })
     }
     app.sheet?.let { s ->
-        ModalBottomSheet({ app.sheet = null }) {
-            Column(Modifier.padding(bottom = 16.dp)) {
+        ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 // Chiact で投稿者が分からないときは、ID の代わりにサイトの名前が入っている
                 if (s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
                 s.actions.forEach { a ->
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
-                    Text(if (count > 1) "${a.label}（$count 枚）" else a.label, Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp))
+                    Row(Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp))
+                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label)
+                    }
                 }
             }
         }
+    }
+    app.selecting?.let { text ->
+        AlertDialog(
+            { app.selecting = null },
+            text = { SelectionContainer(Modifier.verticalScroll(rememberScrollState())) { Text(text, color = p.text, fontSize = 16.sp, lineHeight = 26.sp) } },
+            confirmButton = { TextButton({ app.selecting = null }) { Text("閉じる") } },
+        )
     }
     if (adding) AddColumnSheet(app) { adding = false }
     when (val open = app.pendingOpen) {
@@ -130,6 +142,17 @@ fun MainScreen(app: AppState) {
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
         AndroidView({ view }, Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+    }
+}
+
+private fun glyphOf(action: PostAction): Glyph = when (action) {
+    is PostAction.CopyUrl -> Glyph.Link
+    is PostAction.CopyText -> Glyph.Copy
+    is PostAction.SelectText -> Glyph.SelectText
+    is PostAction.Save -> when {
+        action.media.first().kind == MediaKind.Video -> Glyph.Video
+        action.media.size > 1 -> Glyph.Images
+        else -> Glyph.Image
     }
 }
 

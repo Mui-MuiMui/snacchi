@@ -36,6 +36,7 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  textAt(x: number, y: number): string | null; // resolveAt が返す投稿の本文。なければ null
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
   hasDraft(): boolean; // 書きかけの文があるか

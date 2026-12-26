@@ -115,6 +115,9 @@ class AppState(private val app: Application) : HostEvents {
     var wide by mutableStateOf(false)
         private set
     var sheet by mutableStateOf<PostSheet?>(null)
+
+    /** 一部を選んでコピーするために開いている、投稿の本文 */
+    var selecting by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
@@ -264,12 +267,16 @@ class AppState(private val app: Application) : HostEvents {
         sheet = null
         val host = hosts[s.columnId] ?: return
         when (action) {
-            is PostAction.CopyUrl -> {
-                app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("URL", action.url))
-                notice(host, Notice("URL をコピーしました"))
-            }
+            is PostAction.CopyUrl -> copy(host, action.url, "URL をコピーしました")
+            is PostAction.CopyText -> copy(host, action.text, "本文をコピーしました")
+            is PostAction.SelectText -> selecting = action.text
             is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
         }
+    }
+
+    private fun copy(host: ColumnHost, text: String, done: String) {
+        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("snacchi", text))
+        notice(host, Notice(done))
     }
 
     fun activityStarted() {
@@ -375,7 +382,7 @@ class AppState(private val app: Application) : HostEvents {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit))
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text))
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }

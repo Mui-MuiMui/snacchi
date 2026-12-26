@@ -8,7 +8,7 @@ import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
-import { pagePostUuid, resolveAt } from "./resolve";
+import { pagePostUuid, resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
@@ -43,6 +43,10 @@ export function install(win: Window & typeof globalThis): void {
     resolveAt: (x, y) => {
       readEmbedded();
       return resolveAt(win.document, store, x, y);
+    },
+    textAt: (x, y) => {
+      readEmbedded();
+      return textAt(win.document, store, x, y);
     },
     newItems: () => unread.count(),
     refresh: () => unread.refresh(opened()),

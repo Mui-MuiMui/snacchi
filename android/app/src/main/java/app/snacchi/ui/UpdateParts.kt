@@ -62,7 +62,7 @@ fun UpdateDialogs(app: AppState, busy: Boolean) {
     val updater = app.updater
     when (val s = updater.state) {
         // ほかのものを開いているうちは、割り込まない
-        is UpdateState.Available -> if (s.ask && !busy && app.pendingOpen == null && app.sheet == null && app.fullscreen == null) AlertDialog(
+        is UpdateState.Available -> if (s.ask && !busy && app.pendingOpen == null && app.sheet == null && app.selecting == null && app.fullscreen == null) AlertDialog(
             { updater.dismiss() }, title = { Text("新しい版 ${s.version}") }, text = { Text("更新すると、アプリを開き直します。") },
             confirmButton = { TextButton({ updater.start() }) { Text("更新する") } },
             dismissButton = { TextButton({ updater.postpone() }) { Text("あとで") } },

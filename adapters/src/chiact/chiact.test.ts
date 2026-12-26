@@ -4,7 +4,7 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
-import { resolveAt } from "./resolve";
+import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
@@ -84,6 +84,30 @@ describe("resolveAt", () => {
   it("見本データ chiact-image.json と同じ形を返す", () => {
     const f = fixture("chiact-image");
     expect(f.ok && f.post.site).toBe("chiact");
+  });
+});
+
+describe("textAt", () => {
+  const caption = "一行目\n二行目";
+  const body = '<section><p><span>画面の本文</span> <button>続きを読む</button></p></section>';
+
+  it("一覧の応答にある全文を返し、なければ画面から読む", () => {
+    const s = new PostStore();
+    document.body.innerHTML = article(UUID, body);
+    at(document.querySelector("p"));
+    expect(textAt(document, s, 0, 0)).toBe("画面の本文");
+    s.ingest(JSON.stringify({ data: [{ uuid: UUID, caption }] }));
+    expect(textAt(document, s, 0, 0)).toBe(caption);
+  });
+
+  it("投稿ページでは埋め込みの全文を返す。取れなければ null", () => {
+    const s = new PostStore();
+    window.history.pushState({}, "", `/posts/${UUID}`);
+    document.body.innerHTML = `<div id="v"></div>`;
+    at(document.getElementById("v"));
+    expect(textAt(document, s, 0, 0)).toBeNull();
+    s.ingest(`8:${JSON.stringify({ post: { postUuid: UUID, caption } })}\n`);
+    expect(textAt(document, s, 0, 0)).toBe(caption);
   });
 });
 

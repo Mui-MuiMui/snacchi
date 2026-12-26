@@ -8,7 +8,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
 import { Bell, refresh } from "./new-items";
-import { resolveAt } from "./resolve";
+import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "x";
@@ -33,6 +33,7 @@ export function install(win: Window & typeof globalThis): void {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
+    textAt: (x, y) => textAt(win.document, store, x, y),
     newItems: () => bell.count(),
     refresh: () => refresh(win.document, opened()),
     hasDraft: () => isWriting(win.document),
