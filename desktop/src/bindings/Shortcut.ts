@@ -3,4 +3,4 @@
 /**
  * `shortcut` イベント。キーの割り当ては `site_host/keys.rs`
  */
-export type Shortcut = { "type": "column", number: number, } | { "type": "next_column" } | { "type": "previous_column" } | { "type": "reload" } | { "type": "add_column" } | { "type": "set", number: number, } | { "type": "settings" };
+export type Shortcut = { "type": "column", number: number, } | { "type": "next_column" } | { "type": "previous_column" } | { "type": "reload" } | { "type": "add_column" } | { "type": "next_set" } | { "type": "previous_set" } | { "type": "settings" };

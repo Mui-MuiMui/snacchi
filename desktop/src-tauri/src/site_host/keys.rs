@@ -12,7 +12,8 @@ use webview2_com::{
 use windows::{
     core::HSTRING,
     Win32::UI::Input::KeyboardAndMouse::{
-        GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_OEM_COMMA, VK_SHIFT, VK_TAB,
+        GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_NEXT, VK_OEM_COMMA, VK_PRIOR,
+        VK_SHIFT, VK_TAB,
     },
 };
 
@@ -32,7 +33,8 @@ struct Modifiers {
 }
 
 /// 枠の UI の設定にある一覧（`ShortcutsSection.tsx`）と合わせる。
-/// 奪うのは、サイトの WebView では何も起きないキーと、同じ意味で置き換える再読み込みだけにする
+/// ふつうのブラウザでもタブの操作に使われ、サイトが当てにしていないキーを選ぶ。Ctrl+Shift+数字は、文章の書式に使うサイトがある。
+/// 例外は `Ctrl+,`（設定を開くキーとして広く使われている）
 fn shortcut(key: VIRTUAL_KEY, m: Modifiers) -> Option<Shortcut> {
     if m.alt {
         return None; // 右の Alt で記号を打つ配列では、Ctrl も一緒に押したことになる
@@ -44,21 +46,20 @@ fn shortcut(key: VIRTUAL_KEY, m: Modifiers) -> Option<Shortcut> {
         return None;
     }
     let digit = match key.0 {
+        _ if m.shift => None,
         n @ 0x31..=0x39 => Some(n - 0x30),
-        n @ 0x61..=0x69 if !m.shift => Some(n - 0x60), // テンキー
+        n @ 0x61..=0x69 => Some(n - 0x60), // テンキー
         _ => None,
     };
     if let Some(n) = digit {
         let number = u32::from(n);
-        return Some(if m.shift {
-            Shortcut::Set { number }
-        } else {
-            Shortcut::Column { number }
-        });
+        return Some(Shortcut::Column { number });
     }
     match (key, m.shift) {
         (VK_TAB, false) => Some(Shortcut::NextColumn),
         (VK_TAB, true) => Some(Shortcut::PreviousColumn),
+        (VK_NEXT, false) => Some(Shortcut::NextSet),
+        (VK_PRIOR, false) => Some(Shortcut::PreviousSet),
         (VK_OEM_COMMA, false) => Some(Shortcut::Settings),
         (VIRTUAL_KEY(k), _) if k == u16::from(b'R') => Some(Shortcut::Reload),
         (VIRTUAL_KEY(k), false) if k == u16::from(b'T') => Some(Shortcut::AddColumn),
@@ -148,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn numbers_pick_columns_and_with_shift_sets() {
+    fn numbers_pick_columns() {
         assert_eq!(
             shortcut(key(b'1'), CTRL),
             Some(Shortcut::Column { number: 1 })
@@ -157,10 +158,7 @@ mod tests {
             shortcut(VIRTUAL_KEY(0x69), CTRL),
             Some(Shortcut::Column { number: 9 })
         );
-        assert_eq!(
-            shortcut(key(b'2'), CTRL_SHIFT),
-            Some(Shortcut::Set { number: 2 })
-        );
+        assert_eq!(shortcut(key(b'7'), CTRL_SHIFT), None); // 番号付きの一覧にするサイトがある
         assert_eq!(shortcut(key(b'0'), CTRL), None); // 拡大率を戻すキー
     }
 

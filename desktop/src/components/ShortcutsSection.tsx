@@ -7,7 +7,8 @@ const KEYS: Record<Shortcut["type"], { keys: string[][]; label: string }> = {
   previous_column: { keys: [["Ctrl", "Shift", "Tab"]], label: "左のカラムに移動" },
   reload: { keys: [["Ctrl", "R"], ["F5"]], label: "選択中のカラムを再読み込み" },
   add_column: { keys: [["Ctrl", "T"]], label: "カラムを追加" },
-  set: { keys: [["Ctrl", "Shift", "1〜9"]], label: "カラムのセットを切り替え" },
+  next_set: { keys: [["Ctrl", "PageDown"]], label: "右のセットに切り替え" },
+  previous_set: { keys: [["Ctrl", "PageUp"]], label: "左のセットに切り替え" },
   settings: { keys: [["Ctrl", ","]], label: "設定を開く・閉じる" },
 };
 

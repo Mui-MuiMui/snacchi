@@ -419,9 +419,9 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
 
 - サイト用と枠の UI の両方の WebView で `AcceleratorKeyPressed` を受け、`shortcut` イベントで枠の UI に渡す。割り当ては Rust の 1 か所だけ。何をするかは `App.tsx` が決める
 - WebView2 が知らせてくるのは Ctrl や Alt との組み合わせとファンクションキーだけ。サイトの 1 文字のショートカットと、文章の入力には触らない
-- サイトから取り上げるのは Ctrl+1〜9、Ctrl+Shift+1〜9、Ctrl+Tab、Ctrl+Shift+Tab、Ctrl+T、Ctrl+,。Ctrl+R（Ctrl+Shift+R）と F5 は、アプリの再読み込みに置き換える
+- サイトから取り上げるのは Ctrl+1〜9、Ctrl+Tab、Ctrl+Shift+Tab、Ctrl+PageDown、Ctrl+PageUp、Ctrl+T、Ctrl+,。Ctrl+R（Ctrl+Shift+R）と F5 は、アプリの再読み込みに置き換える
 - 変換中かどうかは、入力先のページに聞く（`TRACK_COMPOSING_SCRIPT`）。iframe の中の欄までは分からない
-- 入力先を隠れた WebView に残すと、キーが届かなくなる。見えていないカラムへ移るときは、枠の UI に置いておき、見えたときに移す（`want_focus`）
+- 入力先を隠れた WebView に残すと、キーが届かなくなる。見えていないカラムへ移るときは、枠の UI に置いておき、見えたときに移す（`want_focus`）。入力先のカラムがあとから隠れるとき（読み込みの失敗、横スクロール、ダイアログ）も同じ
 - 選択中のカラムはセットごとに枠の UI が覚える。サイトに入力先が移ったら `column_focused` で知らせる
 
 ### 4.5 投稿への操作の流れ（右クリック）

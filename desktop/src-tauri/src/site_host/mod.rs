@@ -39,7 +39,10 @@ use tauri::{AppHandle, Emitter, Manager};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::{
     core::HSTRING,
-    Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow},
+    Win32::{
+        Foundation::HWND,
+        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::GetForegroundWindow},
+    },
 };
 
 use crate::adapter_bridge::COLUMNS_MOVING_SCRIPT;
@@ -535,41 +538,41 @@ pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
 
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
-    let id = id.clone();
+    let column = id.clone();
+    ask_draft(id, move |draft| {
+        if !draft {
+            open_in(&column, url);
+        } else if let Some(app) = app() {
+            let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column, url });
+        }
+    });
+}
+
+/// 再読み込みする。書きかけの文があればせずに、`confirm_reload` で利用者に確かめる（キーは押し間違えやすいため）
+pub fn reload_checked(id: &ColumnId) {
+    let column = id.clone();
+    ask_draft(id, move |draft| {
+        if !draft {
+            navigate(&column, NavigateAction::Reload);
+        } else if let Some(app) = app() {
+            let _ = app.emit(event::CONFIRM_RELOAD, column);
+        }
+    });
+}
+
+/// カラムに書きかけの文があるかを聞く。WebView がなければ、ない
+fn ask_draft(id: &ColumnId, done: impl FnOnce(bool) + 'static) {
     let (wv, known) = with(|h| {
-        let e = h.entry(&id);
+        let e = h.entry(id);
         (
             e.and_then(|e| e.view().map(|v| v.wv.clone())),
             e.is_some_and(|e| e.suspended && e.draft),
         )
     });
-    view::resume(&id); // 休止中のページは答えられない
+    view::resume(id); // 休止中のページは答えられない
     match wv {
-        Some(wv) => view::check_draft(&wv, move |draft| {
-            if draft || known {
-                if let Some(app) = app() {
-                    let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column: id, url });
-                }
-            } else {
-                open_in(&id, url);
-            }
-        }),
-        None => open_in(&id, url),
-    }
-}
-
-/// 再読み込みする。書きかけの文があればせずに、`confirm_reload` で利用者に確かめる（キーは押し間違えやすいため）
-pub fn reload_checked(id: &ColumnId) {
-    let id = id.clone();
-    match with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone()))) {
-        Some(wv) => view::check_draft(&wv, move |draft| {
-            if !draft {
-                navigate(&id, NavigateAction::Reload);
-            } else if let Some(app) = app() {
-                let _ = app.emit(event::CONFIRM_RELOAD, id);
-            }
-        }),
-        None => navigate(&id, NavigateAction::Reload),
+        Some(wv) => view::check_draft(&wv, move |draft| done(draft || known)),
+        None => done(false),
     }
 }
 
@@ -694,6 +697,16 @@ pub fn focus_column(id: &ColumnId) {
             focus_shell();
             with(|h| h.want_focus = Some(id.clone()));
         }
+    }
+}
+
+/// 入力先のカラムが隠れる前に、枠の UI へ移す。また見えたら戻す。
+/// ウィンドウが前面にないときは触らない（戻ってきたときに `window_focused` が決める）
+fn leave_hidden(id: &ColumnId) {
+    let (focused, main) = with(|h| (h.last_focus.as_ref() == Some(id), h.main));
+    if focused && unsafe { GetForegroundWindow() } == main {
+        focus_shell();
+        with(|h| h.want_focus = Some(id.clone()));
     }
 }
 
@@ -823,6 +836,9 @@ fn reconcile_view(id: &ColumnId) {
     };
     if bounds.is_some() || vis.is_some() {
         cover::lift(id);
+    }
+    if vis == Some(false) {
+        leave_hidden(id);
     }
     unsafe {
         if let Some(b) = bounds {

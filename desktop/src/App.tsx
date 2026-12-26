@@ -144,14 +144,19 @@ export function App() {
       case "next_column": return step(1);
       case "previous_column": return step(-1);
       case "reload":
-        if (active && !settingsOpen) void getBackend().then((b) => b.reloadColumn(active));
+        if (!active || settingsOpen) return;
+        jump(active); // 画面の外なら、何を再読み込みしたか分かるように見せる
+        void getBackend().then((b) => b.reloadColumn(active));
         return;
       case "add_column":
         focusShell();
         return setDialog({ kind: "add" });
-      case "set": {
-        const set = workspace.sets[s.number - 1]?.id;
-        if (!set) return;
+      case "next_set":
+      case "previous_set": {
+        const { sets } = workspace;
+        const by = s.type === "next_set" ? 1 : -1;
+        const set = sets[(sets.findIndex((x) => x.id === current) + by + sets.length) % sets.length]?.id;
+        if (!set || set === current) return;
         const to = activeIn(set);
         if (to) return goTo(to);
         setSettingsOpen(false);
@@ -164,15 +169,15 @@ export function App() {
         return setSettingsOpen(!settingsOpen);
     }
   };
-  const handlers = useRef({ onShortcut, activate });
-  useEffect(() => { handlers.current = { onShortcut, activate }; });
+  const handlers = useRef({ onShortcut, activate, goTo });
+  useEffect(() => { handlers.current = { onShortcut, activate, goTo }; });
 
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
     void getBackend()
-      .then((b) => Promise.all([b.listen("focus_column", jump), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id))]))
+      .then((b) => Promise.all([b.listen("focus_column", (id) => handlers.current.goTo(id)), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id))]))
       .then((all) => {
         const u = () => all.forEach((f) => f());
         if (disposed) u();
@@ -182,7 +187,7 @@ export function App() {
       disposed = true;
       off?.();
     };
-  }, [jump]);
+  }, []);
 
   const add = useCallback(async (choice: AddColumnChoice, url?: string, urlSite?: SiteId) => {
     setDialog(null);

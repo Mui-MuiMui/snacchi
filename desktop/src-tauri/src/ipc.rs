@@ -111,10 +111,8 @@ pub enum Shortcut {
     PreviousColumn,
     Reload,
     AddColumn,
-    /// `number` 番目のセット（1 から）
-    Set {
-        number: u32,
-    },
+    NextSet,
+    PreviousSet,
     Settings,
 }
 
