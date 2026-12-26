@@ -133,7 +133,11 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
             site_host::open_link(only, url);
             CopiedUrl::Opening
         }
-        _ => CopiedUrl::Choose { site, url },
+        many => CopiedUrl::Choose {
+            site,
+            url,
+            columns: many.to_vec(),
+        },
     }
 }
 

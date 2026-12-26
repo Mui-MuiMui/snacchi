@@ -7,16 +7,17 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use ts_rs::TS;
 
-use super::transfer::FileSite;
+use super::model::DEFAULT_SET_NAME;
+use super::transfer::{FileSet, FileSite};
 use super::{
-    clamp_column_width, clamp_zoom, Column, ColumnId, Kept, KeptItem, Profile, ProfileId, Settings,
-    SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT,
-    ZOOM_DEFAULT,
+    clamp_column_width, clamp_zoom, Column, ColumnId, ColumnSet, Kept, KeptItem, Profile,
+    ProfileId, SetId, Settings, SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand,
+    COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
 use crate::web_address::{self, WebAddress};
 
-const MAX_PROFILE_NAME_CHARS: usize = 64;
+const MAX_NAME_CHARS: usize = 64;
 
 /// `site_host` と UI が見る変更の通知。WebView の作成・破棄はこれを見て行う
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -51,6 +52,10 @@ pub enum Change {
     SettingsUpdated {
         settings: Settings,
     },
+    /// セットの増減、名前、並び、切り替え。閉じるカラムの `ColumnRemoved` が先に並ぶ
+    SetsUpdated {
+        current: SetId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -69,6 +74,16 @@ pub enum WorkspaceError {
     DuplicateProfileName,
     #[error("プロファイル ID が重複しています")]
     DuplicateProfileId,
+    #[error("セットが見つかりません")]
+    SetNotFound,
+    #[error("セットの名前が空か長すぎます")]
+    InvalidSetName,
+    #[error("同じ名前のセットがあります")]
+    DuplicateSetName,
+    #[error("セット ID が重複しています")]
+    DuplicateSetId,
+    #[error("最後のセットは削除できません")]
+    LastSet,
     #[error("移動先が範囲外です")]
     MoveOutOfRange,
     #[error("自動更新の間隔は 1 秒以上にしてください")]
@@ -97,10 +112,14 @@ impl Workspace {
             }
             WorkspaceCommand::MoveColumn { id, to } => {
                 let from = self.column_index(&id)?;
-                let to_i = to as usize;
-                if to_i >= self.columns.len() {
-                    return Err(WorkspaceError::MoveOutOfRange);
-                }
+                let set = &self.columns[from].set;
+                let peers: Vec<usize> = (0..self.columns.len())
+                    .filter(|&i| &self.columns[i].set == set)
+                    .collect();
+                // 同じセットのカラムだけを数えた位置に、いまあるカラムの場所へ入れる
+                let to_i = *peers
+                    .get(to as usize)
+                    .ok_or(WorkspaceError::MoveOutOfRange)?;
                 if from == to_i {
                     return Ok(vec![]);
                 }
@@ -124,6 +143,65 @@ impl Workspace {
             }
             WorkspaceCommand::SetNotify { id, on } => {
                 self.update_column(&id, |c| set(&mut c.notify, on))
+            }
+            WorkspaceCommand::AddSet { name } => {
+                let name = self.checked_set_name(&name, None)?;
+                let id = SetId(next_id("s", self.set_ids()));
+                self.sets.push(ColumnSet {
+                    id: id.clone(),
+                    name,
+                    unknown: UnknownFields::new(),
+                });
+                self.current_set = id;
+                Ok(self.sets_updated())
+            }
+            WorkspaceCommand::RenameSet { id, name } => {
+                let i = self.set_index(&id)?;
+                let name = self.checked_set_name(&name, Some(&id))?;
+                if !set(&mut self.sets[i].name, name) {
+                    return Ok(vec![]);
+                }
+                Ok(self.sets_updated())
+            }
+            WorkspaceCommand::MoveSet { id, to } => {
+                let from = self.set_index(&id)?;
+                let to = to as usize;
+                if to >= self.sets.len() {
+                    return Err(WorkspaceError::MoveOutOfRange);
+                }
+                if from == to {
+                    return Ok(vec![]);
+                }
+                let moved = self.sets.remove(from);
+                self.sets.insert(to, moved);
+                Ok(self.sets_updated())
+            }
+            WorkspaceCommand::DeleteSet { id } => {
+                let i = self.set_index(&id)?;
+                if self.sets.len() == 1 {
+                    return Err(WorkspaceError::LastSet);
+                }
+                self.sets.remove(i);
+                if self.current_set == id {
+                    self.current_set = self.sets[i.min(self.sets.len() - 1)].id.clone();
+                }
+                // 知らないサイトのカラムは画面に出せず、確かめてもらえないので消さない。知る版が読むときに、そのときのセットに入る
+                let mut changes: Vec<Change> = self
+                    .columns
+                    .iter()
+                    .filter(|c| c.set == id)
+                    .map(|c| Change::ColumnRemoved { id: c.id.clone() })
+                    .collect();
+                self.columns.retain(|c| c.set != id);
+                changes.extend(self.sets_updated());
+                Ok(changes)
+            }
+            WorkspaceCommand::SwitchSet { id } => {
+                self.set_index(&id)?;
+                if !set(&mut self.current_set, id) {
+                    return Ok(vec![]);
+                }
+                Ok(self.sets_updated())
             }
             WorkspaceCommand::CreateProfile { site, name } => {
                 let name = self.checked_profile_name(site, &name, None)?;
@@ -204,6 +282,7 @@ impl Workspace {
             zoom_percent: ZOOM_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
+            set: self.current_set.clone(),
             unknown: UnknownFields::new(),
         };
         let index = self.columns.len() as u32;
@@ -212,8 +291,12 @@ impl Workspace {
     }
 
     fn import(&mut self, file: SettingsFile) -> Result<Vec<Change>, WorkspaceError> {
+        let (sets, set_of) = imported_sets(file.sets)?;
+        let sets_changed = self.sets != sets || self.current_set != sets[0].id;
         let mut next = Workspace {
             columns: vec![],
+            current_set: sets[0].id.clone(),
+            sets,
             kept: Kept {
                 columns: vec![],
                 profiles: self.kept.profiles.clone(),
@@ -230,7 +313,7 @@ impl Workspace {
         let mut profiles: HashMap<ProfileId, Owner> = HashMap::new();
         let mut listed: Vec<(FileSite, String)> = vec![];
         for p in file.profiles {
-            let name = trimmed_profile_name(&p.name)?;
+            let name = trimmed_name(&p.name).ok_or(WorkspaceError::InvalidProfileName)?;
             let lower = name.to_lowercase();
             let key = (p.site, lower);
             if listed.contains(&key) {
@@ -303,6 +386,8 @@ impl Workspace {
             let id = next_id("c", self.column_ids().chain(next.column_ids()));
             let width_px = clamp_column_width(c.width_px);
             let zoom_percent = clamp_zoom(c.zoom_percent);
+            let set = c.set.and_then(|s| set_of.get(&s).cloned());
+            let set = set.unwrap_or_else(|| next.current_set.clone());
             match owner {
                 Owner::Usable(profile) => {
                     let column = Column {
@@ -315,6 +400,7 @@ impl Workspace {
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
                         notify: c.notify,
+                        set,
                         unknown: UnknownFields::new(),
                     };
                     changes.push(Change::ColumnAdded {
@@ -338,6 +424,9 @@ impl Workspace {
                     if let Some(home) = home {
                         json.insert("home".into(), home.into());
                     }
+                    if !next.has_only_the_default_set() {
+                        json.insert("set".into(), set.0.into());
+                    }
                     next.kept.columns.push(KeptItem { index, json });
                 }
             }
@@ -359,8 +448,49 @@ impl Workspace {
             next.settings = settings.clone();
             changes.push(Change::SettingsUpdated { settings });
         }
+        if sets_changed {
+            changes.extend(next.sets_updated());
+        }
         *self = next;
         Ok(changes)
+    }
+
+    fn sets_updated(&self) -> Vec<Change> {
+        vec![Change::SetsUpdated {
+            current: self.current_set.clone(),
+        }]
+    }
+
+    /// セットを使っていないか。このときは、保存ファイルと書き出すファイルにセットのことを書かない
+    pub fn has_only_the_default_set(&self) -> bool {
+        matches!(&self.sets[..], [only] if only.name == DEFAULT_SET_NAME && only.unknown.is_empty())
+    }
+
+    fn set_index(&self, id: &SetId) -> Result<usize, WorkspaceError> {
+        self.sets
+            .iter()
+            .position(|s| &s.id == id)
+            .ok_or(WorkspaceError::SetNotFound)
+    }
+
+    /// 使われているセット ID。知らないサイトのカラムが覚えているものも数える
+    fn set_ids(&self) -> impl Iterator<Item = &str> {
+        let kept = self.kept.columns.iter().map(|c| c.text("set"));
+        self.sets.iter().map(|s| s.id.0.as_str()).chain(kept)
+    }
+
+    fn checked_set_name(
+        &self,
+        name: &str,
+        except: Option<&SetId>,
+    ) -> Result<String, WorkspaceError> {
+        let name = trimmed_name(name).ok_or(WorkspaceError::InvalidSetName)?;
+        let lower = name.to_lowercase();
+        let mut others = self.sets.iter().filter(|s| Some(&s.id) != except);
+        if others.any(|s| s.name.to_lowercase() == lower) {
+            return Err(WorkspaceError::DuplicateSetName);
+        }
+        Ok(name)
     }
 
     fn column_index(&self, id: &ColumnId) -> Result<usize, WorkspaceError> {
@@ -400,7 +530,7 @@ impl Workspace {
         name: &str,
         except: Option<&ProfileId>,
     ) -> Result<String, WorkspaceError> {
-        let name = trimmed_profile_name(name)?;
+        let name = trimmed_name(name).ok_or(WorkspaceError::InvalidProfileName)?;
         let lower = name.to_lowercase();
         let dup = self
             .profiles
@@ -430,12 +560,31 @@ fn object(value: Value) -> UnknownFields {
     }
 }
 
-fn trimmed_profile_name(name: &str) -> Result<String, WorkspaceError> {
+/// 前後の空白を落とした名前。空か長すぎれば `None`
+fn trimmed_name(name: &str) -> Option<String> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME_CHARS {
-        return Err(WorkspaceError::InvalidProfileName);
+    (!name.is_empty() && name.chars().count() <= MAX_NAME_CHARS).then(|| name.to_string())
+}
+
+/// 読み込むファイルのセットと、ファイルの中の ID からの対応。セットのないファイルは、最初のセット 1 つにする
+fn imported_sets(
+    listed: Vec<FileSet>,
+) -> Result<(Vec<ColumnSet>, HashMap<SetId, SetId>), WorkspaceError> {
+    if listed.is_empty() {
+        return Ok((vec![ColumnSet::default()], HashMap::new()));
     }
-    Ok(name.to_string())
+    let mut next = Workspace {
+        sets: vec![],
+        ..Workspace::default()
+    };
+    let mut set_of = HashMap::new();
+    for s in listed {
+        next.apply(WorkspaceCommand::AddSet { name: s.name })?;
+        if set_of.insert(s.id, next.current_set.clone()).is_some() {
+            return Err(WorkspaceError::DuplicateSetId);
+        }
+    }
+    Ok((next.sets, set_of))
 }
 
 /// カラムが最初に開く URL。`home` は `SiteId::Web` だけが持つ
@@ -868,6 +1017,116 @@ mod tests {
             assert_eq!(ws.columns[1].zoom_percent, expected);
         }
         assert_eq!(ws.columns[0].zoom_percent, ZOOM_DEFAULT);
+    }
+
+    fn add_set(ws: &mut Workspace, name: &str) -> SetId {
+        ws.apply(WorkspaceCommand::AddSet { name: name.into() })
+            .unwrap();
+        ws.current_set.clone()
+    }
+
+    #[test]
+    fn a_new_set_is_shown_and_gets_the_next_columns() {
+        let (mut ws, p) = ws_with_profile();
+        let old = add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        let second = add_set(&mut ws, " 交流用 ");
+        let new = add(&mut ws, &p);
+        assert_eq!(ws.sets[1].name, "交流用");
+        let set_of = |id| &ws.columns.iter().find(|c| &c.id == id).unwrap().set;
+        assert_eq!((set_of(&old), set_of(&new)), (&first, &second));
+    }
+
+    #[test]
+    fn switching_sets_closes_nothing() {
+        let (mut ws, p) = ws_with_profile();
+        add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        add_set(&mut ws, "交流用");
+        let switch = || WorkspaceCommand::SwitchSet { id: first.clone() };
+        let changes = ws.apply(switch()).unwrap();
+        let current = first.clone();
+        assert_eq!(changes, vec![Change::SetsUpdated { current }]);
+        assert_eq!(ws.columns.len(), 1);
+        assert_eq!(ws.apply(switch()).unwrap(), vec![]);
+        let ghost = WorkspaceCommand::SwitchSet {
+            id: SetId("s9".into()),
+        };
+        assert_eq!(ws.apply(ghost), Err(WorkspaceError::SetNotFound));
+    }
+
+    #[test]
+    fn columns_move_within_their_own_set() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        add_set(&mut ws, "交流用");
+        let other = add(&mut ws, &p);
+        ws.apply(WorkspaceCommand::SwitchSet { id: first.clone() })
+            .unwrap();
+        let b = add(&mut ws, &p);
+        let c = add(&mut ws, &p);
+        let shown = |ws: &Workspace| -> Vec<ColumnId> {
+            let mine = ws.columns.iter().filter(|c| c.set == first);
+            mine.map(|c| c.id.clone()).collect()
+        };
+        let mut go = |id: &ColumnId, to| {
+            let id = id.clone();
+            ws.apply(WorkspaceCommand::MoveColumn { id, to })
+                .map(|_| shown(&ws))
+        };
+        assert_eq!(go(&a, 1).unwrap(), [b.clone(), a.clone(), c.clone()]);
+        assert_eq!(go(&c, 0).unwrap(), [c.clone(), b.clone(), a.clone()]);
+        assert_eq!(go(&c, 2).unwrap(), [b, a.clone(), c]);
+        assert_eq!(go(&a, 3), Err(WorkspaceError::MoveOutOfRange));
+        assert_eq!(go(&other, 1), Err(WorkspaceError::MoveOutOfRange));
+    }
+
+    #[test]
+    fn deleting_a_set_closes_its_columns_and_shows_a_neighbor() {
+        let (mut ws, p) = ws_with_profile();
+        let kept = add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        let second = add_set(&mut ws, "交流用");
+        let gone = add(&mut ws, &p);
+        let delete = |id: &SetId| WorkspaceCommand::DeleteSet { id: id.clone() };
+        let changes = ws.apply(delete(&second)).unwrap();
+        let current = first.clone();
+        assert_eq!(
+            changes,
+            [
+                Change::ColumnRemoved { id: gone },
+                Change::SetsUpdated { current }
+            ]
+        );
+        assert_eq!(ws.columns[0].id, kept);
+        assert_eq!(ws.current_set, first);
+        assert_eq!(ws.profiles.len(), 1);
+        assert_eq!(ws.apply(delete(&first)), Err(WorkspaceError::LastSet));
+    }
+
+    #[test]
+    fn sets_are_renamed_and_reordered() {
+        let mut ws = Workspace::default();
+        let first = ws.current_set.clone();
+        let second = add_set(&mut ws, "交流用");
+        let rename = |id: &SetId, name: &str| WorkspaceCommand::RenameSet {
+            id: id.clone(),
+            name: name.into(),
+        };
+        ws.apply(rename(&first, "絵を見る用")).unwrap();
+        assert_eq!(
+            ws.apply(rename(&first, "交流用")),
+            Err(WorkspaceError::DuplicateSetName)
+        );
+        assert_eq!(
+            ws.apply(rename(&first, "  ")),
+            Err(WorkspaceError::InvalidSetName)
+        );
+        ws.apply(WorkspaceCommand::MoveSet { id: second, to: 0 })
+            .unwrap();
+        let names: Vec<_> = ws.sets.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["交流用", "絵を見る用"]);
     }
 
     #[test]

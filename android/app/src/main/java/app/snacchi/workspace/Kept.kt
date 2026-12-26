@@ -40,7 +40,12 @@ fun workspaceFrom(file: JsonElement): Workspace {
 
 /** 保存ファイルの形 */
 fun Workspace.toFile(): JsonObject {
-    val all = WorkspaceJson.encodeToJsonElement(Workspace.serializer(), this).jsonObject
+    var all = WorkspaceJson.encodeToJsonElement(Workspace.serializer(), this).jsonObject
+    // セットを使っていなければ、前の版と同じ形のまま書く
+    if (hasOnlyTheDefaultSet) {
+        val columns = JsonArray((all["columns"] as JsonArray).map { JsonObject(it.jsonObject - "set") })
+        all = JsonObject(all - "sets" - "current_set" + ("columns" to columns))
+    }
     fun woven(key: String, kept: List<KeptItem>) = key to JsonArray((all[key] as JsonArray).putBack(kept) { it.json })
     return JsonObject(all + woven("columns", kept.columns) + woven("profiles", kept.profiles))
 }

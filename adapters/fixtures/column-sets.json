@@ -1,0 +1,190 @@
+{
+  "saved": {
+    "columns": [
+      {
+        "id": "c1",
+        "site": "x",
+        "profile": "p1",
+        "url": "https://x.com/home",
+        "width_px": 380,
+        "zoom_percent": 100,
+        "auto_refresh_secs": null,
+        "notify": false,
+        "set": "s1"
+      },
+      {
+        "id": "c2",
+        "site": "pommu",
+        "profile": "p2",
+        "url": "https://ch.dlsite.com/pommu/",
+        "width_px": 380,
+        "zoom_percent": 100,
+        "auto_refresh_secs": 300,
+        "notify": true,
+        "set": "s2"
+      },
+      {
+        "id": "c3",
+        "site": "future_a",
+        "profile": "p3",
+        "url": "https://a.example/",
+        "width_px": 380,
+        "zoom_percent": 100,
+        "auto_refresh_secs": null,
+        "notify": false,
+        "set": "s2"
+      },
+      {
+        "id": "c4",
+        "site": "x",
+        "profile": "p1",
+        "url": "https://x.com/notifications",
+        "width_px": 380,
+        "zoom_percent": 100,
+        "auto_refresh_secs": null,
+        "notify": false,
+        "set": "s2"
+      }
+    ],
+    "sets": [
+      {
+        "id": "s1",
+        "name": "絵を見る用"
+      },
+      {
+        "id": "s2",
+        "name": "交流用"
+      }
+    ],
+    "current_set": "s2",
+    "profiles": [
+      {
+        "id": "p1",
+        "name": "本アカ",
+        "site": "x"
+      },
+      {
+        "id": "p2",
+        "name": "趣味",
+        "site": "pommu"
+      },
+      {
+        "id": "p3",
+        "name": "未来",
+        "site": "future_a"
+      }
+    ],
+    "profile_seq": 3,
+    "settings": {
+      "save_root": "",
+      "filename_template": "{account}_{mediaId}",
+      "suspend_after_secs": 300,
+      "discard_after_secs": 1800,
+      "theme": "system"
+    }
+  },
+  "commands_in_0_3_0": [
+    {
+      "type": "add_column",
+      "site": "x",
+      "profile": "p1"
+    },
+    {
+      "type": "move_column",
+      "id": "c4",
+      "to": 0
+    },
+    {
+      "type": "set_column_width",
+      "id": "c1",
+      "width_px": 500
+    },
+    {
+      "type": "delete_profile",
+      "id": "p2"
+    }
+  ],
+  "saved_by_0_3_0": {
+    "columns": [
+      {
+        "auto_refresh_secs": null,
+        "id": "c4",
+        "notify": false,
+        "profile": "p1",
+        "set": "s2",
+        "site": "x",
+        "url": "https://x.com/notifications",
+        "width_px": 380,
+        "zoom_percent": 100
+      },
+      {
+        "auto_refresh_secs": null,
+        "id": "c1",
+        "notify": false,
+        "profile": "p1",
+        "set": "s1",
+        "site": "x",
+        "url": "https://x.com/home",
+        "width_px": 500,
+        "zoom_percent": 100
+      },
+      {
+        "auto_refresh_secs": null,
+        "id": "c3",
+        "notify": false,
+        "profile": "p3",
+        "set": "s2",
+        "site": "future_a",
+        "url": "https://a.example/",
+        "width_px": 380,
+        "zoom_percent": 100
+      },
+      {
+        "auto_refresh_secs": null,
+        "id": "c5",
+        "notify": false,
+        "profile": "p1",
+        "site": "x",
+        "url": "https://x.com/home",
+        "width_px": 380,
+        "zoom_percent": 100
+      }
+    ],
+    "current_set": "s2",
+    "profile_seq": 3,
+    "profiles": [
+      {
+        "id": "p1",
+        "name": "本アカ",
+        "site": "x"
+      },
+      {
+        "id": "p3",
+        "name": "未来",
+        "site": "future_a"
+      }
+    ],
+    "sets": [
+      {
+        "id": "s1",
+        "name": "絵を見る用"
+      },
+      {
+        "id": "s2",
+        "name": "交流用"
+      }
+    ],
+    "settings": {
+      "discard_after_secs": 1800,
+      "filename_template": "{account}_{mediaId}",
+      "save_root": "",
+      "suspend_after_secs": 300,
+      "theme": "system"
+    }
+  },
+  "sets_after": {
+    "c4": "s2",
+    "c1": "s1",
+    "c5": "s2"
+  }
+}

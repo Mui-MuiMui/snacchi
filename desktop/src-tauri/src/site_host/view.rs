@@ -691,6 +691,16 @@ pub(super) fn poll_page_status(id: &ColumnId) {
         return;
     };
     let id = id.clone();
+    let asked = id.clone();
+    check_draft(&wv, move |draft| {
+        with(|h| {
+            if let Some(e) = h.entry_mut(&asked) {
+                if e.view().is_some_and(|v| v.generation == generation) {
+                    e.draft = draft;
+                }
+            }
+        })
+    });
     unsafe {
         let _ = wv.ExecuteScript(
             &HSTRING::from(STATUS_SCRIPT),
@@ -714,10 +724,12 @@ pub(super) fn poll_page_status(id: &ColumnId) {
 pub(super) fn run_scheduler(id: &ColumnId) {
     let job = with(|h| {
         let now = std::time::Instant::now();
+        let in_current_set = h.in_current_set(id);
         let e = h.entry_mut(id)?;
         let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
+            && (in_current_set || notify)
             && !e.suspended
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
@@ -901,6 +913,7 @@ pub(super) fn destroy(id: &ColumnId) {
         e.reload_asked = None;
         let old = std::mem::replace(&mut e.slot, Slot::Empty);
         e.suspended = false;
+        e.draft = false;
         e.applied_bounds = None;
         e.applied_visible = false;
         e.page.loading = false;

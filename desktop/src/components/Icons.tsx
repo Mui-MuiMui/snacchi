@@ -15,6 +15,8 @@ export const IconSettings = () => (
 );
 export const IconBack = () => <Svg size={14} width={1.6}><path d="M10 3L5 8l5 5" /></Svg>;
 export const IconForward = () => <Svg size={14} width={1.6}><path d="M6 3l5 5-5 5" /></Svg>;
+export const IconUp = () => <Svg size={14} width={1.6}><path d="M3 10l5-5 5 5" /></Svg>;
+export const IconDown = () => <Svg size={14} width={1.6}><path d="M3 6l5 5 5-5" /></Svg>;
 export const IconReload = () => <Svg size={14} width={1.6}><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></Svg>;
 export const IconMore = () => <Svg fill="currentColor" width={0}><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></Svg>;
 export const IconClock = () => <Svg size={12}><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.5 1.5" /></Svg>;

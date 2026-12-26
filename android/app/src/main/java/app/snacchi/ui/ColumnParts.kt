@@ -192,8 +192,8 @@ fun ZoomRow(column: Column, onChange: (Int) -> Unit) {
 @Composable
 fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit, onAdd: () -> Unit, onSettings: () -> Unit) {
     val host = app.host(column)
-    val index = app.workspace.columns.indexOfFirst { it.id == column.id }
-    val last = app.workspace.columns.lastIndex
+    val index = app.workspace.shown.indexOfFirst { it.id == column.id }
+    val last = app.workspace.shown.lastIndex
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

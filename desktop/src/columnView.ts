@@ -1,7 +1,6 @@
 import tokens from "../../design/tokens.json";
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
-import type { Profile } from "./bindings/Profile";
 import type { SiteId } from "./bindings/SiteId";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
@@ -68,8 +67,8 @@ const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "blu
 /** 通知を選べるか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない */
 export const canNotify = (c: Column): boolean => countsNew(c.site) && (countsOwnUnread(c.site) || c.auto_refresh_secs !== null);
 
-/** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
-export function freeName(base: string, taken: Profile[]): string {
+/** `taken` と重ならない名前。重なるときは番号を付ける */
+export function freeName(base: string, taken: Array<{ name: string }>): string {
   const used = new Set(taken.map((p) => p.name.toLowerCase()));
   const head = base.slice(0, 60); // 名前は 64 文字まで（`apply.rs`）。番号の分を残す
   let name = head;

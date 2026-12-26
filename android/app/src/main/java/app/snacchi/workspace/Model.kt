@@ -104,6 +104,8 @@ data class Column(
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean = false,
+    /** どのセットのカラムか。保存ファイルになければ、読み込むときに今のセットにする */
+    val set: String = "",
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 ) {
@@ -143,12 +145,30 @@ data class Settings(
     val unknown: JsonObject = JsonObject(emptyMap()),
 )
 
+const val DEFAULT_SET_NAME = "セット 1"
+
+/** カラムの並びに名前を付けたもの。画面に並ぶのは、今のセットのカラムだけ */
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = ColumnSetJson::class)
+data class ColumnSet(
+    val id: String = "s1",
+    val name: String = DEFAULT_SET_NAME,
+    /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
+    val unknown: JsonObject = JsonObject(emptyMap()),
+)
+
 /** 保存する形は Windows 版の `workspace.json` と同じ。ファイルとの間は `workspaceFrom` と `toFile` を通す */
 @OptIn(ExperimentalSerializationApi::class)
 @KeepGeneratedSerializer
 @Serializable(with = WorkspaceFields::class)
 data class Workspace(
+    /** すべてのセットのカラムが入る。セットを知らない古い版は、全部を並べて出す */
     val columns: List<Column> = emptyList(),
+    /** 1 つ以上ある */
+    val sets: List<ColumnSet> = listOf(ColumnSet()),
+    /** 画面に出しているセット。`sets` のどれか */
+    @SerialName("current_set") val currentSet: String = "s1",
     val profiles: List<Profile> = emptyList(),
     @SerialName("profile_seq") val profileSeq: Int = 0,
     val settings: Settings = Settings(),
@@ -157,10 +177,17 @@ data class Workspace(
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 ) {
+    /** 画面に並べるカラム */
+    val shown: List<Column> get() = columns.filter { it.set == currentSet }
+
+    /** セットを使っていないか。このときは、保存ファイルと書き出すファイルにセットのことを書かない */
+    val hasOnlyTheDefaultSet: Boolean get() = sets.size == 1 && sets[0].name == DEFAULT_SET_NAME && sets[0].unknown.isEmpty()
+
     fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
 }
 
 object ColumnJson : KeepUnknown<Column>(Column.generatedSerializer())
+object ColumnSetJson : KeepUnknown<ColumnSet>(ColumnSet.generatedSerializer())
 object ProfileJson : KeepUnknown<Profile>(Profile.generatedSerializer())
 object SettingsJson : KeepUnknown<Settings>(Settings.generatedSerializer())
 object WorkspaceFields : KeepUnknown<Workspace>(Workspace.generatedSerializer())

@@ -54,6 +54,19 @@ fieldset { border: 0; min-width: 0; }
 }
 .sidebar-progress { font: var(--font-small); color: var(--color-text-muted); text-align: center; font-variant-numeric: tabular-nums; }
 
+/* ---- カラムのセット ---- */
+.set-tabs { flex: none; display: flex; gap: var(--space-4); padding: 6px var(--size-column-gap) 0; overflow-x: auto; scrollbar-width: none; }
+.set-tab {
+  flex: none; display: flex; align-items: center; gap: var(--space-6); max-width: 220px; height: 30px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: var(--radius-button); background: transparent; color: var(--color-text-muted);
+}
+.set-tab:hover { background: var(--color-chip); }
+.set-tab[aria-current="true"] { background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); font-weight: 700; }
+.set-tab-name, .set-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-tab-dot { flex: none; width: 9px; height: 9px; border-radius: 5px; background: var(--color-accent); }
+.set-add { align-self: flex-start; }
+.setting-set { font-weight: 600; color: var(--color-text-muted); }
+
 /* ---- カラムの列 ---- */
 .columns {
   flex: 1; min-height: 0; display: flex; gap: var(--size-column-gap); padding: var(--size-column-gap);
@@ -248,7 +261,7 @@ fieldset { border: 0; min-width: 0; }
 .segmented button + button { border-left: 1px solid var(--color-border-strong); }
 .segmented button[aria-checked="true"] { background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
 .profile-list, .setting-columns { display: flex; flex-direction: column; gap: var(--space-6); }
-.profile-row, .setting-columns li { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
+.profile-row, .setting-columns li:not(.setting-set) { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
 .profile-row .profile-name, .setting-column-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: var(--space-8); }
 .profile-row .text-input { flex: 1; }
 .profile-mono { width: 22px; height: 22px; border-radius: 50%; background: var(--color-chip); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font: var(--font-badge); }

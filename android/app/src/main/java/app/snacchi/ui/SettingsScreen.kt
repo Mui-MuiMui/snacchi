@@ -70,6 +70,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
                 if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text("変更する") }
             }
+            Section("カラムのセット") { SetList(app) }
             Section("プロファイル") {
                 app.workspace.profiles.forEach { profile ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editing = profile }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -80,8 +81,11 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 }
             }
             Section("自動更新と通知") {
-                app.workspace.columns.forEachIndexed { i, c ->
+                val sets = app.workspace.sets
+                val columns = sets.flatMap { s -> app.workspace.columns.filter { it.set == s.id } }
+                columns.forEachIndexed { i, c ->
                     if (i > 0) HorizontalDivider()
+                    if (sets.size > 1 && columns.getOrNull(i - 1)?.set != c.set) Text(sets.first { it.id == c.set }.name, color = p.textMuted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         SiteMark(c, 28.dp)
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold)

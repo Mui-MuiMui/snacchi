@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { Profile } from "../bindings/Profile";
 import type { Settings } from "../bindings/Settings";
@@ -10,6 +11,7 @@ import { getBackend } from "../ipc";
 import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, notifyLabel, profileMono } from "../columnView";
 import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
+import { SetsSection } from "./SetsSection";
 import { SiteMark } from "./SiteMark";
 
 type Props = {
@@ -105,6 +107,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
           </section>
         </div>
         <div className="settings-col">
+          <SetsSection workspace={workspace} onApply={onApply} />
           <section aria-labelledby="s-prof">
             <h2 id="s-prof">プロファイル</h2>
             <ul className="profile-list">
@@ -118,15 +121,9 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
             <section aria-labelledby="s-width">
               <h2 id="s-width">カラムの幅</h2>
               <ul className="setting-columns">
-                {workspace.columns.map((c) => {
-                  const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
-                  return (
-                    <li key={c.id}>
-                      <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
-                      <WidthInput label={`${name} の幅`} value={c.width_px} onCommit={(px) => setWidth(c.id, px)} />
-                    </li>
-                  );
-                })}
+                <BySet workspace={workspace}>
+                  {(c, name) => <WidthInput label={`${name} の幅`} value={c.width_px} onCommit={(px) => setWidth(c.id, px)} />}
+                </BySet>
               </ul>
               <form className="all-width" noValidate onSubmit={(e) => { e.preventDefault(); workspace.columns.forEach((c) => setWidth(c.id, allWidth)); }}>
                 <WidthInput label="すべてのカラムの幅" value={allWidth} onCommit={setAllWidth} />
@@ -138,18 +135,16 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
             <h2 id="s-auto">自動更新と通知</h2>
             {workspace.columns.length === 0 && <div className="hint">カラムがありません</div>}
             <ul className="setting-columns">
-              {workspace.columns.map((c) => {
-                const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
-                return (
-                  <li key={c.id}>
-                    <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
+              <BySet workspace={workspace}>
+                {(c, name) => (
+                  <>
                     <select aria-label={`${name} の自動更新`} value={String(c.auto_refresh_secs)} onChange={(e) => onApply({ type: "set_auto_refresh", id: c.id, every_secs: e.target.value === "null" ? null : Number(e.target.value) })}>
                       {REFRESH.map(([v, l]) => <option key={l} value={String(v)}>{l}</option>)}
                     </select>
                     {notifyLabel(c.site) && <label className="check"><input type="checkbox" checked={c.notify && canNotify(c)} disabled={!canNotify(c)} onChange={(e) => onApply({ type: "set_notify", id: c.id, on: e.target.checked })} />{notifyLabel(c.site)}</label>}
-                  </li>
-                );
-              })}
+                  </>
+                )}
+              </BySet>
             </ul>
           </section>
         </div>
@@ -157,6 +152,27 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
       {version !== null && <div className="hint">snacchi {version}</div>}
     </main>
   );
+}
+
+/** カラムごとの設定の行。セットが複数あれば、セットの名前で区切る */
+function BySet({ workspace, children }: { workspace: Workspace; children: (c: Column, name: string) => React.ReactNode }) {
+  return workspace.sets.map((s) => {
+    const mine = workspace.columns.filter((c) => c.set === s.id);
+    return (
+      <Fragment key={s.id}>
+        {workspace.sets.length > 1 && mine.length > 0 && <li className="setting-set">{s.name}</li>}
+        {mine.map((c) => {
+          const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
+          return (
+            <li key={c.id}>
+              <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
+              {children(c, name)}
+            </li>
+          );
+        })}
+      </Fragment>
+    );
+  });
 }
 
 /** 打っている途中の値は範囲に丸めず、確定（Enter か、欄を離れたとき）で丸める */

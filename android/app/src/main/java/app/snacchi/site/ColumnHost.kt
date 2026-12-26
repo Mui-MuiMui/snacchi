@@ -37,6 +37,9 @@ interface HostEvents {
 
     /** いま使っているカラムか */
     fun inUse(column: Column): Boolean
+
+    /** 画面に出しているセットのカラムか */
+    fun inCurrentSet(column: Column): Boolean
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
@@ -74,10 +77,16 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private val reconnect = Reconnect()
     private val retry = Runnable { web?.reload() }
 
+    /**
+     * アプリが表にある間、見えていなくても動かし続けるか。通知するカラムは、別のセットを出していても続ける。
+     * 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
+     */
+    private val keepsRunning: Boolean get() = column.notifies || (column.pinned && events.inCurrentSet(column))
+
     fun update(column: Column) {
         this.column = column
         zoom?.set(column.zoomPercent)
-        if (column.pinned) open()
+        if (keepsRunning) open()
     }
 
     /** 見えているかどうか。見えたら、破棄していても開き直す */
@@ -123,7 +132,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     /** 画面が作り直された。動かし続けるカラムは、新着の記録が消えるので作り直さない */
     fun screenReplaced() {
-        if (web != null && !column.pinned && builtFor !== events.screen()) destroy()
+        if (web != null && !keepsRunning && builtFor !== events.screen()) destroy()
     }
 
     fun back() { web?.goBack() }
@@ -145,16 +154,17 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
     fun tick(now: Long, foreground: Boolean, suspendAfterSecs: Int, discardAfterSecs: Int) {
         val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
-        if (column.notifies || (column.pinned && foreground)) {
+        if (column.notifies || (keepsRunning && foreground)) {
             open()
             resume()
         } else {
             if (!column.site.countsOwnUnread) state.newItems = 0
-            if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
+            if (hidden >= suspendAfterSecs) pause()
+            if (web != null && hidden >= discardAfterSecs) discard()
         }
         val w = web ?: return
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
-        val ready = !state.loading && state.error == null && !state.reconnecting && !paused
+        val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
         val away = column.notifies && hidden >= suspendAfterSecs
         if (away && ready && w.canGoBack() && isPostPage(state.url)) {
             backToFeed(w)
@@ -165,6 +175,12 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
         }
+    }
+
+    /** 長く見ていないので閉じる。書きかけの文があれば、休止したまま残す */
+    private fun discard() {
+        val w = web ?: return
+        checkDraft { draft -> if (!draft && w === web && hiddenSince != null) destroy() }
     }
 
     /** 新着を数え直す。バッジが出ている間は 1 秒ごとに呼ばれ、触ったらすぐに消える */
@@ -425,7 +441,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             destroy()
-            if (hiddenSince == null || column.pinned) state.error = "ページが停止しました"
+            if (hiddenSince == null || keepsRunning) state.error = "ページが停止しました"
             return true
         }
     }

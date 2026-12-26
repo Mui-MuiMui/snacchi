@@ -21,6 +21,7 @@ sealed interface Command {
     @Serializable @SerialName("remove_column")
     data class RemoveColumn(val id: String) : Command
 
+    /** `to` は、そのカラムのセットの中での位置 */
     @Serializable @SerialName("move_column")
     data class MoveColumn(val id: String, val to: Int) : Command
 
@@ -35,6 +36,23 @@ sealed interface Command {
 
     @Serializable @SerialName("set_notify")
     data class SetNotify(val id: String, val on: Boolean) : Command
+
+    /** 空のセットを足して、それに切り替える */
+    @Serializable @SerialName("add_set")
+    data class AddSet(val name: String) : Command
+
+    @Serializable @SerialName("rename_set")
+    data class RenameSet(val id: String, val name: String) : Command
+
+    @Serializable @SerialName("move_set")
+    data class MoveSet(val id: String, val to: Int) : Command
+
+    /** 中のカラムも閉じる */
+    @Serializable @SerialName("delete_set")
+    data class DeleteSet(val id: String) : Command
+
+    @Serializable @SerialName("switch_set")
+    data class SwitchSet(val id: String) : Command
 
     @Serializable @SerialName("create_profile")
     data class CreateProfile(val site: SiteId, val name: String) : Command
@@ -56,7 +74,7 @@ sealed interface Command {
 
 class WorkspaceException(message: String) : Exception(message)
 
-private const val MAX_PROFILE_NAME = 64
+private const val MAX_NAME = 64
 
 /** 検査に通らなければ例外を投げ、ワークスペースは変わらない */
 fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
@@ -72,8 +90,9 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
     }
     is Command.MoveColumn -> {
         val c = column(cmd.id)
-        if (cmd.to !in columns.indices) fail("移動先が範囲外です")
-        copy(columns = (columns - c).toMutableList().apply { add(cmd.to, c) })
+        // 同じセットのカラムだけを数えた位置に、いまあるカラムの場所へ入れる
+        val at = columns.indices.filter { columns[it].set == c.set }.getOrNull(cmd.to) ?: fail("移動先が範囲外です")
+        copy(columns = (columns - c).toMutableList().apply { add(at, c) })
     }
     is Command.SetColumnWidth -> update(cmd.id) { it.copy(widthPx = cmd.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX)) }
     is Command.SetColumnZoom -> update(cmd.id) { it.copy(zoomPercent = cmd.percent.coerceIn(ZOOM_MIN, ZOOM_MAX)) }
@@ -82,6 +101,29 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         update(cmd.id) { it.copy(autoRefreshSecs = cmd.everySecs) }
     }
     is Command.SetNotify -> update(cmd.id) { it.copy(notify = cmd.on) }
+    is Command.AddSet -> {
+        val used = sets.map { it.id } + kept.columns.map { it.text("set") }
+        val set = ColumnSet("s${nextNumber(used, "s")}", checkedSetName(cmd.name, null))
+        copy(sets = sets + set, currentSet = set.id)
+    }
+    is Command.RenameSet -> {
+        set(cmd.id)
+        val name = checkedSetName(cmd.name, cmd.id)
+        copy(sets = sets.map { if (it.id == cmd.id) it.copy(name = name) else it })
+    }
+    is Command.MoveSet -> {
+        val s = set(cmd.id)
+        if (cmd.to !in sets.indices) fail("移動先が範囲外です")
+        copy(sets = (sets - s).toMutableList().apply { add(cmd.to, s) })
+    }
+    is Command.DeleteSet -> {
+        val at = sets.indexOf(set(cmd.id))
+        if (sets.size == 1) fail("最後のセットは削除できません")
+        val left = sets.filter { it.id != cmd.id }
+        // 知らないサイトのカラムは画面に出せず、確かめてもらえないので消さない。知る版が読むときに、そのときのセットに入る
+        copy(sets = left, currentSet = if (currentSet == cmd.id) left[at.coerceAtMost(left.lastIndex)].id else currentSet, columns = columns.filter { it.set != cmd.id })
+    }
+    is Command.SwitchSet -> copy(currentSet = set(cmd.id).id)
     is Command.CreateProfile -> {
         val name = checkedName(cmd.site, cmd.name, null)
         val seq = lastProfileNumber + 1 // 消した番号は使い回さない
@@ -104,11 +146,14 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
 
 private fun Workspace.import(file: SettingsFile): Workspace {
     if (file.profiles.distinctBy { it.id }.size != file.profiles.size) fail("プロファイル ID が重複しています")
-    val names = file.profiles.map { trimmedName(it.name) }
+    val names = file.profiles.map { trimmedName(it.name) ?: fail(BAD_PROFILE_NAME) }
     file.profiles.indices.groupBy { file.profiles[it].site }.values.forEach { same ->
         for (a in same) for (b in same) if (a < b && names[a].equals(names[b], ignoreCase = true)) fail("同じ名前のプロファイルがあります")
     }
-    var next = copy(columns = emptyList(), kept = kept.copy(columns = emptyList()))
+    if (file.sets.distinctBy { it.id }.size != file.sets.size) fail("セット ID が重複しています")
+    val newSets = file.sets.fold(Workspace(sets = emptyList())) { w, s -> w.apply(Command.AddSet(s.name)) }.sets.ifEmpty { listOf(ColumnSet()) }
+    val setOf = file.sets.map { it.id }.zip(newSets.map { it.id }).toMap()
+    var next = copy(sets = newSets, currentSet = newSets[0].id, columns = emptyList(), kept = kept.copy(columns = emptyList()))
     // ファイルの中の ID → この端末のプロファイルの ID。サイトと名前が同じなら、今のログインをそのまま使う
     val mine = file.profiles.zip(names).associate { (p, name) ->
         val site = SiteId.entries.find { it.id == p.site }
@@ -136,9 +181,10 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         if (c.widthPx < 0 || c.zoomPercent < 0) fail("幅か拡大率が不正です")
         val id = "c${first + i}"
         val (usable, name) = site
+        val set = setOf[c.set] ?: next.currentSet
         next = if (usable != null) {
             if ((home == null) == (usable.home == null)) fail("カラムのサイトと最初の URL が一致しません")
-            next.copy(columns = next.columns + Column(id, usable, profile, usable.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify))
+            next.copy(columns = next.columns + Column(id, usable, profile, usable.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, set))
         } else {
             // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
             val json = buildJsonObject {
@@ -151,6 +197,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
                 put("zoom_percent", c.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX))
                 put("auto_refresh_secs", c.autoRefreshSecs)
                 put("notify", c.notify)
+                if (!next.hasOnlyTheDefaultSet) put("set", set)
             }
             next.copy(kept = next.kept.copy(columns = next.kept.columns + KeptItem(i, json)))
         }
@@ -195,6 +242,10 @@ private fun Settings.checked(): Settings {
 
 /** 読み込んだものの矛盾を調べる。合わなければ例外 */
 fun Workspace.checked(): Workspace {
+    val sets = sets.ifEmpty { listOf(ColumnSet()) }
+    val setIds = sets.map { it.id }.toSet()
+    if (setIds.size != sets.size) fail("セット ID が重複しています")
+    val current = currentSet.takeIf { it in setIds } ?: sets[0].id
     val profileIds = profiles.map { it.id }
     if (profileIds.distinct().size != profileIds.size) fail("プロファイル ID が重複しています")
     if (kept.profiles.any { it.text("id").isEmpty() || it.text("id") in profileIds }) fail("プロファイル ID が重複しています")
@@ -204,8 +255,13 @@ fun Workspace.checked(): Workspace {
     for (c in columns) if (profileOf(c)?.site != c.site) fail("カラムとプロファイルが一致しません")
     for (c in columns) if ((c.home == null) == (c.site.home == null)) fail("カラムのサイトと最初の URL が一致しません")
     return copy(
+        sets = sets,
+        currentSet = current,
         columns = columns.map {
             it.copy(
+                // どのセットのものか分からないカラムは、今のセットに入れる。セットを知らない版で足したものと、
+                // セットを使っていないときのもの。消えたように見えないように、開いてすぐ見えるところに置く
+                set = it.set.takeIf(setIds::contains) ?: current,
                 // 知らないサイトだった版で読み込んだカラムは、最初の URL が分からないので空にしてある
                 url = it.url.ifEmpty { it.homeUrl },
                 widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX),
@@ -220,10 +276,12 @@ private fun fail(message: String): Nothing = throw WorkspaceException(message)
 
 private fun Workspace.add(site: SiteId, profile: String, url: String, home: String?): Workspace {
     if (profile(profile).site != site) fail("プロファイルのサイトとカラムのサイトが違います")
-    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home))
+    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home, set = currentSet))
 }
 
 private fun Workspace.column(id: String) = columns.find { it.id == id } ?: fail("カラムが見つかりません")
+
+private fun Workspace.set(id: String) = sets.find { it.id == id } ?: fail("セットが見つかりません")
 
 private fun Workspace.profile(id: String) = profiles.find { it.id == id } ?: fail("プロファイルが見つかりません")
 
@@ -232,21 +290,29 @@ private fun Workspace.update(id: String, f: (Column) -> Column): Workspace {
     return copy(columns = columns.map { if (it.id == id) f(it) else it })
 }
 
-private fun trimmedName(raw: String): String {
-    val name = raw.trim()
-    if (name.isEmpty() || name.codePointCount(0, name.length) > MAX_PROFILE_NAME) fail("プロファイル名が空か長すぎます")
+private const val BAD_PROFILE_NAME = "プロファイル名が空か長すぎます"
+
+/** 前後の空白を落とした名前。空か長すぎれば null */
+private fun trimmedName(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_NAME }
+
+private fun Workspace.checkedSetName(raw: String, except: String?): String {
+    val name = trimmedName(raw) ?: fail("セットの名前が空か長すぎます")
+    if (sets.any { it.id != except && it.name.equals(name, ignoreCase = true) }) fail("同じ名前のセットがあります")
     return name
 }
 
 private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): String {
-    val name = trimmedName(raw)
+    val name = trimmedName(raw) ?: fail(BAD_PROFILE_NAME)
     if (profiles.any { it.site == site && it.id != except && it.name.equals(name, ignoreCase = true) }) fail("同じ名前のプロファイルがあります")
     return name
 }
 
+/** まだ使っていない「セット n」 */
+fun Workspace.freeSetName(): String = generateSequence(sets.size + 1) { it + 1 }.map { "セット $it" }.first { name -> sets.none { it.name.equals(name, ignoreCase = true) } }
+
 /** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
 fun Workspace.freeName(site: SiteId, base: String): String =
-    generateSequence(1) { it + 1 }.map { base.take(MAX_PROFILE_NAME - 4) + if (it == 1) "" else " $it" }
+    generateSequence(1) { it + 1 }.map { base.take(MAX_NAME - 4) + if (it == 1) "" else " $it" }
         .first { name -> profiles.none { it.site == site && it.name.equals(name, ignoreCase = true) } }
 
 private fun nextNumber(ids: List<String>, prefix: String): Int =
