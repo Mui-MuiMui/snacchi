@@ -4,7 +4,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,7 +182,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
     val index = app.workspace.columns.indexOfFirst { it.id == column.id }
     val last = app.workspace.columns.lastIndex
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 SiteMark(column.site, 36.dp)
                 Column(Modifier.weight(1f)) {
@@ -211,6 +213,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                 Text("コピーした URL を開く", Modifier.padding(start = 8.dp))
             }
+            UpdateItem(app, onPressed = onClose)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text("カラムを追加") }
                 OutlinedButton({ onClose(); onSettings() }, Modifier.weight(1f)) { Text("設定") }

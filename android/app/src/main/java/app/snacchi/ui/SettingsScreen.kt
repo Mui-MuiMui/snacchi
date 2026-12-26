@@ -46,6 +46,8 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Text("設定", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
+            UpdateItem(app)
+            UpdateProgress(app, Modifier.fillMaxWidth())
             Section("保存") {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

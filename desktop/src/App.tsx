@@ -120,10 +120,9 @@ export function App() {
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
-        onUpdate={() => startUpdate(false)}
       />
       <div className="main">
-        {settingsOpen && <SettingsView workspace={workspace} onApply={(c) => void apply(c)} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onClose={() => setSettingsOpen(false)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
         {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
         {!settingsOpen && columns.length > 0 && (
