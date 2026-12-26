@@ -91,7 +91,7 @@ export function App() {
     // 途中で別のサイトを選び直したら、その URL は開かない
     const addColumn = async (profile: string) => {
       const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
-      await apply({ type: "add_column", site: choice.site, profile });
+      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile } : { type: "add_column", site: choice.site, profile });
       const column = (await added).columns.find((c) => !had.has(c.id));
       if (column && url && choice.site === urlSite) open({ column: column.id, url });
     };
@@ -131,7 +131,10 @@ export function App() {
         )}
       </div>
       {dialog?.kind === "add" && (
-        <AddColumnDialog profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)} onClose={() => setDialog(null)} />
+        <AddColumnDialog
+          key={dialog.url} profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
+          onSupported={(site, url) => setDialog({ kind: "add", site, url })} onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === "choose" && (
         <ChooseColumnDialog columns={columns.filter((c) => c.site === dialog.site)} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />

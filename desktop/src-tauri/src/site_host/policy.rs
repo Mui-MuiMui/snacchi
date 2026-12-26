@@ -14,19 +14,39 @@ pub enum LinkTarget {
     Block,
 }
 
+/// リンクの開き方
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opens {
+    /// いまのページから移る
+    Here,
+    /// 新しいウィンドウで開くように書かれたリンクか、`window.open`
+    NewWindow,
+}
+
 /// 行き先 URL の振り分け。`current` はカラムが今開いている URL。
 ///
 /// サイトのホストと、ログインの入口（`SiteId::login_entrances`）はカラムの中で開く。
 /// 今いる URL がサイトのホストの外なら、ログインの途中とみなしてカラムの中で移動させる。
 /// 外のリンクは利用者が押したときだけ既定のブラウザへ回るので、サイトのホストの外にいるのは
 /// ログインの入口から出たときだけ。サイトのホストに戻れば、外のリンクはまた既定のブラウザで開く
-pub fn classify(site: SiteId, current: Option<&str>, uri: &str) -> LinkTarget {
+///
+/// `SiteId::Web` にはサイトのホストの決まりがないので、開き方で分ける。いまのページから移るものは、
+/// ログインで別のホストへ行くことがあるので、どこへでもカラムの中で移る。
+/// 新しいウィンドウで開くものは、いまと同じホストでなければ既定のブラウザで開く
+pub fn classify(site: SiteId, current: Option<&str>, uri: &str, opens: Opens) -> LinkTarget {
     let Ok(url) = Url::parse(uri) else {
         return LinkTarget::Block;
     };
     match url.scheme() {
         "about" if uri == "about:blank" => LinkTarget::InColumn,
         "http" | "https" => match url.host_str() {
+            Some(host) if site == SiteId::Web => {
+                if opens == Opens::Here || same_host(current, host) {
+                    LinkTarget::InColumn
+                } else {
+                    LinkTarget::External(url)
+                }
+            }
             Some(host) if in_site(site, host) || is_entrance(site, host, url.path()) => {
                 LinkTarget::InColumn
             }
@@ -36,6 +56,16 @@ pub fn classify(site: SiteId, current: Option<&str>, uri: &str) -> LinkTarget {
         },
         _ => LinkTarget::Block,
     }
+}
+
+/// 今いる URL と同じホストか、どちらかがもう一方のサブドメインか（`www.` の有無は問わない）
+fn same_host(current: Option<&str>, host: &str) -> bool {
+    let Some(now) = current.and_then(openable) else {
+        return false;
+    };
+    let bare = |h: &str| h.strip_prefix("www.").unwrap_or(h).to_owned();
+    let (now, host) = (bare(now.host_str().unwrap_or_default()), bare(host));
+    host_matches(&now, &host) || host_matches(&host, &now)
 }
 
 /// 今いる URL が、サイトのホストの外の http(s) ページか
@@ -98,32 +128,36 @@ mod tests {
             "https://X.COM/home",
             "about:blank",
         ] {
-            assert_eq!(classify(SiteId::X, None, u), LinkTarget::InColumn, "{u}");
+            assert_eq!(
+                classify(SiteId::X, None, u, Opens::Here),
+                LinkTarget::InColumn,
+                "{u}"
+            );
         }
     }
 
     #[test]
     fn links_outside_the_site_go_to_the_default_browser() {
         assert_eq!(
-            classify(SiteId::X, None, "https://example.com/a"),
+            classify(SiteId::X, None, "https://example.com/a", Opens::Here),
             ext("https://example.com/a")
         );
         assert_eq!(
-            classify(SiteId::X, None, "https://t.co/abc"),
+            classify(SiteId::X, None, "https://t.co/abc", Opens::Here),
             ext("https://t.co/abc")
         );
         // ホスト名の末尾が同じだけの別のサイトは中ではない
         assert_eq!(
-            classify(SiteId::X, None, "https://notx.com/"),
+            classify(SiteId::X, None, "https://notx.com/", Opens::Here),
             ext("https://notx.com/")
         );
         assert_eq!(
-            classify(SiteId::X, None, "https://x.com.evil.example/"),
+            classify(SiteId::X, None, "https://x.com.evil.example/", Opens::Here),
             ext("https://x.com.evil.example/")
         );
         // 別のサイトのカラムでは、X も外
         assert_eq!(
-            classify(SiteId::Pommu, None, "https://x.com/home"),
+            classify(SiteId::Pommu, None, "https://x.com/home", Opens::Here),
             ext("https://x.com/home")
         );
     }
@@ -131,7 +165,7 @@ mod tests {
     const CHIACT_HOME: Option<&str> = Some("https://chiact.net/home");
 
     fn chiact(current: Option<&str>, to: &str) -> LinkTarget {
-        classify(SiteId::Chiact, current, to)
+        classify(SiteId::Chiact, current, to, Opens::Here)
     }
 
     #[test]
@@ -203,6 +237,37 @@ mod tests {
     }
 
     #[test]
+    fn a_web_column_sends_only_new_windows_of_other_hosts_outside() {
+        let at = Some("https://www.example.com/home");
+        let web = |cur, to, opens| classify(SiteId::Web, cur, to, opens);
+        for u in [
+            "https://example.com/a",
+            "https://id.example.com/login",
+            "https://example.com./a",
+        ] {
+            assert_eq!(web(at, u, Opens::Here), LinkTarget::InColumn, "{u}");
+        }
+        for u in ["https://example.com/a", "https://id.example.com/login"] {
+            assert_eq!(web(at, u, Opens::NewWindow), LinkTarget::InColumn, "{u}");
+        }
+        for u in ["https://other.example/", "https://notexample.com/"] {
+            assert_eq!(web(at, u, Opens::Here), LinkTarget::InColumn, "{u}");
+            assert_eq!(web(at, u, Opens::NewWindow), ext(u), "{u}");
+        }
+        assert_eq!(
+            web(None, "https://example.com/", Opens::NewWindow),
+            ext("https://example.com/")
+        );
+        for u in [
+            "javascript:alert(1)",
+            "file:///C:/x",
+            "intent://a#Intent;end",
+        ] {
+            assert_eq!(web(at, u, Opens::Here), LinkTarget::Block, "{u}");
+        }
+    }
+
+    #[test]
     fn other_schemes_are_blocked() {
         for u in [
             "javascript:alert(1)",
@@ -214,7 +279,11 @@ mod tests {
             "not a url",
             "",
         ] {
-            assert_eq!(classify(SiteId::X, None, u), LinkTarget::Block, "{u}");
+            assert_eq!(
+                classify(SiteId::X, None, u, Opens::Here),
+                LinkTarget::Block,
+                "{u}"
+            );
         }
     }
 

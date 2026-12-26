@@ -72,7 +72,7 @@ android {
 tasks.named("preBuild") {
     val dir = adapters
     doFirst {
-        for (site in listOf("x", "pommu", "chiact")) {
+        for (site in listOf("x", "pommu", "chiact", "web")) {
             check(dir.resolve("$site.js").exists()) {
                 "$site.js がありません。先に `pnpm --filter @snacchi/adapters build` を実行してください"
             }

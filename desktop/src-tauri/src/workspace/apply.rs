@@ -9,6 +9,7 @@ use super::{
     Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
+use crate::web_address::{self, WebAddress};
 
 const MAX_PROFILE_NAME_CHARS: usize = 64;
 
@@ -55,6 +56,8 @@ pub enum WorkspaceError {
     ProfileNotFound,
     #[error("プロファイルのサイトとカラムのサイトが違います")]
     ProfileSiteMismatch,
+    #[error("開けない URL です")]
+    InvalidAddress,
     #[error("プロファイル名が空か長すぎます")]
     InvalidProfileName,
     #[error("同じ名前のプロファイルがあります")]
@@ -72,7 +75,14 @@ pub enum WorkspaceError {
 impl Workspace {
     pub fn apply(&mut self, cmd: WorkspaceCommand) -> Result<Vec<Change>, WorkspaceError> {
         match cmd {
-            WorkspaceCommand::AddColumn { site, profile } => self.add_column(site, profile),
+            WorkspaceCommand::AddColumn { site, profile } => self.add_column(site, profile, None),
+            WorkspaceCommand::AddWebColumn { url, profile } => match web_address::parse(&url) {
+                WebAddress::Web { url, .. } => self.add_column(SiteId::Web, profile, Some(url)),
+                // 対応サイトの URL は、UI が先に見分けて、そのサイトのカラムとして足す
+                WebAddress::Supported { .. } | WebAddress::Invalid => {
+                    Err(WorkspaceError::InvalidAddress)
+                }
+            },
             WorkspaceCommand::RemoveColumn { id } => {
                 let i = self.column_index(&id)?;
                 self.columns.remove(i);
@@ -168,14 +178,21 @@ impl Workspace {
         &mut self,
         site: SiteId,
         profile: ProfileId,
+        home: Option<String>,
     ) -> Result<Vec<Change>, WorkspaceError> {
+        let url = match (site.home_url(), &home) {
+            (Some(url), None) => url.to_string(),
+            (None, Some(url)) => url.clone(),
+            _ => return Err(WorkspaceError::InvalidAddress),
+        };
         let p = &self.profiles[self.profile_index(&profile)?];
         if p.site != site {
             return Err(WorkspaceError::ProfileSiteMismatch);
         }
         let column = Column {
             id: ColumnId(next_id("c", self.columns.iter().map(|c| c.id.0.as_str()))),
-            url: site.home_url().to_string(),
+            url,
+            home,
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
@@ -320,10 +337,49 @@ mod tests {
     }
 
     #[test]
+    fn a_web_column_keeps_the_address_it_was_made_with() {
+        let mut ws = Workspace::default();
+        for site in [SiteId::Web, SiteId::X] {
+            ws.apply(WorkspaceCommand::CreateProfile {
+                site,
+                name: "a".into(),
+            })
+            .unwrap();
+        }
+        let (web, x) = (ws.profiles[0].id.clone(), ws.profiles[1].id.clone());
+        let mut add = |url: &str, profile: &ProfileId| {
+            ws.apply(WorkspaceCommand::AddWebColumn {
+                url: url.into(),
+                profile: profile.clone(),
+            })
+        };
+        add("bsky.app", &web).unwrap();
+        assert_eq!(
+            add("https://bsky.app/", &x),
+            Err(WorkspaceError::ProfileSiteMismatch)
+        );
+        for bad in ["javascript:alert(1)", "https://x.com/home"] {
+            assert_eq!(add(bad, &web), Err(WorkspaceError::InvalidAddress), "{bad}");
+        }
+        // URL のない Web のカラムは作れない
+        assert_eq!(
+            ws.apply(WorkspaceCommand::AddColumn {
+                site: SiteId::Web,
+                profile: web,
+            }),
+            Err(WorkspaceError::InvalidAddress)
+        );
+        assert_eq!(ws.columns.len(), 1);
+        let id = ws.columns[0].id.clone();
+        ws.set_column_url(&id, "https://bsky.app/notifications");
+        assert_eq!(ws.columns[0].home_url(), Some("https://bsky.app/"));
+    }
+
+    #[test]
     fn set_column_url_reports_only_real_changes() {
         let (mut ws, p) = ws_with_profile();
         let c = add(&mut ws, &p);
-        assert!(!ws.set_column_url(&c, SiteId::X.home_url()));
+        assert!(!ws.set_column_url(&c, "https://x.com/home"));
         assert!(ws.set_column_url(&c, "https://x.com/notifications"));
         assert_eq!(ws.columns[0].url, "https://x.com/notifications");
         assert!(!ws.set_column_url(&ColumnId("nope".into()), "https://x.com/"));

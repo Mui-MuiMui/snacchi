@@ -81,7 +81,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 app.workspace.columns.forEachIndexed { i, c ->
                     if (i > 0) HorizontalDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SiteMark(c.site, 28.dp)
+                        SiteMark(c, 28.dp)
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold)
                     }
                     RefreshChoices(c) { app.dispatch(Command.SetAutoRefresh(c.id, it)) }

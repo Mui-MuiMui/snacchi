@@ -9,6 +9,11 @@ export type Column = { id: ColumnId, site: SiteId, profile: ProfileId,
  */
 url: string, 
 /**
+ * 追加するときに指定した URL。`SiteId::Web` だけが持つ。
+ * ほかのサイトでは書き出さない（この項目を知らない古い版でも、設定を読めるように）
+ */
+home?: string, 
+/**
  * 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
  */
 width_px: number, 

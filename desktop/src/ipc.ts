@@ -7,6 +7,7 @@ import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
 import type { UpdateState } from "./bindings/UpdateState";
+import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
 import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
 
@@ -36,6 +37,8 @@ export interface Backend {
   openCopiedUrl(): Promise<CopiedUrl>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
+  /** カラムの追加で入れた URL を読み取る */
+  parseWebAddress(text: string): Promise<WebAddress>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
   getVersion(): Promise<string>;
@@ -60,6 +63,7 @@ async function tauriBackend(): Promise<Backend> {
     shellClicked: () => invoke("shell_clicked"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
+    parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
