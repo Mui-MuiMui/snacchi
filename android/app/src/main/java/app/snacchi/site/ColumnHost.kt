@@ -41,7 +41,7 @@ interface HostEvents {
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
 
-    /** 未読がないと分かった（X）。数えられなかったときは呼ばない */
+    /** 未読がないと分かった（X、Bluesky）。数えられなかったときは呼ばない */
     fun allRead(column: Column)
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
@@ -66,7 +66,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
     private var zoom: PageZoom? = null
-    private val scheduler = Scheduler(clears = column.site == SiteId.X)
+    private val scheduler = Scheduler(clears = column.site.countsOwnUnread)
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
@@ -149,7 +149,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             open()
             resume()
         } else {
-            if (column.site != SiteId.X) state.newItems = 0
+            if (!column.site.countsOwnUnread) state.newItems = 0
             if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
         }
         val w = web ?: return
@@ -177,7 +177,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             state.newItems = n
             if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
             if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
-            if (n == 0 && column.site == SiteId.X) events.allRead(column)
+            if (n == 0 && column.site.countsOwnUnread) events.allRead(column)
         }
     }
 

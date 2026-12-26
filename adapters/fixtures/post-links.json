@@ -7,6 +7,8 @@
   { "name": "文の終わりの句点は含めない", "text": "これ https://x.com/sample/status/100。", "site": "x", "url": "https://x.com/sample/status/100" },
   { "name": "ほかのサイトの URL が先にあっても、対象の URL を使う", "text": "https://example.com/a と https://x.com/sample/status/100", "site": "x", "url": "https://x.com/sample/status/100" },
   { "name": "Pommu", "text": "https://ch.dlsite.com/pommu/posts/abc", "site": "pommu", "url": "https://ch.dlsite.com/pommu/posts/abc" },
+  { "name": "Bluesky", "text": "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a?ref_src=embed", "site": "bluesky", "url": "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a" },
+  { "name": "Bluesky の、アプリではないページ", "text": "https://bsky.social/about https://docs.bsky.app/ https://go.bsky.app/abc", "site": null },
   { "name": "同じドメインでも Pommu ではないページ", "text": "https://ch.dlsite.com/matome/1", "site": null },
   { "name": "似たドメイン", "text": "https://x.com.evil.example/a https://notx.com/a https://evil.example/https://x.com/a", "site": null },
   { "name": "ユーザー名やポートの付いた URL", "text": "https://x.com@evil.example/a https://x.com:8443/a https://user@x.com/a", "site": null },

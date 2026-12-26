@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "post": {
+    "site": "bluesky",
+    "postId": "a",
+    "account": "sample.example.com",
+    "url": "https://bsky.app/profile/sample.example.com/post/a",
+    "media": [
+      {
+        "kind": "image",
+        "index": 0,
+        "mediaId": "bafya",
+        "url": "https://bsky.social/xrpc/com.atproto.sync.getBlob?did=did:plc:sample000000000000000001&cid=bafya",
+        "ext": "jpg",
+        "fallbackUrl": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:sample000000000000000001/bafya@jpeg"
+      },
+      {
+        "kind": "image",
+        "index": 1,
+        "mediaId": "bafyb",
+        "url": "https://bsky.social/xrpc/com.atproto.sync.getBlob?did=did:plc:sample000000000000000001&cid=bafyb",
+        "ext": "jpg",
+        "fallbackUrl": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:sample000000000000000001/bafyb@jpeg"
+      }
+    ]
+  },
+  "hit": 1
+}

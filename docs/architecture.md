@@ -6,7 +6,7 @@
 
 | 部分 | 言語 | 役割 |
 |---|---|---|
-| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分と、URL を指定したカラム用（`web`）。両 OS で同じものを使う |
+| `adapters/` | TypeScript | サイトのページに注入するアダプタ。対応サイトごとのものと、URL を指定したカラム用（`web`）。両 OS で同じものを使う |
 | `desktop/` | Rust（Tauri v2）＋ TypeScript（React） | Windows 版 |
 | `android/` | Kotlin（Jetpack Compose） | Android 版 |
 
@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/pommu/  src/chiact/  src/web/
+│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/web/
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js / web.js
+│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,10 +115,10 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "pommu" | "chiact" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "web";
 
 export type MediaRef =
-  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
+  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string }
   | { kind: "video"; index: number; mediaId: string | null; url: string; ext: "mp4" };
 
 export interface PostRef {
@@ -180,13 +180,22 @@ export interface AdapterApi {
 - URL の読み取りは `web_address.rs`（Android は `WebAddress.kt`）で、`adapters/fixtures/web-addresses.json` で突き合わせる
 - `home` は `web` のカラムだけに書き出す。`web` を知らない 0.1.1 までの版は、`web` のカラムかプロファイルが残っていると設定を読めない（それより後の版の扱いは §4.2「新しい版が書いた設定」）
 
+### Bluesky
+
+- 一覧と投稿のページは API（`/xrpc/app.bsky.*`）の応答から読む。API のホストはアカウントの置き場所ごとに違うので、パスだけで選ぶ
+- **画像**：`url` は投稿されたファイル（`bsky.social` の `getBlob`）、`fallbackUrl` は表示用に作り直された同じ形式のもの（`cdn.bsky.app`）。作り直されたものは縦横が同じでも粗い（例：893 KB → 180 KB）。自分のデータを Bluesky の外に置いている人の分は `getBlob` が 400 を返すので、`fallbackUrl` を取る。動画には代わりがない
+- **転送**：`getBlob` は、アカウントの置き場所（`*.host.bsky.network`）、その保管場所（`*.r2.cloudflarestorage.com`）へと転送する。ついていくのはこの 2 つだけで、Cookie と Referer は渡さない（`media_redirect_hosts`）
+- **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う（`adapters/src/common/bell.ts`、`counts_own_unread`）。Bluesky はページが隠れていると数えに行かないので、アダプタが「見えている」と伝える
+- **投稿の中のリンク**：`go.bsky.app` の転送を通って外へ出る。サブドメインだが、既定のブラウザで開く（`outside_hosts`）
+- アカウント名はドメインの形なので、Bluesky だけ `.` を許す。空の部分（`..` など）は通さない
+
 ### アプリ側での検査（境界）
 
 アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取れませんでした」と表示する。
 
 - JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
 - 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）
-- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため
+- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため（Bluesky の `account` だけは、`.` で区切った形も通す）
 
 ## 4. Windows 版（`desktop/src-tauri`）
 
@@ -392,7 +401,7 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
 - Chiact の投稿者の ID は画面に出ないので、ページが受け取ったデータ（一覧の API の応答、投稿ページの埋め込み）から読む。分からないときは `chiact` にする。元のサイズの画像の URL は投稿ページのデータにだけあり、一覧から保存すると幅 960 px の縮小版になる
 - Chiact の画像は AVIF でしか取れない。AVIF を読む Rust の部品は C のライブラリが要るので、取得した中身をカラムのページに渡し、`createImageBitmap` と `OffscreenCanvas` で PNG にさせる（`site_host::run_in_page`）
-- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X は、X の「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/x/new-items.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、X で読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
+- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X と Bluesky は、サイトの「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/common/bell.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、サイトで読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
 - 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）

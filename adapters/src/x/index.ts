@@ -1,5 +1,6 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
+import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
@@ -7,7 +8,7 @@ import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
-import { Bell, refresh } from "./new-items";
+import { refresh } from "./new-items";
 import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 

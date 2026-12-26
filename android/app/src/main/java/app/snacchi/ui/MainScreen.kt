@@ -181,7 +181,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 
 @Composable
 private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 48.dp) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text("カラムを追加") }
     // カラムが無いとメニューも無いので、ここに出す
     TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }

@@ -11,6 +11,7 @@ pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
 #[ts(export)]
 pub enum SiteId {
     X,
+    Bluesky,
     Pommu,
     Chiact,
     /// 利用者が URL を指定したカラム。サイト専用の機能は使わない

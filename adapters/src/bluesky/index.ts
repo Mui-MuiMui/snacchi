@@ -1,0 +1,52 @@
+import type { AdapterApi, SiteId } from "../protocol";
+import { PROTOCOL_VERSION } from "../protocol";
+import { Bell } from "../common/bell";
+import { drawn } from "../common/drawn";
+import { hookResponses } from "../common/hook-responses";
+import { watchOpened } from "../common/opened";
+import { isWriting, refreshPage } from "../common/refresh";
+import { swipeFree } from "../common/swipe";
+import { takeBackRightClick } from "../common/take-back-right-click";
+import { handOverWheel } from "../common/wheel";
+import { HOST, resolveAt, textAt } from "./resolve";
+import { PostStore } from "./store";
+
+export const site: SiteId = "bluesky";
+
+const postOf = (loc: Location): string | null => /^\/profile\/[^/]+\/post\/[^/]+/.exec(loc.pathname)?.[0] ?? null;
+
+// Bluesky は、ページが隠れていると、通知の数を取りに行かない。画面の外にあるカラムでも数えられるようにする
+function lookVisible(doc: Document): void {
+  Object.defineProperty(doc, "visibilityState", { configurable: true, get: () => "visible" });
+  Object.defineProperty(doc, "hidden", { configurable: true, get: () => false });
+}
+
+export function install(win: Window & typeof globalThis): void {
+  const w = win as Window & { __snacchi?: AdapterApi };
+  if (w.__snacchi) return;
+  const store = new PostStore();
+  const opened = watchOpened(win, postOf);
+  const bell = new Bell(win);
+  takeBackRightClick(win);
+  const columnsMoving = handOverWheel(win, () => false); // 画像の表示はダイアログなので、画面を覆うもので分かる
+  // Windows では埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
+  if (win.location.hostname === HOST) {
+    lookVisible(win.document);
+    // API のホストは、アカウントの置き場所ごとに違う
+    hookResponses(win, (url) => url.pathname.startsWith("/xrpc/app.bsky."), (_url, text) => store.ingest(text));
+  }
+  w.__snacchi = {
+    protocol: PROTOCOL_VERSION,
+    site,
+    resolveAt: (x, y) => resolveAt(win.document, store, x, y),
+    textAt: (x, y) => textAt(win.document, store, x, y),
+    newItems: () => bell.count(),
+    refresh: () => refreshPage(win.document, opened()),
+    hasDraft: () => isWriting(win.document),
+    swipeFree: (x, y) => swipeFree(win.document, x, y, false),
+    columnsMoving,
+    drawn: () => drawn(win),
+  };
+}
+
+if (typeof window !== "undefined") install(window);

@@ -33,6 +33,7 @@ impl SiteId {
     pub fn as_str(&self) -> &'static str {
         match self {
             SiteId::X => "x",
+            SiteId::Bluesky => "bluesky",
             SiteId::Pommu => "pommu",
             SiteId::Chiact => "chiact",
             SiteId::Web => "web",
@@ -43,6 +44,7 @@ impl SiteId {
     pub fn home_url(&self) -> Option<&'static str> {
         Some(match self {
             SiteId::X => "https://x.com/home",
+            SiteId::Bluesky => "https://bsky.app/",
             SiteId::Pommu => "https://ch.dlsite.com/pommu/",
             SiteId::Chiact => "https://chiact.net/home",
             SiteId::Web => return None,
@@ -53,17 +55,31 @@ impl SiteId {
     pub fn navigation_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["x.com", "twitter.com"],
+            SiteId::Bluesky => &["bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"], // ログインは DLsite のログイン画面を経由する
             SiteId::Chiact => &["chiact.net"],
             SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
 
+    /// `navigation_hosts` のサブドメインのうち、サイトの外として扱うもの
+    pub fn outside_hosts(&self) -> &'static [&'static str] {
+        match self {
+            SiteId::Bluesky => &["go.bsky.app"], // 投稿の中のリンクの転送
+            SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
+        }
+    }
+
+    /// 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは、一覧の新しい投稿を数える
+    pub fn counts_own_unread(&self) -> bool {
+        matches!(self, SiteId::X | SiteId::Bluesky)
+    }
+
     /// ログインの入口（ホストとパスの先頭）。サイトのホストの外にあるが、ここへの移動はカラムの中で開く。
     /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
     pub fn login_entrances(&self) -> &'static [LoginEntrance] {
         match self {
-            SiteId::X | SiteId::Pommu | SiteId::Web => &[],
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Web => &[],
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
         }
@@ -73,6 +89,7 @@ impl SiteId {
     pub fn post_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["x.com"],
+            SiteId::Bluesky => &["bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["chiact.net"],
             SiteId::Web => &[],
@@ -88,9 +105,19 @@ impl SiteId {
     pub fn media_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
+            SiteId::Bluesky => &["cdn.bsky.app", "bsky.social"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Web => &[],
+        }
+    }
+
+    /// メディアの取得で、転送についていってよいホスト（サブドメインも含む）。
+    /// Bluesky の元のファイルは、bsky.social から、アカウントの置き場所と、その保管場所へ順に転送される
+    pub fn media_redirect_hosts(&self) -> &'static [&'static str] {
+        match self {
+            SiteId::Bluesky => &["host.bsky.network", "r2.cloudflarestorage.com"],
+            SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
         }
     }
 }

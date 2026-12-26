@@ -1,5 +1,6 @@
 // @vitest-environment-options {"url":"https://accounts.google.com/signin"}
 import { expect, it } from "vitest";
+import { install as bluesky } from "../bluesky/index";
 import { install as chiact } from "../chiact/index";
 import { install as pommu } from "../pommu/index";
 import { install as web } from "../web/index";
@@ -9,7 +10,7 @@ it("サイトの外のページ（ログイン画面など）では、通信の�
   const w = window as unknown as { __snacchi?: unknown };
   const { open } = XMLHttpRequest.prototype;
   const { fetch } = window;
-  for (const install of [x, pommu, chiact, web]) {
+  for (const install of [x, bluesky, pommu, chiact, web]) {
     delete w.__snacchi;
     install(window);
     expect(w.__snacchi).toBeDefined();

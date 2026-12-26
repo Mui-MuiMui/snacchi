@@ -39,6 +39,7 @@ pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
     let (site, base) = match host {
         "x.com" | "www.x.com" | "mobile.x.com" | "twitter.com" | "www.twitter.com"
         | "mobile.twitter.com" => (SiteId::X, "https://x.com"),
+        "bsky.app" | "www.bsky.app" => (SiteId::Bluesky, "https://bsky.app"),
         "chiact.net" | "www.chiact.net" => (SiteId::Chiact, "https://chiact.net"),
         "ch.dlsite.com" if path == "/pommu" || path.starts_with("/pommu/") => {
             (SiteId::Pommu, "https://ch.dlsite.com")

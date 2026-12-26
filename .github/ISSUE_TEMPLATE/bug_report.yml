@@ -35,6 +35,7 @@ body:
         - X
         - Pommu
         - Chiact
+        - Bluesky
         - Web（URL を指定したカラム）
         - サイトに関係ない
     validations:

@@ -47,6 +47,8 @@ pub struct SaveRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedFile {
     pub url: url::Url,
+    /// `url` がエラーのときに取る先
+    pub fallback_url: Option<url::Url>,
     pub dest: PathBuf,
     pub file_name: String,
     pub kind: MediaKind,
@@ -56,6 +58,8 @@ pub struct PlannedFile {
     pub webp_to_png: bool,
     /// 取得した AVIF を、カラムのページに PNG に変えさせて保存する
     pub avif_to_png: bool,
+    /// 転送についていってよいホスト
+    pub redirect_hosts: &'static [&'static str],
 }
 
 fn selected(post: &PostRef, selection: SaveSelection) -> Vec<&MediaRef> {
@@ -123,12 +127,14 @@ pub fn plan(
             }
             Ok(PlannedFile {
                 url: m.url.clone(),
+                fallback_url: m.fallback_url.clone(),
                 dest,
                 file_name,
                 kind: m.kind.clone(),
                 via_page: m.kind == MediaKind::Image && req.post.site.images_via_page(),
                 webp_to_png,
                 avif_to_png,
+                redirect_hosts: req.post.site.media_redirect_hosts(),
             })
         })
         .collect()
@@ -234,12 +240,13 @@ fn run_all(
     let mut failure: Option<(String, DownloadError)> = None;
     let mut last: Option<PathBuf> = None;
     for f in files {
-        let job = DownloadJob {
+        let mut job = DownloadJob {
             url: f.url.clone(),
             dest: f.dest.clone(),
             cookies: cookies.clone(),
             referer: Some(referer.clone()),
             webp_to_png: f.webp_to_png,
+            redirect_hosts: f.redirect_hosts,
         };
         let show_progress = f.kind == MediaKind::Video;
         let mut on_progress = |got, total| {
@@ -256,12 +263,12 @@ fn run_all(
             }
         };
         let io = |e: std::io::Error| DownloadError::Io(e.to_string());
-        let result = store(&job, |part| {
+        let mut fetch = |job: &DownloadJob, part: &Path| {
             if f.via_page {
                 let bytes = ask_page(app, column, PageJob::Fetch(f.url.clone()))?;
                 std::fs::write(part, bytes).map_err(io)?;
             } else {
-                fetch_into(&job, part, &mut on_progress)?;
+                fetch_into(job, part, &mut on_progress)?;
             }
             if f.avif_to_png {
                 let bytes = std::fs::read(part).map_err(io)?;
@@ -272,7 +279,13 @@ fn run_all(
                 std::fs::write(part, png).map_err(io)?;
             }
             Ok(())
-        });
+        };
+        let mut result = store(&job, |part| fetch(&job, part));
+        if let (Err(DownloadError::Status(_)), Some(url)) = (&result, &f.fallback_url) {
+            job.url = url.clone();
+            job.cookies = None; // `url` のホストの分なので、よそへ送らない
+            result = store(&job, |part| fetch(&job, part));
+        }
         match result {
             Ok(DownloadOutcome::Saved(p)) => {
                 saved += 1;
