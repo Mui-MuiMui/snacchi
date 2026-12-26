@@ -228,6 +228,7 @@ src/
 │   ├─ layout.rs      … UI が測った位置から置き場所を計算する（純粋）
 │   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、移動・読み込みのイベント
 │   ├─ policy.rs      … リンクの行き先の振り分け（純粋）
+│   ├─ login_history.rs … ログインを終えたら履歴を消し、「戻る」でログイン画面に戻らないようにする（決まりは §6 の `LoginHistory` と同じ。履歴は DevTools の命令で読み、消す）
 │   ├─ cover.rs       … 再読み込みの間、前の画面の写しを重ねておく（§2.4）
 │   ├─ context_menu.rs … 右クリックでアダプタを呼び、メニューに項目を足す
 │   ├─ menu.rs        … 足す項目の組み立て（純粋）
@@ -528,6 +529,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
   - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
   - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
   - `web-addresses.json`：カラムの追加で入れた URL の読み取り
+  - `login-history.json`：ログインを終えたと見なす履歴と、見なさない履歴
   - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
 - **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
 

@@ -23,7 +23,8 @@ use crate::workspace::{ColumnId, SiteId, WorkspaceCommand};
 
 use super::policy::{self, LinkTarget, Opens};
 use super::{
-    adapters, context_menu, cover, emit_status, env, notice, status, with, Page, Slot, View,
+    adapters, context_menu, cover, emit_status, env, login_history, notice, status, with, Page,
+    Slot, View,
 };
 
 // ---------------------------------------------------------------- 作る
@@ -499,6 +500,9 @@ unsafe fn on_history_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2)
             page.can_go_back = back.as_bool();
             page.can_go_forward = forward.as_bool();
         });
+        if let Some(site) = site_of(id) {
+            login_history::clear_after_login(site, wv);
+        }
     }
 }
 

@@ -21,6 +21,7 @@ mod cookies;
 mod cover;
 mod env;
 pub mod layout;
+mod login_history;
 mod menu;
 mod notify;
 mod page_fetch;
