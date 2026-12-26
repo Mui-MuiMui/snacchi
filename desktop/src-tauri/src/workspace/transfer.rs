@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{ProfileId, SiteId, Theme, Workspace};
+use super::kept::put_back;
+use super::{KeptItem, ProfileId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT};
 
 const FORMAT: &str = "snacchi-settings";
 /// 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす）
@@ -25,7 +26,16 @@ pub struct SettingsFile {
 pub struct FileProfile {
     pub id: ProfileId,
     pub name: String,
-    pub site: SiteId,
+    pub site: FileSite,
+}
+
+/// 新しい版で書き出したファイルには、この版の知らないサイトもある
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(untagged)]
+#[ts(export)]
+pub enum FileSite {
+    Known(SiteId),
+    Unknown(String),
 }
 
 /// サイトはプロファイルで決まる
@@ -81,28 +91,38 @@ struct Document<'a> {
 impl SettingsFile {
     pub fn of(ws: &Workspace) -> Self {
         let s = &ws.settings;
+        let mut profiles = ws
+            .profiles
+            .iter()
+            .map(|p| FileProfile {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                site: FileSite::Known(p.site),
+            })
+            .collect();
+        put_back(
+            &mut profiles,
+            ws.kept.profiles.iter().map(|k| (k.index, kept_profile(k))),
+        );
+        let mut columns = ws
+            .columns
+            .iter()
+            .map(|c| FileColumn {
+                profile: c.profile.clone(),
+                home: c.home.clone(),
+                width_px: c.width_px,
+                zoom_percent: c.zoom_percent,
+                auto_refresh_secs: c.auto_refresh_secs,
+                notify: c.notify,
+            })
+            .collect();
+        put_back(
+            &mut columns,
+            ws.kept.columns.iter().map(|k| (k.index, kept_column(k))),
+        );
         Self {
-            profiles: ws
-                .profiles
-                .iter()
-                .map(|p| FileProfile {
-                    id: p.id.clone(),
-                    name: p.name.clone(),
-                    site: p.site,
-                })
-                .collect(),
-            columns: ws
-                .columns
-                .iter()
-                .map(|c| FileColumn {
-                    profile: c.profile.clone(),
-                    home: c.home.clone(),
-                    width_px: c.width_px,
-                    zoom_percent: c.zoom_percent,
-                    auto_refresh_secs: c.auto_refresh_secs,
-                    notify: c.notify,
-                })
-                .collect(),
+            profiles,
+            columns,
             settings: FileSettings {
                 windows_save_root: (!s.save_root.trim().is_empty()).then(|| s.save_root.clone()),
                 filename_template: s.filename_template.clone(),
@@ -137,9 +157,35 @@ impl SettingsFile {
     }
 }
 
+fn kept_profile(k: &KeptItem) -> FileProfile {
+    let name = Some(k.text("name")).filter(|n| !n.is_empty());
+    FileProfile {
+        id: ProfileId(k.text("id").into()),
+        name: name.unwrap_or(k.text("id")).into(),
+        site: FileSite::Unknown(k.text("site").into()),
+    }
+}
+
+/// 新しい版が形を変えていても書き出せるように、読めない項目は既定の値にする
+fn kept_column(k: &KeptItem) -> FileColumn {
+    let number = |key: &str| {
+        let n = k.json.get(key)?.as_u64()?;
+        u32::try_from(n).ok()
+    };
+    FileColumn {
+        profile: ProfileId(k.text("profile").into()),
+        home: Some(k.text("home").to_string()).filter(|h| !h.is_empty()),
+        width_px: number("width_px").unwrap_or(COLUMN_WIDTH_DEFAULT),
+        zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
+        auto_refresh_secs: number("auto_refresh_secs"),
+        notify: k.json.get("notify") == Some(&true.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::store::{from_json, to_json};
     use crate::workspace::{Change, ColumnId, WorkspaceCommand};
     use serde_json::Value;
 
@@ -175,11 +221,14 @@ mod tests {
         let cases = fixture("settings-file/import-cases.json");
         for c in cases.as_array().unwrap() {
             let name = c["name"].as_str().unwrap();
-            let mut ws = base();
+            let base = c
+                .get("base")
+                .map_or_else(base, |b| from_json(b.clone()).unwrap());
+            let mut ws = base.clone();
             let got = import(&mut ws, &c["input"].to_string());
             if c["ok"] == false {
                 assert!(got.is_err(), "{name}");
-                assert_eq!(ws, base(), "{name}: 失敗したら何も変えない");
+                assert_eq!(ws, base, "{name}: 失敗したら何も変えない");
                 continue;
             }
             got.unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -187,7 +236,7 @@ mod tests {
             if let Some(root) = c.get("windows_save_root") {
                 expected["settings"]["save_root"] = root.clone();
             }
-            assert_eq!(serde_json::to_value(&ws).unwrap(), expected, "{name}");
+            assert_eq!(to_json(&ws).unwrap(), expected, "{name}");
         }
     }
 
@@ -197,6 +246,24 @@ mod tests {
         let json = String::from_utf8(SettingsFile::of(&base()).to_json().unwrap()).unwrap();
         import(&mut ws, &json).unwrap();
         assert_eq!(SettingsFile::of(&ws), SettingsFile::of(&base()));
+    }
+
+    #[test]
+    fn columns_of_unknown_sites_are_exported_too() {
+        let cases = fixture("newer-workspace.json");
+        let ws = from_json(cases[0]["input"].clone()).unwrap();
+        let json = String::from_utf8(SettingsFile::of(&ws).to_json().unwrap()).unwrap();
+        let mut other = Workspace::default();
+        import(&mut other, &json).unwrap();
+        let summary = |ws: &Workspace| -> Vec<Value> {
+            let saved = to_json(ws).unwrap();
+            let columns = saved["columns"].as_array().unwrap();
+            columns
+                .iter()
+                .map(|c| serde_json::json!([c["site"], c["width_px"]]))
+                .collect()
+        };
+        assert_eq!(summary(&other), summary(&ws));
     }
 
     #[test]

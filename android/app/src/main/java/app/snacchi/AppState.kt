@@ -43,6 +43,7 @@ import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.keptNotice
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -93,6 +94,9 @@ sealed interface PendingOpen {
     data class NoColumn(override val link: PostLink) : PendingOpen
 }
 
+/** `opens` は開くカラムの数。この版の知らないサイトのものは開けないので数えない */
+data class PendingImport(val file: SettingsFile, val opens: Int)
+
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
@@ -123,7 +127,7 @@ class AppState(private val app: Application) : HostEvents {
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
 
     /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
-    var pendingImport by mutableStateOf<SettingsFile?>(null)
+    var pendingImport by mutableStateOf<PendingImport?>(null)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -162,11 +166,10 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun load(): Workspace = try {
-        store.load()
+        store.load().also { message = it.keptNotice }
     } catch (_: Exception) {
-        store.setAside()
         message = "設定を読めなかったので、新しく始めます"
-        Workspace()
+        store.setAside()
     }
 
     fun host(column: Column): ColumnHost = hosts.getOrPut(column.id) { ColumnHost(app, column, this) }
@@ -180,6 +183,7 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.Import) next.keptNotice?.let { message = it }
         if (cmd is Command.UpdateSettings || cmd is Command.Import) applyTheme()
         return true
     }
@@ -341,8 +345,8 @@ class AppState(private val app: Application) : HostEvents {
                 SettingsFile.parse(bytes.decodeToString())
             }
             main.post {
-                file.mapCatching { workspace.apply(Command.Import(it)); it }
-                    .onSuccess { if (workspace.columns.isEmpty()) dispatch(Command.Import(it)) else pendingImport = it }
+                file.mapCatching { PendingImport(it, workspace.apply(Command.Import(it)).columns.size) }
+                    .onSuccess { if (workspace.columns.isEmpty() && workspace.kept.columns.isEmpty()) dispatch(Command.Import(it.file)) else pendingImport = it }
                     .onFailure { message = "読み込めませんでした：" + ((it as? WorkspaceException)?.message ?: "ファイルを開けません") }
             }
         }
@@ -497,7 +501,8 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun forgetDeletedProfiles() {
-        val keep = workspace.profiles.map { it.id }.toSet() + Profile.DEFAULT_PROFILE_NAME
+        if (store.hasSetAside) return
+        val keep = workspace.profiles.map { it.id }.toSet() + workspace.kept.profiles.map { it.text("id") } + Profile.DEFAULT_PROFILE_NAME
         val ps = ProfileStore.getInstance()
         for (name in ps.allProfileNames - keep) {
             try {

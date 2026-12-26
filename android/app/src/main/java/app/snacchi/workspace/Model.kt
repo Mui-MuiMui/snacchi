@@ -2,8 +2,11 @@ package app.snacchi.workspace
 
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.json.JsonObject
 
 /** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じ */
 @Serializable
@@ -69,7 +72,8 @@ enum class Theme {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-@Serializable
+@KeepGeneratedSerializer
+@Serializable(with = ColumnJson::class)
 data class Column(
     val id: String,
     val site: SiteId,
@@ -82,6 +86,8 @@ data class Column(
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean = false,
+    /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
+    val unknown: JsonObject = JsonObject(emptyMap()),
 ) {
     /** カラムを作ったときに最初に開く URL */
     val homeUrl: String get() = site.home ?: home.orEmpty()
@@ -95,28 +101,51 @@ data class Column(
     val pinned: Boolean get() = autoRefreshSecs != null || notify
 }
 
-@Serializable
-data class Profile(val id: String, val name: String, val site: SiteId)
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = ProfileJson::class)
+data class Profile(
+    val id: String,
+    val name: String,
+    val site: SiteId,
+    /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
+    val unknown: JsonObject = JsonObject(emptyMap()),
+)
 
-@Serializable
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = SettingsJson::class)
 data class Settings(
     @SerialName("save_root") val saveRoot: String = "",
     @SerialName("filename_template") val filenameTemplate: String = "{account}_{mediaId}",
     @SerialName("suspend_after_secs") val suspendAfterSecs: Int = 5 * 60,
     @SerialName("discard_after_secs") val discardAfterSecs: Int = 30 * 60,
     val theme: Theme = Theme.System,
+    /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
+    val unknown: JsonObject = JsonObject(emptyMap()),
 )
 
-/** 保存する形は Windows 版の `workspace.json` と同じ */
-@Serializable
+/** 保存する形は Windows 版の `workspace.json` と同じ。ファイルとの間は `workspaceFrom` と `toFile` を通す */
+@OptIn(ExperimentalSerializationApi::class)
+@KeepGeneratedSerializer
+@Serializable(with = WorkspaceFields::class)
 data class Workspace(
     val columns: List<Column> = emptyList(),
     val profiles: List<Profile> = emptyList(),
     @SerialName("profile_seq") val profileSeq: Int = 0,
     val settings: Settings = Settings(),
+    /** 知らないサイトのカラムとプロファイル */
+    @Transient val kept: Kept = Kept(),
+    /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
+    val unknown: JsonObject = JsonObject(emptyMap()),
 ) {
     fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
 }
+
+object ColumnJson : KeepUnknown<Column>(Column.generatedSerializer())
+object ProfileJson : KeepUnknown<Profile>(Profile.generatedSerializer())
+object SettingsJson : KeepUnknown<Settings>(Settings.generatedSerializer())
+object WorkspaceFields : KeepUnknown<Workspace>(Workspace.generatedSerializer())
 
 const val COLUMN_WIDTH_MIN = 240
 const val COLUMN_WIDTH_MAX = 960

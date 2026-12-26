@@ -31,10 +31,12 @@ fn workspace_command_samples_round_trip() {
 }
 
 #[test]
-fn unknown_fields_are_rejected() {
+fn unknown_fields_round_trip() {
     let mut value = fixture("workspace.json");
     value["extra"] = Value::Bool(true);
-    assert!(serde_json::from_value::<Workspace>(value).is_err());
+    value["settings"]["extra"] = Value::Bool(true);
+    let ws: Workspace = serde_json::from_value(value.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&ws).unwrap(), value);
 }
 
 #[test]

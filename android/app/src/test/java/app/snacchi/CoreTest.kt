@@ -43,7 +43,17 @@ class CoreTest {
         assertEquals(ws(), store.load())
         f.writeText("{broken")
         assertTrue(runCatching { store.load() }.isFailure)
+        f.writeText("""{"profiles":[{"id":"p1"},{"id":"p7","name":"p""")
+        // 番号を使い直すと、残っているログイン情報が別のプロファイルのものになる
+        store.setAside()
+        assertEquals(7, store.load().profileSeq)
+        f.writeText("""{"profile_seq": 7, "x": "p2147483647", """)
+        store.setAside()
+        assertTrue(File(f.path + ".broken1").delete())
+        assertEquals("p8", store.load().apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
+        assertTrue(store.hasSetAside)
         f.delete()
+        File(f.path + ".broken").delete()
     }
 
     @Test fun links() {
