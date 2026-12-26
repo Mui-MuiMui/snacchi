@@ -193,7 +193,10 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
     };
     let app = app.clone();
     let column = req.column.clone();
-    let referer = req.post.url.to_string();
+    let referer = match &req.post.url {
+        Some(url) => url.to_string(),
+        None => req.post.site.home_url().unwrap_or_default().to_string(),
+    };
     // 1 つの投稿のメディアは同じサイトのものなので、Cookie は最初の URL の分を使い回す
     let first = files[0].url.clone();
     let saving = Saving::begin();

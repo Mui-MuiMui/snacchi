@@ -28,7 +28,12 @@ data class MediaRef(
 )
 
 @Serializable
-data class PostRef(val site: SiteId, val postId: String, val account: String, val url: String, val media: List<MediaRef>)
+data class PostRef(
+    val site: SiteId, val postId: String, val account: String,
+    /** 分からないことがある（くるっぷの一覧） */
+    val url: String?,
+    val media: List<MediaRef>,
+)
 
 @Serializable
 enum class FailReason {
@@ -103,7 +108,7 @@ object Adapter {
         checkId(p.postId)
         // Bluesky のアカウント名はドメインの形（alice.bsky.social）
         if (p.site == SiteId.Bluesky && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
-        checkUrl(p.url, listOf(expected.postHost))
+        p.url?.let { checkUrl(it, listOf(expected.postHost)) }
         p.media.forEachIndexed { i, m ->
             if (m.index != i) throw BridgeException("bad_media_index")
             m.mediaId?.let(::checkId)

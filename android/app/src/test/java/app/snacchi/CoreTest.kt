@@ -211,6 +211,8 @@ class CoreTest {
         assertTrue(actionsFor(mixi2, null, null).last() is PostAction.Unavailable)
         val two = mixi2.copy(media = List(2) { MediaRef(MediaKind.Image, it, "m$it", "https://media.mixi.social/$it", "webp") })
         assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存（mixi2 では使えません）"), actionsFor(two, 1, null).map { it.label })
+        val crepu = PostRef(SiteId.Crepu, "unknown", "a", null, listOf(MediaRef(MediaKind.Image, 0, "m", "https://cdn.crepu.net/a", "png")))
+        assertEquals(listOf("本文をコピー", "本文を選んでコピー", "この画像を保存", "すべての画像を保存（くるっぷでは使えません）"), actionsFor(crepu, 0, "本文").map { it.label })
         val movie = mixi2.copy(media = listOf(MediaRef(MediaKind.Video, 0, "m", "https://media.mixi.social/playlist.m3u8", "mp4")))
         assertTrue("動画を保存" in actionsFor(movie, 0, null).map { it.label })
     }

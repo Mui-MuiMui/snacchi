@@ -31,10 +31,14 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
     let images = of_kind(MediaKind::Image);
     let videos = of_kind(MediaKind::Video);
 
-    let mut items = vec![MenuItem {
-        label: "snacchi: 投稿の URL をコピー",
-        action: MenuAction::CopyUrl(post.url.to_string()),
-    }];
+    let mut items: Vec<MenuItem> = post
+        .url
+        .iter()
+        .map(|url| MenuItem {
+            label: "snacchi: 投稿の URL をコピー",
+            action: MenuAction::CopyUrl(url.to_string()),
+        })
+        .collect();
     // 1 枚だけの投稿なら、どこを右クリックしても「この画像」で迷わない
     let one_image = match (hit.filter(|i| images.contains(i)), images.as_slice()) {
         (Some(i), _) => Some(i),
@@ -135,7 +139,7 @@ mod tests {
                 .map(|i| i.action)
                 .collect()
         };
-        let copy = MenuAction::CopyUrl(post.url.to_string());
+        let copy = MenuAction::CopyUrl(post.url.as_ref().unwrap().to_string());
         let one = MenuAction::Save(SaveSelection::One(1));
         assert_eq!(actions(hit), [copy.clone(), one, MenuAction::Unavailable]);
         assert_eq!(actions(None), [copy.clone(), MenuAction::Unavailable]);
@@ -146,6 +150,20 @@ mod tests {
         };
         let video = MenuAction::Save(SaveSelection::Video(0));
         assert!(items_for(&post, hit).iter().any(|i| i.action == video));
+    }
+
+    #[test]
+    fn an_unknown_url_is_not_offered_but_the_image_is() {
+        let json = include_str!("../../../../adapters/fixtures/resolve/crepu-no-url.json");
+        let Ok(Resolved::Found { post, hit }) = parse_resolve(SiteId::Crepu, json) else {
+            panic!("fixture");
+        };
+        let actions: Vec<_> = items_for(&post, hit)
+            .into_iter()
+            .map(|i| i.action)
+            .collect();
+        let one = MenuAction::Save(SaveSelection::One(0));
+        assert_eq!(actions, [one, MenuAction::Unavailable]);
     }
 
     #[test]
