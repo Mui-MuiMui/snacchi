@@ -215,9 +215,54 @@ impl Announcements {
     }
 }
 
+/// 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う
+fn same_news(a: &Column, b: &Column) -> bool {
+    a.site == b.site && a.profile == b.profile && (a.site.counts_own_unread() || a.url == b.url)
+}
+
+/// 同じ新着を数えるカラムが並んでいれば、はじめの 1 つだけにする
+pub fn once_per_news(news: Vec<(Column, u32)>) -> Vec<(Column, u32)> {
+    let mut once: Vec<(Column, u32)> = vec![];
+    for (column, count) in news {
+        if !once.iter().any(|(c, _)| same_news(c, &column)) {
+            once.push((column, count));
+        }
+    }
+    once
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_a_column_take_one_line_in_the_summary() {
+        let x = col(None, true);
+        let copy = |url: &str, site| Column {
+            url: url.into(),
+            site,
+            ..col(Some(60), true)
+        };
+        let news = vec![
+            (x.clone(), 2),
+            (copy("https://x.com/notifications", SiteId::X), 2),
+            (copy("https://chiact.net/home", SiteId::Chiact), 1),
+            (copy("https://chiact.net/home", SiteId::Chiact), 1),
+            (copy("https://chiact.net/tag", SiteId::Chiact), 1),
+        ];
+        let urls: Vec<_> = once_per_news(news)
+            .into_iter()
+            .map(|(c, _)| c.url)
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                x.url.as_str(),
+                "https://chiact.net/home",
+                "https://chiact.net/tag"
+            ]
+        );
+    }
 
     #[test]
     fn copies_of_a_column_announce_the_same_news_once() {

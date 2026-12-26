@@ -125,7 +125,7 @@ class AppState(private val app: Application) : HostEvents {
     /** 通知を止めている間に新着があったカラム。時間帯が終わったら、まとめて知らせる */
     private val held = linkedSetOf<String>()
 
-    /** まとめた通知に出ているうち、まだ読んでいないカラム */
+    /** まとめた通知に出ているカラム */
     private val inHeldNotice = mutableSetOf<String>()
 
     /** セットごとの、最後に見ていたカラム */
@@ -434,6 +434,7 @@ class AppState(private val app: Application) : HostEvents {
                 if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, foreground, s.suspendAfterSecs, s.discardAfterSecs)
             }
             tellHeld()
+            clearHeldNotice()
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
@@ -479,8 +480,11 @@ class AppState(private val app: Application) : HostEvents {
             val count = hosts[id]?.state?.newItems ?: 0
             if (column == null || count == 0) null else Triple(column, workspace.profileOf(column)?.name, count)
         }
+            // 同じ新着を数えるカラムは、はじめの 1 つだけにする
+            .fold(emptyList<Triple<Column, String?, Int>>()) { once, news -> if (once.any { it.first.hasSameNews(news.first) }) once else once + news }
         held.clear()
         if (unseen.size > 1) {
+            unseen.forEach { Notifier.cancel(app, it.first.id) } // 止める前に出した分は、まとめた通知に入っている
             inHeldNotice.clear()
             inHeldNotice += unseen.map { it.first.id }
             Notifier.showHeld(app, unseen)
@@ -489,10 +493,14 @@ class AppState(private val app: Application) : HostEvents {
         }
     }
 
-    override fun allRead(column: Column) {
-        Notifier.cancel(app, column.id)
-        if (inHeldNotice.remove(column.id) && inHeldNotice.isEmpty()) Notifier.cancelHeld(app)
+    /** まとめた通知に出ている新着をすべて見たら、通知を消す */
+    private fun clearHeldNotice() {
+        if (inHeldNotice.isEmpty() || inHeldNotice.any { (hosts[it]?.state?.newItems ?: 0) > 0 }) return
+        inHeldNotice.clear()
+        Notifier.cancelHeld(app)
     }
+
+    override fun allRead(column: Column) = Notifier.cancel(app, column.id)
 
     override fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>) =
         screen?.chooseFiles(params, done) ?: false

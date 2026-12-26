@@ -142,6 +142,9 @@ fn send(app: &AppHandle, column: Option<&ColumnId>, title: String, body: String)
     if let Some(column) = column {
         remember(id, column.clone());
     }
+    // 動作確認では、OS の通知の設定に関係なく、出したものが分かるように
+    #[cfg(debug_assertions)]
+    println!("通知：{title}／{}", body.replace('\n', "／"));
     let _ = app
         .notification()
         .builder()

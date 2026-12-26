@@ -50,7 +50,7 @@ use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
-use crate::scheduler::{pinned, Announcements, Timer};
+use crate::scheduler::{once_per_news, pinned, Announcements, Timer};
 use crate::state::AppState;
 use crate::tray;
 use crate::workspace::{Change, Column, ColumnId, QuietHours, SetId, Settings, SiteId, Workspace};
@@ -839,9 +839,13 @@ fn tell_held() {
         held.iter()
             .filter_map(|id| h.entry(id))
             .filter(|e| e.column.notify && e.page.new_items > 0)
-            .map(|e| (e.column.id.clone(), e.page.new_items))
+            .map(|e| (e.column.clone(), e.page.new_items))
             .collect::<Vec<_>>()
     });
+    let unseen: Vec<_> = once_per_news(unseen)
+        .into_iter()
+        .map(|(c, count)| (c.id, count))
+        .collect();
     if let Some(app) = app() {
         notify::show_held(&app, &unseen);
     }
