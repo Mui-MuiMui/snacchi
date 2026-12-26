@@ -1,0 +1,17 @@
+# cargo-about の設定。リポジトリの直下の THIRD-PARTY-LICENSES.txt を作る（手順は docs/release.md）
+targets = ["x86_64-pc-windows-msvc"]
+ignore-dev-dependencies = true
+# snacchi 自身（publish = false）は一覧に載せない
+private = { ignore = true }
+# MIT での配布と両立するものだけを並べる。ここにないライセンスの部品が入ると、生成が失敗する
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]

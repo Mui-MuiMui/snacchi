@@ -10,21 +10,29 @@
 | バージョンの形 | `x.y.z`（数字だけ。`-rc.1` のような形は使わない） |
 | タグ | `v` ＋ バージョン（例：`v0.2.0`）。Cargo.toml と違うと、ビルドの前に止まる |
 | Android の `versionCode` | `x × 1,000,000 ＋ y × 1,000 ＋ z`（0.2.0 なら 2000） |
-| リリースのファイル | `snacchi.exe`、`snacchi.apk`、`SHA256SUMS.txt`。名前にバージョンは入れない |
+| リリースのファイル | `snacchi.exe`、`snacchi.apk`、`SHA256SUMS.txt`、`THIRD-PARTY-LICENSES.txt`。名前にバージョンは入れない |
 | `SHA256SUMS.txt` の形 | 1 行に `<小文字の hash>  <ファイル名>`（`sha256sum` と同じ） |
 
 ファイル名と `SHA256SUMS.txt` の形は、Capturecard_Viewer の自動更新にそろえています。
 
 ## リリースする
 
-1. `Cargo.toml` の `version` を上げ、`cargo check` で `Cargo.lock` にも反映し、dev にマージする
-2. dev を main にマージする
+1. `Cargo.toml` の `version` を上げ、`cargo check` で `Cargo.lock` にも反映する。同梱する部品が変わっていたら、`THIRD-PARTY-LICENSES.txt` も作り直す（下の「同梱部品のライセンス」）。dev にマージする
+2. dev を main にマージする。**毎回、先にユーザーの許可をもらう**
 3. main のコミットにタグを付けて push する（`git tag v0.2.0`、`git push origin v0.2.0`）
-4. Actions の「Release」が終わると、リリースが公開される
+4. Actions の「Release」が終わると、リリースが公開される。説明文を、使う人向けの日本語に書き換える
 
 リリースを作らずにビルドだけ試すときは、Actions の「Release」を手で開始します。できたファイルは、実行結果の画面から 7 日間ダウンロードできます。
 
-リポジトリが非公開の間は、どちらも GitHub Actions の無料枠の時間を使います。
+## 同梱部品のライセンス
+
+`THIRD-PARTY-LICENSES.txt` は、[cargo-about](https://github.com/EmbarkStudios/cargo-about) で作ります。Rust の部品は自動で集まります。npm と Android の部品は、`desktop/src-tauri/about.hbs` に手で書きます。
+
+```powershell
+cd desktop/src-tauri; cargo about generate --locked about.hbs -o ../../THIRD-PARTY-LICENSES.txt
+```
+
+MIT での配布と合わないライセンスの部品が入ると、失敗します（許すものは `about.toml`）。
 
 ## Android の署名鍵
 
