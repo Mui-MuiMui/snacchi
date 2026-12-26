@@ -2,7 +2,7 @@
 //!
 //! WebView は 1 つの環境（`env`）を共有し、プロファイルの名前だけで Cookie が分かれる。
 //! サイト用の WebView には Tauri の IPC を入れない（このファイルは Tauri の WebView を作らない。
-//! `AddScriptToExecuteOnDocumentCreated` で入れるのはアダプタだけ）。
+//! `AddScriptToExecuteOnDocumentCreated` で入れるのは、アダプタと、変換中かどうかを覚えるスクリプト（`keys`）だけ）。
 //! ページから WebView2 へのメッセージ（`chrome.webview.postMessage`）は、カラムの横スクロールの幅だけを受け付ける。
 
 use url::Url;
@@ -266,18 +266,22 @@ unsafe fn configure(
             })),
             &mut token,
         )?;
+        super::keys::listen(ctl)?;
         ctl.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new({
                 let id = key.clone();
                 move |_, _| {
-                    with(|h| {
-                        if h.entry(&id)
-                            .and_then(|e| e.view())
-                            .is_some_and(|v| v.generation == generation)
-                        {
+                    let current = with(|h| {
+                        let view = h.entry(&id).and_then(|e| e.view());
+                        let current = view.is_some_and(|v| v.generation == generation);
+                        if current {
                             h.focused(&id);
                         }
+                        current
                     });
+                    if let Some(app) = super::app().filter(|_| current) {
+                        super::column_focused(&app, &id);
+                    }
                     Ok(())
                 }
             })),
@@ -344,6 +348,10 @@ unsafe fn configure(
                 }
             }
         };
+        wv.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(super::TRACK_COMPOSING_SCRIPT),
+            None,
+        )?;
         wv.AddScriptToExecuteOnDocumentCreated(
             &HSTRING::from(adapters::script(site)),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(

@@ -13,6 +13,9 @@ import { SiteMark } from "./SiteMark";
 type Props = {
   column: Column;
   profileName: string;
+  /** 選択中（キーボード操作の対象） */
+  active?: boolean;
+  onActivate?: () => void;
   /** このカラムを移動・コピーできるセット */
   otherSets?: ColumnSet[];
   status: ColumnStatus | undefined;
@@ -38,7 +41,7 @@ const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "未ログイン" };
 
-export function ColumnFrame({ column, profileName, otherSets = [], status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
+export function ColumnFrame({ column, profileName, active, onActivate, otherSets = [], status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(column.site, status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   const url = status?.url || column.url;
@@ -48,7 +51,7 @@ export function ColumnFrame({ column, profileName, otherSets = [], status, notic
 
   return (
     <section
-      className="column" data-kind={kind} data-column={column.id} data-dragging={drag?.state} data-drop={drag?.drop}
+      className="column" data-kind={kind} data-active={active || undefined} aria-current={active || undefined} onPointerDown={onActivate} data-column={column.id} data-dragging={drag?.state} data-drop={drag?.drop}
       style={{ width: widthPx ?? column.width_px }} aria-label={profileName}
     >
       <header className="column-header">

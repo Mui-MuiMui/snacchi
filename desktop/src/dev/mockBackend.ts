@@ -141,6 +141,9 @@ export function createMockBackend(): Backend {
     navigate: async () => {},
     setOverlay: async () => {},
     shellClicked: async () => {},
+    reloadColumn: async (column) => emit("confirm_reload", column),
+    focusColumn: async (column) => emit("column_focused", column),
+    focusShell: async () => {},
     openCopiedUrl: async () => {
       const url = "https://x.com/sample/status/1";
       const mine = ws.columns.filter((c) => c.site === "x");

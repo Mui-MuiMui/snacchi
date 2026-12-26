@@ -8,7 +8,7 @@ import { clampColumnWidth } from "../columnView";
 import { getBackend } from "../ipc";
 import { ColumnFrame } from "./ColumnFrame";
 
-type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean };
+type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean; active: ColumnId | undefined; onActivate: (id: ColumnId) => void };
 
 /** これだけ動かすまでは、ヘッダーを押しただけ（メニューのボタンなど）として扱う */
 const DRAG_START_PX = 5;
@@ -19,7 +19,7 @@ const DRAG_START_PX = 5;
  * `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。ポインタをキャプチャするので、
  * サイトの WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。
  */
-export function Columns({ shell, columns, scroller, visible }: Props) {
+export function Columns({ shell, columns, scroller, visible, active, onActivate }: Props) {
   const { workspace, statuses, notices, closeNotice, progress, apply } = shell;
   const [live, setLive] = useState<{ id: string; px: number } | null>(null);
   const [reorder, setReorder] = useState<{ id: string; to: number } | null>(null);
@@ -109,6 +109,8 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
         <Fragment key={c.id}>
           <ColumnFrame
             column={c}
+            active={c.id === active}
+            onActivate={() => onActivate(c.id)}
             otherSets={(workspace?.sets ?? []).filter((s) => s.id !== c.set)}
             profileName={workspace?.profiles.find((p) => p.id === c.profile)?.name ?? ""}
             status={statuses[c.id]}

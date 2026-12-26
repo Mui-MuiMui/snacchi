@@ -7,6 +7,7 @@ import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
 import type { PickedSettings } from "./bindings/PickedSettings";
+import type { Shortcut } from "./bindings/Shortcut";
 import type { UpdateState } from "./bindings/UpdateState";
 import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
@@ -19,6 +20,10 @@ export type ShellEvents = {
   notice: Notice;
   focus_column: ColumnId;
   confirm_open: ConfirmOpen;
+  confirm_reload: ColumnId;
+  /** サイトが入力先になったカラム */
+  column_focused: ColumnId;
+  shortcut: Shortcut;
   /** サイトの上の横スクロール。カラムの列を動かす幅（px） */
   scroll_columns: number;
   download_progress: DownloadProgress;
@@ -34,6 +39,12 @@ export interface Backend {
   setOverlay(open: boolean): Promise<void>;
   /** 枠の UI がクリックされたことを知らせる。最小化から戻したとき、サイトへ入力先を戻すかどうかの判断に使う */
   shellClicked(): Promise<void>;
+  /** 再読み込みする。書きかけの文があれば `confirm_reload` が届く */
+  reloadColumn(column: ColumnId): Promise<void>;
+  /** カラムのサイトへ入力先を移す */
+  focusColumn(column: ColumnId): Promise<void>;
+  /** 枠の UI へ入力先を移す。キーでダイアログを開く前に呼ぶ */
+  focusShell(): Promise<void>;
   /** コピーしてある URL を、そのサイトのカラムで開く */
   openCopiedUrl(): Promise<CopiedUrl>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
@@ -66,6 +77,9 @@ async function tauriBackend(): Promise<Backend> {
     navigate: (column, action) => invoke("navigate", { column, action }),
     setOverlay: (open) => invoke("set_overlay", { open }),
     shellClicked: () => invoke("shell_clicked"),
+    reloadColumn: (column) => invoke("reload_column", { column }),
+    focusColumn: (column) => invoke("focus_column", { column }),
+    focusShell: () => invoke("focus_shell"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),

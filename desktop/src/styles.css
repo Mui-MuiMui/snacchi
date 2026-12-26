@@ -81,6 +81,7 @@ fieldset { border: 0; min-width: 0; }
   position: relative; flex: none; display: flex; flex-direction: column;
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-column); overflow: hidden;
 }
+.column[data-active] { border-color: var(--color-accent); outline: 1px solid var(--color-accent); }
 .column[data-dragging] { opacity: 0.6; }
 .column[data-drop="before"] { box-shadow: -5px 0 0 -1px var(--color-accent); }
 .column[data-drop="after"] { box-shadow: 5px 0 0 -1px var(--color-accent); }
@@ -273,6 +274,11 @@ fieldset { border: 0; min-width: 0; }
 .width-input .text-input { width: 88px; }
 .all-width { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-8); }
 .check { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+
+.shortcuts { display: flex; flex-direction: column; gap: var(--space-8); margin: 0; }
+.shortcuts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4) var(--space-12); }
+.shortcuts dd { margin: 0; color: var(--color-text-muted); }
+kbd { padding: 1px 6px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-xs); background: var(--color-chip); color: var(--color-text); font: var(--font-small); }
 
 /* ---- 開発用ギャラリー ---- */
 .gallery { height: 100%; overflow: auto; padding: var(--space-24); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-24); align-content: start; }

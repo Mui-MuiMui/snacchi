@@ -12,6 +12,7 @@ import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, notifyLabel, profile
 import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SetsSection } from "./SetsSection";
+import { ShortcutsSection } from "./ShortcutsSection";
 import { SiteMark } from "./SiteMark";
 
 type Props = {
@@ -98,6 +99,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
               ))}
             </div>
           </section>
+          <ShortcutsSection />
           <section aria-labelledby="s-file">
             <h2 id="s-file">カラムと設定のファイル</h2>
             <div className="input-row">
