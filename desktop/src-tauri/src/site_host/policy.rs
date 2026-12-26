@@ -135,6 +135,27 @@ mod tests {
         LinkTarget::External(Url::parse(u).unwrap())
     }
 
+    /// 起動のときに渡された URL を既定のブラウザへ回すと、振り分けるツールがまた snacchi に渡して、繰り返しになる
+    #[test]
+    fn urls_that_can_be_handed_over_stay_in_the_column() {
+        for uri in [
+            "https://x.com/i/status/1",
+            "https://bsky.app/profile/a/post/1",
+            "https://ch.dlsite.com/pommu/posts/1",
+            "https://chiact.net/posts/1",
+            "https://mixi.social/@a/posts/1",
+            "https://crepu.net/post/1",
+        ] {
+            let (site, url) = crate::post_link::normalize(uri).unwrap();
+            for opens in [Opens::Here, Opens::NewWindow] {
+                assert_eq!(
+                    classify(site, Some(&url), &url, opens),
+                    LinkTarget::InColumn
+                );
+            }
+        }
+    }
+
     #[test]
     fn post_pages_are_told_from_feeds() {
         for post in [

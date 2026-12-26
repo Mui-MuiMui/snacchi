@@ -18,6 +18,8 @@ export type ShellEvents = {
   workspace_changed: Workspace;
   column_status: ColumnStatus;
   notice: Notice;
+  /** `snacchi.exe <URL>` で URL を渡された。`takeLaunchUrl` で取りに行く */
+  launch_url: null;
   focus_column: ColumnId;
   confirm_open: ConfirmOpen;
   confirm_reload: ColumnId;
@@ -47,6 +49,8 @@ export interface Backend {
   focusShell(): Promise<void>;
   /** コピーしてある URL を、そのサイトのカラムで開く */
   openCopiedUrl(): Promise<CopiedUrl>;
+  /** 起動のときに渡された URL を 1 つ、そのサイトのカラムで開く。もうなければ null */
+  takeLaunchUrl(): Promise<CopiedUrl | null>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
@@ -85,6 +89,7 @@ async function tauriBackend(): Promise<Backend> {
     focusColumn: (column) => invoke("focus_column", { column }),
     focusShell: () => invoke("focus_shell"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
+    takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),

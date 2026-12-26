@@ -152,6 +152,7 @@ export function createMockBackend(): Backend {
       emit("confirm_open", { column: mine[0].id, url });
       return { type: "opening" };
     },
+    takeLaunchUrl: async () => null,
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
     // 読み取りの本物は `web_address.rs`
     parseWebAddress: async (text) => {

@@ -19,6 +19,8 @@ pub mod event {
     pub const CONFIRM_RELOAD: &str = "confirm_reload";
     /// 中身はカラムの列を横に動かす幅（枠の UI の CSS ピクセル）
     pub const SCROLL_COLUMNS: &str = "scroll_columns";
+    /// 起動中に `snacchi.exe <URL>` で URL を渡された。`take_launch_url` で取りに来てもらう
+    pub const LAUNCH_URL: &str = "launch_url";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
     pub const UPDATE: &str = "update";
@@ -116,12 +118,12 @@ pub enum Shortcut {
     Settings,
 }
 
-/// `open_copied_url()` の結果
+/// `open_copied_url()` と `take_launch_url()` の結果
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub enum CopiedUrl {
-    /// 開けるものがなかった（知らせは出してある）
+    /// 開けるものがなかった（知らせが要るなら、出してある）
     None,
     /// そのサイトのカラムがない。カラムの追加に進む
     NoColumn { site: SiteId, url: String },

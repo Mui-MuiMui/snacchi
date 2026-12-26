@@ -3,6 +3,6 @@ import type { ColumnId } from "./ColumnId";
 import type { SiteId } from "./SiteId";
 
 /**
- * `open_copied_url()` の結果
+ * `open_copied_url()` と `take_launch_url()` の結果
  */
 export type CopiedUrl = { "type": "none" } | { "type": "no_column", site: SiteId, url: string, } | { "type": "choose", site: SiteId, url: string, columns: Array<ColumnId>, } | { "type": "opening" };
