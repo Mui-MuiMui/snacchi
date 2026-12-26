@@ -20,7 +20,7 @@ sealed interface PostAction {
 fun actionsFor(post: PostRef, hit: Int?, text: String?): List<PostAction> = buildList {
     val images = post.media.filter { it.kind == MediaKind.Image }
     val videos = post.media.filter { it.kind == MediaKind.Video }
-    add(PostAction.CopyUrl(post.url))
+    if (post.url != null) add(PostAction.CopyUrl(post.url))
     if (text != null) {
         add(PostAction.CopyText(text))
         add(PostAction.SelectText(text))

@@ -150,7 +150,7 @@ private fun glyphOf(action: PostAction): Glyph = when (action) {
     is PostAction.CopyUrl -> Glyph.Link
     is PostAction.CopyText -> Glyph.Copy
     is PostAction.SelectText -> Glyph.SelectText
-    is PostAction.Unavailable -> if (action.label.startsWith("本文")) Glyph.Copy else Glyph.Image
+    is PostAction.Unavailable -> Glyph.Images
     is PostAction.Save -> when {
         action.media.first().kind == MediaKind.Video -> Glyph.Video
         action.media.size > 1 -> Glyph.Images

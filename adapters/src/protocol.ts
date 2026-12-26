@@ -11,7 +11,7 @@ export interface PostRef {
   site: SiteId;
   postId: string;
   account: string; // アカウント名（ID）。表示名ではない
-  url: string; // 正規化した投稿 URL（追跡用パラメータなし）
+  url: string | null; // 正規化した投稿 URL（追跡用パラメータなし）。分からなければ null で、コピーの項目を出さない
   media: MediaRef[]; // 投稿内のすべてのメディア。元のサイズの URL
 }
 

@@ -172,7 +172,7 @@ class Saver(private val app: Context) {
     private fun connect(profile: String, post: PostRef, url: String): HttpURLConnection {
         val cookie = onMain { ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(url) }
         var c = open(URL(url))
-        c.setRequestProperty("Referer", post.url)
+        c.setRequestProperty("Referer", post.url ?: post.site.home.orEmpty())
         if (cookie != null) c.setRequestProperty("Cookie", cookie)
         repeat(MAX_REDIRECTS) {
             val next = redirectTarget(c.url, c.getHeaderField("Location"), post.site.mediaRedirectHosts)

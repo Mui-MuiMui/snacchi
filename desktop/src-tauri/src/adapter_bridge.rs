@@ -35,7 +35,8 @@ pub struct PostRef {
     pub site: SiteId,
     pub post_id: String,
     pub account: String,
-    pub url: Url,
+    /// 分からないことがある（くるっぷの一覧）
+    pub url: Option<Url>,
     pub media: Vec<MediaRef>,
 }
 
@@ -114,7 +115,7 @@ struct RawPost {
     site: SiteId,
     post_id: String,
     account: String,
-    url: String,
+    url: Option<String>,
     media: Vec<RawMedia>,
 }
 
@@ -234,7 +235,10 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
     }
     check_id("postId", &raw.post_id)?;
     check_account(expected, &raw.account)?;
-    let url = check_url("url", &raw.url, expected.post_hosts())?;
+    let url = raw
+        .url
+        .map(|u| check_url("url", &u, expected.post_hosts()))
+        .transpose()?;
 
     let mut media = Vec::with_capacity(raw.media.len());
     for (i, m) in raw.media.into_iter().enumerate() {

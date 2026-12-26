@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "post": {
+    "site": "crepu",
+    "postId": "unknown",
+    "account": "sample_user",
+    "url": null,
+    "media": [
+      {
+        "kind": "image",
+        "index": 0,
+        "mediaId": "00000000-0000-4000-8000-000000000001",
+        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000001.png",
+        "ext": "png"
+      },
+      {
+        "kind": "image",
+        "index": 1,
+        "mediaId": "00000000-0000-4000-8000-000000000002",
+        "url": "https://cdn.crepu.net/files/419/00000000-0000-4000-8000-000000000002.jpg",
+        "ext": "jpg"
+      }
+    ]
+  },
+  "hit": 0
+}
