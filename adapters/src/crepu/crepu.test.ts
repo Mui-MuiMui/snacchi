@@ -23,7 +23,7 @@ const at = (selector: string): void => {
   document.elementFromPoint = () => document.querySelector(selector);
 };
 const resolve = () => resolveAt(document, 0, 0);
-const fixture: ResolveResult = JSON.parse(readFileSync(pathResolve(import.meta.dirname, "../../fixtures/resolve/crepu-image.json"), "utf8"));
+const fixture: ResolveResult = JSON.parse(readFileSync(pathResolve(import.meta.dirname, "../../fixtures/resolve/crepu-post.json"), "utf8"));
 
 beforeEach(() => window.history.pushState({}, "", "/home"));
 
@@ -33,19 +33,19 @@ describe("一覧", () => {
     give(0, { id: 7, type: "post", post: { id: 100, user: { id: 419, name: "名前" }, main_text: "一行目\n二行目", files: [{ id: 5 }] } });
   });
 
-  it("画像の上なら hit。番号は、画面の本文と同じ文を持つ記録から取る", () => {
-    at("#frame-02");
-    expect(resolve()).toEqual(fixture);
-    at('[data-body="0"]');
-    expect(resolve()).toMatchObject({ hit: null, post: { postId: "100" } });
-    expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
+  it("番号は、画面の本文と同じ文を持つ記録から取る。画像の上でも、画像は渡さない", () => {
+    for (const s of ["#frame-02", '[data-body="0"]']) {
+      at(s);
+      expect(resolve()).toEqual(fixture);
+      expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
+    }
   });
 
-  it("番号が分からなければ URL は null。画像と本文は使える", () => {
+  it("番号が分からなければ URL は null。本文は使える", () => {
     for (const data of [null, { id: 7 }, { id: 7, post: { id: 100, main_text: "違う文" } }]) {
       give(0, data);
       at("#frame-01");
-      expect(resolve()).toMatchObject({ ok: true, hit: 0, post: { url: null, media: [{}, {}] } });
+      expect(resolve()).toMatchObject({ ok: true, post: { url: null, media: [] } });
       expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
     }
   });
@@ -58,30 +58,10 @@ describe("一覧", () => {
     expect(resolve()).toMatchObject({ post: { postId: "100", media: [] } });
   });
 
-  it("大きく開いた画像が後ろの一覧に出ていなくても、その画像は保存できる", () => {
-    document.body.insertAdjacentHTML("beforeend", `<div><img id="big" src="${file("09")}.origin"></div>`);
-    at("#big");
-    expect(resolve()).toMatchObject({ ok: true, hit: 0, post: { url: null, account: "crepu", media: [{ url: `${file("09")}.origin`, ext: "png", fallbackUrl: file("09") }] } });
-    expect(textAt(document, 0, 0)).toBeNull();
-  });
-
   it("広告と、投稿の外では、投稿なし", () => {
     for (const id of ["#ad", "body"]) {
       at(id);
       expect(resolve()).toEqual({ ok: false, reason: "no_post" });
-    }
-  });
-
-  it("大きく開いた画像の上では、後ろの同じ画像の投稿", () => {
-    // 囲む箱がダイアログでも、ただの箱でもよい。画像の外側の余白に触れてもよい
-    for (const role of ['role="dialog"', ""]) {
-      document.querySelector("#viewer")?.remove();
-      document.body.insertAdjacentHTML("beforeend", `<div id="viewer" ${role}><div id="veil"><img id="big" src="${file("02", "jpg")}.origin" alt="2ページ目"></div></div>`);
-      for (const id of ["#big", "#veil"]) {
-        at(id);
-        expect(resolve()).toEqual(fixture);
-        expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
-      }
     }
   });
 });
@@ -110,11 +90,8 @@ it("投稿のページでは、番号をページの URL から取り、題名�
   document.body.innerHTML = `<div id="page"><div><div>${icon}<p>名前</p><p>@ sample_user</p></div><div><p>題名</p><div id="main_text"><div>本文</div></div><div>${picture("01")}</div></div></div>
     <div id="comment-block"><p id="comment">コメント</p></div></div>`;
   at("#frame-01");
-  expect(resolve()).toMatchObject({ ok: true, hit: 0, post: { account: "sample_user", url: "https://crepu.net/post/100", media: [{}] } });
+  expect(resolve()).toMatchObject({ ok: true, hit: null, post: { account: "sample_user", url: "https://crepu.net/post/100", media: [] } });
   expect(textAt(document, 0, 0)).toBe("題名\n本文");
-  document.body.insertAdjacentHTML("beforeend", `<div><img id="big" src="${file("09")}.origin"></div>`);
-  at("#big");
-  expect(resolve()).toMatchObject({ hit: 1, post: { postId: "100", account: "sample_user", media: [{}, { url: `${file("09")}.origin` }] } });
   at("#comment");
   expect(resolve()).toMatchObject({ ok: true, post: { url: "https://crepu.net/post/100" } });
   expect(textAt(document, 0, 0)).toBeNull();

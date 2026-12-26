@@ -153,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_url_is_not_offered_but_the_image_is() {
+    fn an_unknown_url_is_not_offered() {
         let json = include_str!("../../../../adapters/fixtures/resolve/crepu-no-url.json");
         let Ok(Resolved::Found { post, hit }) = parse_resolve(SiteId::Crepu, json) else {
             panic!("fixture");
@@ -162,8 +162,7 @@ mod tests {
             .into_iter()
             .map(|i| i.action)
             .collect();
-        let one = MenuAction::Save(SaveSelection::One(0));
-        assert_eq!(actions, [one, MenuAction::Unavailable]);
+        assert_eq!(actions, [MenuAction::Unavailable]);
     }
 
     #[test]

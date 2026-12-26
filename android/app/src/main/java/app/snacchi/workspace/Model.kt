@@ -54,7 +54,7 @@ enum class SiteId(
 
     @SerialName("crepu")
     Crepu(
-        "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", listOf("cdn.crepu.net"),
+        "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", emptyList(),
         outsideHosts = listOf("terms.crepu.net"),
     ),
 
@@ -72,7 +72,7 @@ enum class SiteId(
     /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、1 つずつだけ */
     val unavailableActions: List<String> get() = when (this) {
         Mixi2 -> listOf("すべての画像を保存（mixi2 では使えません）")
-        Crepu -> listOf("すべての画像を保存（くるっぷでは使えません）")
+        Crepu -> listOf("画像を保存（くるっぷでは使えません）")
         else -> emptyList()
     }
 

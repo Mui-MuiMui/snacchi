@@ -86,12 +86,18 @@ impl SiteId {
         matches!(self, SiteId::X | SiteId::Bluesky | SiteId::Crepu)
     }
 
+    /// サイトが、ブラウザからの画像の保存をできなくしているか。
+    /// 標準の右クリックメニューを取り返すと保存できてしまうので、その項目を外す
+    pub fn blocks_image_saving(&self) -> bool {
+        matches!(self, SiteId::Crepu)
+    }
+
     /// 右クリックのメニューに、使えないと灰色で出す保存の項目。なければ、保存はすべて使える。
     /// この項目があるサイトで使える保存は、1 つずつだけ
     pub fn unavailable_saving(&self) -> Option<&'static str> {
         match self {
             SiteId::Mixi2 => Some("snacchi: すべての画像を保存（mixi2 では使えません）"),
-            SiteId::Crepu => Some("snacchi: すべての画像を保存（くるっぷでは使えません）"),
+            SiteId::Crepu => Some("snacchi: 画像を保存（くるっぷでは使えません）"),
             SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact | SiteId::Web => None,
         }
     }
@@ -133,8 +139,7 @@ impl SiteId {
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Mixi2 => &["media.mixi.social"],
-            SiteId::Crepu => &["cdn.crepu.net"],
-            SiteId::Web => &[],
+            SiteId::Crepu | SiteId::Web => &[],
         }
     }
 

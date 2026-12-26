@@ -2,7 +2,7 @@
 
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
-    core::{w, Interface, HSTRING},
+    core::{w, Interface, HSTRING, PWSTR},
     Win32::{Foundation::POINT, System::Com::IStream},
 };
 
@@ -38,6 +38,10 @@ pub(super) unsafe fn on_requested(
         let Some(script) = resolve_script(x, y) else {
             return Ok(());
         };
+
+        if site.blocks_image_saving() {
+            remove_image_items(args)?;
+        }
 
         let deferral = args.GetDeferral()?;
         let on_start_failure = deferral.clone();
@@ -77,6 +81,26 @@ pub(super) unsafe fn on_requested(
         // スクリプトを始められなかったときは、メニューを止めたままにしない
         if started.is_err() {
             let _ = on_start_failure.Complete();
+        }
+    }
+    Ok(())
+}
+
+/// 標準メニューから、画像を持ち出す項目を外す
+unsafe fn remove_image_items(
+    args: &ICoreWebView2ContextMenuRequestedEventArgs,
+) -> windows::core::Result<()> {
+    const NAMES: [&str; 3] = ["saveImageAs", "copyImage", "copyImageLocation"];
+    unsafe {
+        let menu = args.MenuItems()?;
+        let mut count = 0;
+        menu.Count(&mut count)?;
+        for at in (0..count).rev() {
+            let mut name = PWSTR::null();
+            menu.GetValueAtIndex(at)?.Name(&mut name)?;
+            if NAMES.contains(&take_pwstr(name).as_str()) {
+                menu.RemoveValueAtIndex(at)?;
+            }
         }
     }
     Ok(())
