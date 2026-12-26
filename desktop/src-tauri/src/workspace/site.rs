@@ -40,6 +40,7 @@ impl SiteId {
             SiteId::Pommu => "pommu",
             SiteId::Chiact => "chiact",
             SiteId::Mixi2 => "mixi2",
+            SiteId::Crepu => "crepu",
             SiteId::Web => "web",
         }
     }
@@ -52,6 +53,7 @@ impl SiteId {
             SiteId::Pommu => "https://ch.dlsite.com/pommu/",
             SiteId::Chiact => "https://chiact.net/home",
             SiteId::Mixi2 => "https://mixi.social/home",
+            SiteId::Crepu => "https://crepu.net/",
             SiteId::Web => return None,
         })
     }
@@ -64,6 +66,7 @@ impl SiteId {
             SiteId::Pommu => &["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"], // ログインは DLsite のログイン画面を経由する
             SiteId::Chiact => &["chiact.net"],
             SiteId::Mixi2 => &["mixi.social"],
+            SiteId::Crepu => &["crepu.net"],
             SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
@@ -73,6 +76,7 @@ impl SiteId {
         match self {
             SiteId::Bluesky => &["go.bsky.app"], // 投稿の中のリンクの転送
             SiteId::Mixi2 => &["support.mixi.social"], // ヘルプ
+            SiteId::Crepu => &["terms.crepu.net"], // 規約
             SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
         }
     }
@@ -82,16 +86,21 @@ impl SiteId {
         matches!(self, SiteId::X | SiteId::Bluesky)
     }
 
-    /// 保存できるのが、画像の 1 枚ずつだけか。まとめての保存と動画は使えない
-    pub fn saves_single_images_only(&self) -> bool {
-        matches!(self, SiteId::Mixi2)
+    /// 右クリックのメニューに、使えないと灰色で出す保存の項目。なければ、保存はすべて使える。
+    /// この項目があるサイトで使える保存は、画像の 1 枚ずつだけ
+    pub fn unavailable_saving(&self) -> Option<&'static str> {
+        match self {
+            SiteId::Mixi2 => Some("snacchi: すべての画像・動画を保存（mixi2 では使えません）"),
+            SiteId::Crepu => Some("snacchi: 画像を保存（くるっぷでは使えません）"),
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact | SiteId::Web => None,
+        }
     }
 
     /// ログインの入口（ホストとパスの先頭）。サイトのホストの外にあるが、ここへの移動はカラムの中で開く。
     /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
     pub fn login_entrances(&self) -> &'static [LoginEntrance] {
         match self {
-            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Web => &[],
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Crepu | SiteId::Web => &[],
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
             SiteId::Mixi2 => MIXI2_LOGIN_ENTRANCES,
@@ -106,6 +115,7 @@ impl SiteId {
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["chiact.net"],
             SiteId::Mixi2 => &["mixi.social"],
+            SiteId::Crepu => &["crepu.net"],
             SiteId::Web => &[],
         }
     }
@@ -123,7 +133,7 @@ impl SiteId {
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Mixi2 => &["media.mixi.social"],
-            SiteId::Web => &[],
+            SiteId::Crepu | SiteId::Web => &[],
         }
     }
 
@@ -132,7 +142,12 @@ impl SiteId {
     pub fn media_redirect_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::Bluesky => &["host.bsky.network", "r2.cloudflarestorage.com"],
-            SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Mixi2 | SiteId::Web => &[],
+            SiteId::X
+            | SiteId::Pommu
+            | SiteId::Chiact
+            | SiteId::Mixi2
+            | SiteId::Crepu
+            | SiteId::Web => &[],
         }
     }
 }

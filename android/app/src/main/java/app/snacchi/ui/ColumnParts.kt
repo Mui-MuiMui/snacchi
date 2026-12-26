@@ -169,7 +169,7 @@ fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
 fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
     if (column.site == SiteId.Web) return
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (column.site.countsNew) "新着を通知する" else "新着の通知（mixi2 では使えません）", color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
+        Text(column.site.unavailableNotify ?: "新着を通知する", color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
         Switch(column.notify && column.canNotify, onChange, enabled = column.canNotify)
     }
 }

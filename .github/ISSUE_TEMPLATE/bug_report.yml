@@ -37,6 +37,7 @@ body:
         - Chiact
         - Bluesky
         - mixi2
+        - くるっぷ
         - Web（URL を指定したカラム）
         - サイトに関係ない
     validations:

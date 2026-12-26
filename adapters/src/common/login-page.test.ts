@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import { install as bluesky } from "../bluesky/index";
 import { install as chiact } from "../chiact/index";
+import { install as crepu } from "../crepu/index";
 import { install as mixi2 } from "../mixi2/index";
 import { install as pommu } from "../pommu/index";
 import { install as web } from "../web/index";
@@ -11,7 +12,7 @@ it("サイトの外のページ（ログイン画面など）では、通信の�
   const w = window as unknown as { __snacchi?: unknown };
   const { open } = XMLHttpRequest.prototype;
   const { fetch } = window;
-  for (const install of [x, bluesky, pommu, chiact, mixi2, web]) {
+  for (const install of [x, bluesky, pommu, chiact, mixi2, crepu, web]) {
     delete w.__snacchi;
     install(window);
     expect(w.__snacchi).toBeDefined();

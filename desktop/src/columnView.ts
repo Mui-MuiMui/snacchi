@@ -53,11 +53,14 @@ export function columnLabel(c: Column, profileName: string): string {
   return `${c.site} ${profileName}`;
 }
 
+/** 新着を数えられないサイトの、通知の項目。`null` なら項目を出さない */
+const NO_NOTIFY: Partial<Record<SiteId, string | null>> = { web: null, mixi2: "通知（mixi2 では使えません）", crepu: "通知（くるっぷでは使えません）" };
+
 /** 新着を数えられるサイトか */
-export const countsNew = (site: SiteId): boolean => site !== "web" && site !== "mixi2";
+export const countsNew = (site: SiteId): boolean => !(site in NO_NOTIFY);
 
 /** 通知の項目に添える文字。`null` なら項目を出さない */
-export const notifyLabel = (site: SiteId): string | null => (site === "web" ? null : countsNew(site) ? "通知する" : "通知（mixi2 では使えません）");
+export const notifyLabel = (site: SiteId): string | null => (countsNew(site) ? "通知する" : (NO_NOTIFY[site] ?? null));
 
 /** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
 const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky";

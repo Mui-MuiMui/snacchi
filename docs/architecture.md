@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/web/
+│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/crepu/  src/web/
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / web.js
+│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / crepu.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string }
@@ -192,10 +192,16 @@ export interface AdapterApi {
 ### mixi2
 
 - 通信の応答は読まない。投稿は、利用者が触れた場所の、画面に出ているものだけから読む。投稿の中のフォームにある `postId` と、投稿者のアイコンのリンクを使う
-- ログインが要る一覧の作りは確かめていない。形が違って読めなければ「情報を取れませんでした」と知らせる。書きかけ、読み進めている途中、上に開いたものの見分けは、`web` と同じものを使う（`common/typed.ts`、`common/any-page.ts`）
+- ログインが要る一覧の作りは確かめていない。形が違って読めなければ「情報を取れませんでした」と知らせる。書きかけ、読み進めている途中、上に開いたものの見分けは、`web` と同じものを使う（`common/unseen-site.ts`。くるっぷと共有）
 - 新着は数えない
-- 画像は 1 枚ずつだけ保存できる（`saves_single_images_only`）。大きく開いたときと同じ、`l` の大きさを取る。WebP で届くので PNG にする。大きく開いた画像の上では、後ろの投稿の同じ画像から投稿を決める。動画は読まない
+- 画像は 1 枚ずつだけ保存できる（`unavailable_saving`）。大きく開いたときと同じ、`l` の大きさを取る。WebP で届くので PNG にする。大きく開いた画像の上では、後ろの投稿の同じ画像から投稿を決める。動画は読まない
 - ログインは MIXI ID（`mixi.com` のサブドメイン）を通るものとして、ログインの入口に入れてある
+
+### くるっぷ（`crepu`）
+
+- 画面の作りは確かめていない。使っているのは、公開で共有されている投稿の URL の形（`https://crepu.net/post/<数字>`）だけ
+- 投稿は、触れた場所を囲む箱の中の、投稿へのリンクから決める。投稿のページでは、ページの URL を使う。投稿者は分からないので `crepu` にする
+- 本文のコピー、画像の保存、新着の印と通知は付けていない。足すには、画像のホストと、投稿の本文と一覧の作りを、人が画面で確かめる必要がある
 
 ### アプリ側での検査（境界）
 

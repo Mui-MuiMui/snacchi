@@ -52,16 +52,33 @@ enum class SiteId(
         listOf(LoginEntrance("mixi.com")), outsideHosts = listOf("support.mixi.social"),
     ),
 
+    @SerialName("crepu")
+    Crepu(
+        "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", emptyList(),
+        outsideHosts = listOf("terms.crepu.net"),
+    ),
+
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
     @SerialName("web")
     Web("web", "Web", "W", null, emptyList(), "", emptyList()),
     ;
 
     /** 新着を数えられるサイトか */
-    val countsNew: Boolean get() = this != Web && this != Mixi2
+    val countsNew: Boolean get() = unavailableNotify == null && this != Web
 
-    /** 保存できるのが、画像の 1 枚ずつだけか。まとめての保存と動画は使えない */
-    val savesSingleImagesOnly: Boolean get() = this == Mixi2
+    /** 新着を数えられないので、使えないと灰色で出す通知の項目 */
+    val unavailableNotify: String? get() = when (this) {
+        Mixi2 -> "新着の通知（mixi2 では使えません）"
+        Crepu -> "新着の通知（くるっぷでは使えません）"
+        else -> null
+    }
+
+    /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、画像の 1 枚ずつだけ */
+    val unavailableActions: List<String> get() = when (this) {
+        Mixi2 -> listOf("すべての画像・動画を保存（mixi2 では使えません）")
+        Crepu -> listOf("本文をコピー（くるっぷでは使えません）", "画像を保存（くるっぷでは使えません）")
+        else -> emptyList()
+    }
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
     val countsOwnUnread: Boolean get() = this == X || this == Bluesky

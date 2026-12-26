@@ -47,9 +47,9 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
             action: MenuAction::Save(SaveSelection::One(i)),
         });
     }
-    if post.site.saves_single_images_only() {
+    if let Some(label) = post.site.unavailable_saving() {
         items.push(MenuItem {
-            label: "snacchi: すべての画像・動画を保存（mixi2 では使えません）",
+            label,
             action: MenuAction::Unavailable,
         });
         return items;

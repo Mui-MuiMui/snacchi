@@ -26,6 +26,7 @@ fieldset { border: 0; min-width: 0; }
 .site-mark[data-site="pommu"] { background: var(--site-pommu); }
 .site-mark[data-site="chiact"] { background: var(--site-chiact); }
 .site-mark[data-site="mixi2"] { background: var(--site-mixi2); }
+.site-mark[data-site="crepu"] { background: var(--site-crepu); }
 .site-mark[data-site="web"] { background: var(--site-web); }
 
 /* ---- サイドバー ---- */
@@ -205,7 +206,7 @@ fieldset { border: 0; min-width: 0; }
 .dialog fieldset { display: flex; flex-direction: column; gap: var(--space-8); }
 .dialog legend { font-weight: 600; padding: 0; margin-bottom: var(--space-8); float: left; width: 100%; }
 .dialog legend + * { clear: both; }
-.site-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); }
+.site-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-8); }
 .site-card {
   height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6);
   border: 1px solid var(--color-border); border-radius: var(--radius-column); background: var(--color-surface);

@@ -249,8 +249,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             allowContentAccess = false
         }
         // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
-        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。mixi2 と、URL を指定したサイトも、同じ作りかもしれない
-        if (column.site in setOf(SiteId.Chiact, SiteId.Mixi2, SiteId.Web)) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。mixi2、くるっぷと、URL を指定したサイトも、同じ作りかもしれない
+        if (column.site in setOf(SiteId.Chiact, SiteId.Mixi2, SiteId.Crepu, SiteId.Web)) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))

@@ -90,8 +90,8 @@ fun MainScreen(app: AppState) {
     app.sheet?.let { s ->
         ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                // Chiact で投稿者が分からないときは、ID の代わりにサイトの名前が入っている
-                if (s.post.site != SiteId.Chiact || s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
+                // Chiact とくるっぷでは、投稿者が分からないと、ID の代わりにサイトの名前が入っている
+                if (s.post.site !in setOf(SiteId.Chiact, SiteId.Crepu) || s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
                 s.actions.forEach { a ->
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
                     val usable = a !is PostAction.Unavailable
@@ -150,7 +150,7 @@ private fun glyphOf(action: PostAction): Glyph = when (action) {
     is PostAction.CopyUrl -> Glyph.Link
     is PostAction.CopyText -> Glyph.Copy
     is PostAction.SelectText -> Glyph.SelectText
-    is PostAction.Unavailable -> Glyph.Image
+    is PostAction.Unavailable -> if (action.label.startsWith("本文")) Glyph.Copy else Glyph.Image
     is PostAction.Save -> when {
         action.media.first().kind == MediaKind.Video -> Glyph.Video
         action.media.size > 1 -> Glyph.Images
@@ -183,7 +183,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 
 @Composable
 private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text("カラムを追加") }
     // カラムが無いとメニューも無いので、ここに出す
     TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
