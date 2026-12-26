@@ -223,7 +223,7 @@ private fun StartPageChoice(column: Column, url: String, onPick: (String?) -> Un
         }
     }
     if (start == null || shortUrl(start) != shortUrl(url)) {
-        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text(tr("このページを最初に開く", "Use this page as start page")) }
+        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text(tr("このページを最初に開く", "Set as start page")) }
     }
     startPageHint(column.site, url)?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
 }

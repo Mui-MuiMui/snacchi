@@ -196,7 +196,7 @@ function ColumnMenu({ column, url, refreshesOften, canStartHere, otherSets, onAp
           <button type="button" role="menuitem" aria-label={tr("最初に開くページの指定を解除", "Clear start page")} onClick={() => setStart(null)}>{tr("解除", "Clear")}</button>
         </div>
       )}
-      {!startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{tr("このページを最初に開く", "Use this page as start page")}</button>}
+      {!startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{tr("このページを最初に開く", "Set as start page")}</button>}
       {startHint && <div className="menu-hint">{startHint}</div>}
       {otherSets.length > 0 && (
         <>

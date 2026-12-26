@@ -46,7 +46,10 @@ export function refreshLabel(secs: number | null): string | null {
 }
 
 /** 自動更新の間隔の選択肢 */
-export const refreshOptions = (): Array<[number | null, string]> => [null, 60, 300, 900].map((secs) => [secs, refreshLabel(secs) ?? tr("しない", "Off")]);
+export const refreshOptions = (): Array<[number | null, string]> => [
+  [null, tr("しない", "Off")],
+  ...[1, 5, 15].map((n): [number, string] => [n * 60, tr(`${n} 分ごと`, `${n} min`)]),
+];
 
 export const columnCount = (n: number): string => tr(`${n} カラム`, plural(n, "column"));
 
