@@ -584,10 +584,12 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
   - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
   - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+  - `sites.json`：サイトごとの、最初に開く URL と、許すホスト
   - `web-addresses.json`：カラムの追加で入れた URL の読み取り
   - `login-history.json`：ログインを終えたと見なす履歴と、見なさない履歴
   - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
 - **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
+- **Android**：画面や WebView を使わない処理を、ユニットテストと Android Lint で確かめる。CI でエミュレーターは動かさない。起動に時間がかかって不安定になりやすく、不具合の多いサイトの表示やログインは、どのみち本物のサイトでしか確かめられないため
 
 ## 8. 試作の結果
 

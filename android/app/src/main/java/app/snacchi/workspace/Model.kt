@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 
-/** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じ */
+/** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じで、`adapters/fixtures/sites.json` で突き合わせる */
 @Serializable
 enum class SiteId(
     val id: String,
