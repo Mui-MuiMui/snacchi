@@ -41,6 +41,7 @@ pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
         | "mobile.twitter.com" => (SiteId::X, "https://x.com"),
         "bsky.app" | "www.bsky.app" => (SiteId::Bluesky, "https://bsky.app"),
         "chiact.net" | "www.chiact.net" => (SiteId::Chiact, "https://chiact.net"),
+        "mixi.social" | "www.mixi.social" => (SiteId::Mixi2, "https://mixi.social"),
         "ch.dlsite.com" if path == "/pommu" || path.starts_with("/pommu/") => {
             (SiteId::Pommu, "https://ch.dlsite.com")
         }

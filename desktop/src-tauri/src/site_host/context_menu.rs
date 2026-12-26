@@ -101,6 +101,9 @@ unsafe fn insert(
                 None::<&IStream>,
                 COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
             )?;
+            if action == MenuAction::Unavailable {
+                item.SetIsEnabled(false)?;
+            }
             let (id, post) = (id.clone(), post.clone());
             let mut token = 0i64;
             item.add_CustomItemSelected(
@@ -135,6 +138,7 @@ fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
             };
             notice(Some(id.clone()), message.into());
         }
+        MenuAction::Unavailable => {}
         MenuAction::Save(selection) => request_save(
             &app,
             SaveRequest {

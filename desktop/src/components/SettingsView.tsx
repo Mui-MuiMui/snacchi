@@ -7,7 +7,7 @@ import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
-import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, countsNew, profileMono } from "../columnView";
+import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, notifyLabel, profileMono } from "../columnView";
 import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
@@ -146,7 +146,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
                     <select aria-label={`${name} の自動更新`} value={String(c.auto_refresh_secs)} onChange={(e) => onApply({ type: "set_auto_refresh", id: c.id, every_secs: e.target.value === "null" ? null : Number(e.target.value) })}>
                       {REFRESH.map(([v, l]) => <option key={l} value={String(v)}>{l}</option>)}
                     </select>
-                    {countsNew(c.site) && <label className="check"><input type="checkbox" checked={c.notify && canNotify(c)} disabled={!canNotify(c)} onChange={(e) => onApply({ type: "set_notify", id: c.id, on: e.target.checked })} />通知する</label>}
+                    {notifyLabel(c.site) && <label className="check"><input type="checkbox" checked={c.notify && canNotify(c)} disabled={!canNotify(c)} onChange={(e) => onApply({ type: "set_notify", id: c.id, on: e.target.checked })} />{notifyLabel(c.site)}</label>}
                   </li>
                 );
               })}

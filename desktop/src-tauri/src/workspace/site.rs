@@ -20,6 +20,9 @@ const CHIACT_LOGIN_ENTRANCES: &[LoginEntrance] = &[
     },
 ];
 
+/// MIXI ID のログイン
+const MIXI2_LOGIN_ENTRANCES: &[LoginEntrance] = &[LoginEntrance::host("mixi.com")];
+
 impl LoginEntrance {
     const fn host(host: &'static str) -> Self {
         Self {
@@ -36,6 +39,7 @@ impl SiteId {
             SiteId::Bluesky => "bluesky",
             SiteId::Pommu => "pommu",
             SiteId::Chiact => "chiact",
+            SiteId::Mixi2 => "mixi2",
             SiteId::Web => "web",
         }
     }
@@ -47,6 +51,7 @@ impl SiteId {
             SiteId::Bluesky => "https://bsky.app/",
             SiteId::Pommu => "https://ch.dlsite.com/pommu/",
             SiteId::Chiact => "https://chiact.net/home",
+            SiteId::Mixi2 => "https://mixi.social/home",
             SiteId::Web => return None,
         })
     }
@@ -58,6 +63,7 @@ impl SiteId {
             SiteId::Bluesky => &["bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"], // ログインは DLsite のログイン画面を経由する
             SiteId::Chiact => &["chiact.net"],
+            SiteId::Mixi2 => &["mixi.social"],
             SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
@@ -66,6 +72,7 @@ impl SiteId {
     pub fn outside_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::Bluesky => &["go.bsky.app"], // 投稿の中のリンクの転送
+            SiteId::Mixi2 => &["support.mixi.social"], // ヘルプ
             SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
         }
     }
@@ -75,6 +82,11 @@ impl SiteId {
         matches!(self, SiteId::X | SiteId::Bluesky)
     }
 
+    /// 画像と動画を保存できるか
+    pub fn saves_media(&self) -> bool {
+        !self.media_hosts().is_empty()
+    }
+
     /// ログインの入口（ホストとパスの先頭）。サイトのホストの外にあるが、ここへの移動はカラムの中で開く。
     /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
     pub fn login_entrances(&self) -> &'static [LoginEntrance] {
@@ -82,6 +94,7 @@ impl SiteId {
             SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Web => &[],
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
+            SiteId::Mixi2 => MIXI2_LOGIN_ENTRANCES,
         }
     }
 
@@ -92,6 +105,7 @@ impl SiteId {
             SiteId::Bluesky => &["bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["chiact.net"],
+            SiteId::Mixi2 => &["mixi.social"],
             SiteId::Web => &[],
         }
     }
@@ -108,7 +122,7 @@ impl SiteId {
             SiteId::Bluesky => &["cdn.bsky.app", "bsky.social"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
-            SiteId::Web => &[],
+            SiteId::Mixi2 | SiteId::Web => &[],
         }
     }
 
@@ -117,7 +131,7 @@ impl SiteId {
     pub fn media_redirect_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::Bluesky => &["host.bsky.network", "r2.cloudflarestorage.com"],
-            SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
+            SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Mixi2 | SiteId::Web => &[],
         }
     }
 }

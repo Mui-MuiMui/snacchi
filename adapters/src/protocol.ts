@@ -1,7 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
 // web：利用者が URL を指定したカラム。サイト専用の機能は使わない
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string } // fallbackUrl: url がエラーのときに取る先。形式は ext と同じ

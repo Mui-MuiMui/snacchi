@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "post": {
+    "site": "mixi2",
+    "postId": "00000000-0000-4000-8000-00000000000a",
+    "account": "alice",
+    "url": "https://mixi.social/@alice/posts/00000000-0000-4000-8000-00000000000a",
+    "media": []
+  },
+  "hit": null
+}

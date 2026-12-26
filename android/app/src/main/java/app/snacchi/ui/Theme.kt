@@ -32,6 +32,7 @@ fun siteColor(site: SiteId, dark: Boolean): Color = when (site) {
     SiteId.Bluesky -> Color(0xFF0560C8)
     SiteId.Pommu -> Color(0xFFC2255C)
     SiteId.Chiact -> Color(0xFF1864AB)
+    SiteId.Mixi2 -> Color(0xFFB8430A)
     SiteId.Web -> Color(0xFF5C6670)
 }
 

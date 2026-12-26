@@ -91,12 +91,13 @@ fun MainScreen(app: AppState) {
         ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 // Chiact で投稿者が分からないときは、ID の代わりにサイトの名前が入っている
-                if (s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
+                if (s.post.site != SiteId.Chiact || s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
                 s.actions.forEach { a ->
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
-                    Row(Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp))
-                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label)
+                    val usable = a !is PostAction.Unavailable
+                    Row(Modifier.fillMaxWidth().clickable(usable) { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp), if (usable) p.text else p.textMuted)
+                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label, color = if (usable) p.text else p.textMuted)
                     }
                 }
             }
@@ -149,6 +150,7 @@ private fun glyphOf(action: PostAction): Glyph = when (action) {
     is PostAction.CopyUrl -> Glyph.Link
     is PostAction.CopyText -> Glyph.Copy
     is PostAction.SelectText -> Glyph.SelectText
+    is PostAction.Unavailable -> Glyph.Image
     is PostAction.Save -> when {
         action.media.first().kind == MediaKind.Video -> Glyph.Video
         action.media.size > 1 -> Glyph.Images

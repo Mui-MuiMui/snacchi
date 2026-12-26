@@ -5,7 +5,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countLabel, countsNew, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countLabel, displayUrl, notifyLabel, refreshLabel, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -157,9 +157,9 @@ function ColumnMenu({ column, onApply, onNavigate, onClose }: { column: Column; 
           <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
         ))}
       </div>
-      {countsNew(column.site) && (
+      {notifyLabel(column.site) && (
         <label className="menu-check">
-          <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
+          <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />{notifyLabel(column.site)}
         </label>
       )}
       <div className="menu-zoom" role="group" aria-label="拡大率">

@@ -8,6 +8,8 @@ pub enum MenuAction {
     /// 正規化した投稿 URL をクリップボードへ
     CopyUrl(String),
     Save(SaveSelection),
+    /// このサイトでは使えないことを示すだけ。灰色で出す
+    Unavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +21,15 @@ pub struct MenuItem {
 /// 標準メニューの先頭に足す項目。`hit` は右クリックした場所にあったメディアの index。
 /// 使えないものは出さない（画像のない投稿に「画像を保存」は出ない）
 pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
+    if !post.site.saves_media() {
+        return vec![
+            copy_url(post),
+            MenuItem {
+                label: "snacchi: 画像・動画を保存（mixi2 では使えません）",
+                action: MenuAction::Unavailable,
+            },
+        ];
+    }
     let of_kind = |kind: MediaKind| {
         post.media
             .iter()
@@ -29,10 +40,7 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
     let images = of_kind(MediaKind::Image);
     let videos = of_kind(MediaKind::Video);
 
-    let mut items = vec![MenuItem {
-        label: "snacchi: 投稿の URL をコピー",
-        action: MenuAction::CopyUrl(post.url.to_string()),
-    }];
+    let mut items = vec![copy_url(post)];
     // 1 枚だけの投稿なら、どこを右クリックしても「この画像」で迷わない
     let one_image = match (hit.filter(|i| images.contains(i)), images.as_slice()) {
         (Some(i), _) => Some(i),
@@ -61,6 +69,13 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
         });
     }
     items
+}
+
+fn copy_url(post: &PostRef) -> MenuItem {
+    MenuItem {
+        label: "snacchi: 投稿の URL をコピー",
+        action: MenuAction::CopyUrl(post.url.to_string()),
+    }
 }
 
 /// `ContextMenuRequested` の `Location`（DIP）をページの CSS ピクセルに直す。
@@ -111,6 +126,25 @@ mod tests {
         assert_eq!(
             items[0].action,
             MenuAction::CopyUrl("https://x.com/alice/status/1".into())
+        );
+    }
+
+    #[test]
+    fn a_site_that_cannot_save_says_so() {
+        let json = include_str!("../../../../adapters/fixtures/resolve/mixi2-post.json");
+        let Ok(Resolved::Found { post, .. }) = parse_resolve(SiteId::Mixi2, json) else {
+            panic!("fixture");
+        };
+        let actions: Vec<_> = items_for(&post, None)
+            .into_iter()
+            .map(|i| i.action)
+            .collect();
+        assert_eq!(
+            actions,
+            [
+                MenuAction::CopyUrl(post.url.to_string()),
+                MenuAction::Unavailable
+            ]
         );
     }
 
