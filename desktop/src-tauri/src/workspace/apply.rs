@@ -15,6 +15,7 @@ use super::{
     COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
+use crate::post_link;
 use crate::web_address::{self, WebAddress};
 
 const MAX_NAME_CHARS: usize = 64;
@@ -68,6 +69,8 @@ pub enum WorkspaceError {
     ProfileSiteMismatch,
     #[error("開けない URL です")]
     InvalidAddress,
+    #[error("このページは、最初に開くページにできません")]
+    InvalidStartPage,
     #[error("プロファイル名が空か長すぎます")]
     InvalidProfileName,
     #[error("同じ名前のプロファイルがあります")]
@@ -145,6 +148,11 @@ impl Workspace {
             }
             WorkspaceCommand::SetNotify { id, on } => {
                 self.update_column(&id, |c| set(&mut c.notify, on))
+            }
+            WorkspaceCommand::SetStartPage { id, url } => {
+                let site = self.columns[self.column_index(&id)?].site;
+                let url = url.map(|u| start_page(site, &u)).transpose()?;
+                self.update_column(&id, |c| set(&mut c.start_url, url))
             }
             WorkspaceCommand::MoveColumnToSet { id, set } => {
                 let from = self.column_index(&id)?;
@@ -289,6 +297,15 @@ impl Workspace {
         }
     }
 
+    /// 最初に開くページを選んであるカラムを、そのページに戻す。起動したときに呼ぶ
+    pub fn return_to_start_pages(&mut self) {
+        for c in &mut self.columns {
+            if let Some(start) = &c.start_url {
+                c.url = start.clone();
+            }
+        }
+    }
+
     fn add_column(
         &mut self,
         site: SiteId,
@@ -304,6 +321,7 @@ impl Workspace {
             id: ColumnId(next_id("c", self.column_ids())),
             url,
             home,
+            start_url: None,
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
@@ -418,12 +436,16 @@ impl Workspace {
             let set = set.unwrap_or_else(|| next.current_set.clone());
             match owner {
                 Owner::Usable(profile) => {
+                    let first = first_url(profile.site, home.as_deref())?;
+                    let start_url = c.start_url.map(|u| start_page(profile.site, &u));
+                    let start_url = start_url.transpose()?;
                     let column = Column {
                         id: ColumnId(id),
                         site: profile.site,
                         profile: profile.id.clone(),
-                        url: first_url(profile.site, home.as_deref())?,
+                        url: start_url.clone().unwrap_or(first),
                         home,
+                        start_url,
                         width_px,
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
@@ -451,6 +473,9 @@ impl Workspace {
                     }));
                     if let Some(home) = home {
                         json.insert("home".into(), home.into());
+                    }
+                    if let Some(start_url) = c.start_url {
+                        json.insert("start_url".into(), start_url.into());
                     }
                     if !next.has_only_the_default_set() {
                         json.insert("set".into(), set.0.into());
@@ -641,6 +666,22 @@ fn first_url(site: SiteId, home: Option<&str>) -> Result<String, WorkspaceError>
     }
 }
 
+/// 最初に開くページにする URL。そのサイトのページだけを受け取り、追跡用のパラメータは落とす。
+/// 決まりは Android 版と同じで、`adapters/fixtures/start-pages.json` で突き合わせる
+fn start_page(site: SiteId, url: &str) -> Result<String, WorkspaceError> {
+    let found = if site == SiteId::Web {
+        match web_address::parse(url) {
+            WebAddress::Web { url, .. } | WebAddress::Supported { url, .. } => Some(url),
+            WebAddress::Invalid => None,
+        }
+    } else {
+        post_link::normalize(url)
+            .filter(|(of, _)| *of == site)
+            .map(|(_, url)| url)
+    };
+    found.ok_or(WorkspaceError::InvalidStartPage)
+}
+
 /// 値が変わったら true
 fn set<T: PartialEq>(slot: &mut T, value: T) -> bool {
     if *slot == value {
@@ -795,6 +836,54 @@ mod tests {
         let id = ws.columns[0].id.clone();
         ws.set_column_url(&id, "https://example.org/notifications");
         assert_eq!(ws.columns[0].home_url(), Some("https://example.org/"));
+    }
+
+    #[test]
+    fn start_pages_shared_cases() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../adapters/fixtures/start-pages.json"
+        );
+        let cases: Vec<Value> =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(!cases.is_empty());
+        for c in cases {
+            let site = serde_json::from_value(c["site"].clone()).unwrap();
+            let got = start_page(site, c["url"].as_str().unwrap()).ok();
+            assert_eq!(got.as_deref(), c["saved"].as_str(), "{}", c["name"]);
+        }
+    }
+
+    #[test]
+    fn a_column_goes_back_to_its_start_page_until_it_is_cleared() {
+        let (mut ws, p) = ws_with_profile();
+        let c = add(&mut ws, &p);
+        let list = "https://x.com/i/lists/1";
+        let start = |url: Option<&str>| WorkspaceCommand::SetStartPage {
+            id: c.clone(),
+            url: url.map(str::to_owned),
+        };
+        ws.apply(start(Some(list))).unwrap();
+        assert_eq!(ws.columns[0].url, "https://x.com/home"); // 選んだだけでは移動しない
+        ws.set_column_url(&c, "https://x.com/a/status/1");
+        ws.apply(WorkspaceCommand::AddSet {
+            name: "b".into(),
+            copy_current: true,
+        })
+        .unwrap();
+        ws.return_to_start_pages();
+        let urls: Vec<_> = ws.columns.iter().map(|c| c.url.as_str()).collect();
+        assert_eq!(urls, [list, list]); // セットにコピーしても持っていく
+        assert_eq!(
+            ws.apply(start(Some("https://bsky.app/"))),
+            Err(WorkspaceError::InvalidStartPage)
+        );
+        assert_eq!(ws.columns[0].home_url(), Some(list));
+        ws.apply(start(None)).unwrap();
+        ws.set_column_url(&c, "https://x.com/a/status/1");
+        ws.return_to_start_pages();
+        assert_eq!(ws.columns[0].url, "https://x.com/a/status/1");
+        assert_eq!(ws.columns[0].home_url(), Some("https://x.com/home"));
     }
 
     #[test]

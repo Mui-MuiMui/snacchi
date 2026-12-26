@@ -61,6 +61,10 @@ pub struct FileColumn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub home: Option<String>,
+    /// 利用者が選んだ、最初に開くページ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_url: Option<String>,
     pub width_px: u32,
     pub zoom_percent: u32,
     pub auto_refresh_secs: Option<u32>,
@@ -136,6 +140,7 @@ impl SettingsFile {
             .map(|c| FileColumn {
                 profile: c.profile.clone(),
                 home: c.home.clone(),
+                start_url: c.start_url.clone(),
                 width_px: c.width_px,
                 zoom_percent: c.zoom_percent,
                 auto_refresh_secs: c.auto_refresh_secs,
@@ -213,6 +218,7 @@ fn kept_column(k: &KeptItem) -> FileColumn {
     FileColumn {
         profile: ProfileId(k.text("profile").into()),
         home: Some(k.text("home").to_string()).filter(|h| !h.is_empty()),
+        start_url: Some(k.text("start_url").to_string()).filter(|u| !u.is_empty()),
         width_px: number("width_px").unwrap_or(COLUMN_WIDTH_DEFAULT),
         zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
         auto_refresh_secs: number("auto_refresh_secs"),

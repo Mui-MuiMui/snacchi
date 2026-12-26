@@ -47,6 +47,7 @@ import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -185,7 +186,7 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun load(): Workspace = try {
-        store.load().also { message = it.keptNotice }
+        store.load().also { message = it.keptNotice }.atStartPages()
     } catch (_: Exception) {
         message = "設定を読み込めなかったので、初期状態で起動します"
         store.setAside()

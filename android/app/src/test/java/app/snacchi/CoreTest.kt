@@ -30,6 +30,20 @@ class CoreTest {
         assertEquals("p2", w.apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
     }
 
+    @Test fun aColumnGoesBackToItsStartPageUntilItIsCleared() {
+        val list = "https://x.com/i/lists/1"
+        fun Workspace.elsewhere() = copy(columns = columns.map { it.copy(url = "https://x.com/a/status/1") })
+        val chosen = ws().apply(Command.SetStartPage("c1", list))
+        assertEquals("https://x.com/home", chosen.columns.single().url) // 選んだだけでは移動しない
+        val copied = chosen.elsewhere().apply(Command.AddSet("b", copyCurrent = true)).atStartPages()
+        assertEquals(listOf(list, list), copied.columns.map { it.url }) // セットにコピーしても持っていく
+        assertEquals(list, copied.columns[0].homeUrl)
+        rejected { chosen.apply(Command.SetStartPage("c1", "https://bsky.app/")) }
+        val cleared = chosen.apply(Command.SetStartPage("c1", null)).elsewhere().atStartPages().columns.single()
+        assertEquals("https://x.com/a/status/1", cleared.url)
+        assertEquals("https://x.com/home", cleared.homeUrl)
+    }
+
     @Test fun badSettingsAreRejected() {
         rejected { ws().apply(Command.UpdateSettings(Settings(filenameTemplate = "{nope}"))) }
         rejected { ws().apply(Command.UpdateSettings(Settings(suspendAfterSecs = 60, discardAfterSecs = 30))) }

@@ -2,6 +2,7 @@ package app.snacchi.workspace
 
 import app.snacchi.media.TemplateException
 import app.snacchi.media.validateTemplate
+import app.snacchi.site.PostLink
 import app.snacchi.site.WebAddress
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -36,6 +37,10 @@ sealed interface Command {
 
     @Serializable @SerialName("set_notify")
     data class SetNotify(val id: String, val on: Boolean) : Command
+
+    /** `url` を、起動したときと「ホーム」で開くページにする。null なら指定をやめる */
+    @Serializable @SerialName("set_start_page")
+    data class SetStartPage(val id: String, val url: String?) : Command
 
     /** 別のセットの最後に移す */
     @Serializable @SerialName("move_column_to_set")
@@ -109,6 +114,10 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         update(cmd.id) { it.copy(autoRefreshSecs = cmd.everySecs) }
     }
     is Command.SetNotify -> update(cmd.id) { it.copy(notify = cmd.on) }
+    is Command.SetStartPage -> {
+        val url = cmd.url?.let { startPage(column(cmd.id).site, it) }
+        update(cmd.id) { it.copy(startUrl = url) }
+    }
     is Command.MoveColumnToSet -> {
         val c = column(cmd.id)
         val to = set(cmd.set).id
@@ -199,7 +208,8 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         val set = setOf[c.set] ?: next.currentSet
         next = if (usable != null) {
             if ((home == null) == (usable.home == null)) fail("カラムのサイトと最初の URL が一致しません")
-            next.copy(columns = next.columns + Column(id, usable, profile, usable.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, set))
+            val start = c.startUrl?.let { startPage(usable, it) }
+            next.copy(columns = next.columns + Column(id, usable, profile, start ?: usable.home ?: home.orEmpty(), home, start, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, set))
         } else {
             // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
             val json = buildJsonObject {
@@ -208,6 +218,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
                 put("profile", profile)
                 put("url", home.orEmpty())
                 if (home != null) put("home", home)
+                if (c.startUrl != null) put("start_url", c.startUrl)
                 put("width_px", c.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX))
                 put("zoom_percent", c.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX))
                 put("auto_refresh_secs", c.autoRefreshSecs)
@@ -287,6 +298,23 @@ fun Workspace.checked(): Workspace {
         profileSeq = lastProfileNumber,
     )
 }
+
+/** 最初に開くページにする URL。そのサイトのページだけを受け取り、追跡用のパラメータは落とす。決まりは `apply.rs` と同じ */
+internal fun startPage(site: SiteId, url: String): String {
+    val found = if (site == SiteId.Web) {
+        when (val a = WebAddress.parse(url)) {
+            is WebAddress.Web -> a.url
+            is WebAddress.Supported -> a.link.url
+            WebAddress.Invalid -> null
+        }
+    } else {
+        PostLink.normalize(url)?.takeIf { it.site == site }?.url
+    }
+    return found ?: fail("このページは、最初に開くページにできません")
+}
+
+/** 最初に開くページを選んであるカラムを、そのページに戻す。起動したときに呼ぶ */
+fun Workspace.atStartPages(): Workspace = copy(columns = columns.map { it.copy(url = it.startUrl ?: it.url) })
 
 private fun fail(message: String): Nothing = throw WorkspaceException(message)
 

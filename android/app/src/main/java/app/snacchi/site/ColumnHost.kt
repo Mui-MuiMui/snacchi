@@ -166,7 +166,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
         val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
         val away = column.notifies && hidden >= suspendAfterSecs
-        if (away && ready && isPostPage(state.url)) {
+        // 投稿のページを最初に開くページに選んでいれば、戻る先の一覧がない
+        if (away && ready && isPostPage(state.url) && !isPostPage(column.homeUrl)) {
             backToFeed(w)
             return
         }

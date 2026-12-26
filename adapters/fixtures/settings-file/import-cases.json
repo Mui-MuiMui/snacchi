@@ -1713,5 +1713,167 @@
         }
       ]
     }
+  },
+  {
+    "name": "最初に開くページも移り、そのページから開く。知らないサイトのものは、そのまま残す",
+    "ok": true,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p9",
+          "name": "mixi2",
+          "site": "web"
+        },
+        {
+          "id": "p8",
+          "name": "a",
+          "site": "newsns"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p1",
+          "start_url": "https://x.com/i/lists/1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "profile": "p9",
+          "home": "https://mixi.social/home",
+          "start_url": "https://mixi.social/communities/1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "profile": "p8",
+          "start_url": "https://newsns.example/list",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    },
+    "expected": {
+      "columns": [
+        {
+          "id": "c4",
+          "site": "x",
+          "profile": "p1",
+          "url": "https://x.com/i/lists/1",
+          "start_url": "https://x.com/i/lists/1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c5",
+          "site": "web",
+          "profile": "p4",
+          "url": "https://mixi.social/communities/1",
+          "home": "https://mixi.social/home",
+          "start_url": "https://mixi.social/communities/1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c6",
+          "site": "newsns",
+          "profile": "p5",
+          "url": "",
+          "start_url": "https://newsns.example/list",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p2",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p3",
+          "name": "bsky.app",
+          "site": "web"
+        },
+        {
+          "id": "p4",
+          "name": "mixi2",
+          "site": "web"
+        },
+        {
+          "id": "p5",
+          "name": "a",
+          "site": "newsns"
+        }
+      ],
+      "profile_seq": 5,
+      "settings": {
+        "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  },
+  {
+    "name": "最初に開くページが別のサイト",
+    "ok": false,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p1",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "start_url": "https://bsky.app/"
+        }
+      ],
+      "settings": {
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
   }
 ]

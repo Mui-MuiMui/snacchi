@@ -27,7 +27,8 @@ impl AppState {
     pub fn load(config_root: &Path) -> Self {
         let path = workspace::workspace_path(config_root);
         let (workspace, startup_notice) = match workspace::load(&path) {
-            Ok(ws) => {
+            Ok(mut ws) => {
+                ws.return_to_start_pages();
                 let notice = ws.kept_notice();
                 (ws, notice)
             }

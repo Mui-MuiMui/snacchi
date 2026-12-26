@@ -83,6 +83,7 @@ export function createMockBackend(): Backend {
       case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
+      case "set_start_page": return { ...ws, columns: cols(({ start_url: _, ...c }) => (cmd.url === null ? c : { ...c, start_url: cmd.url }), cmd.id) };
       case "move_column_to_set": return { ...ws, columns: cols((c) => ({ ...c, set: cmd.set }), cmd.id) };
       case "copy_column_to_set": return { ...ws, columns: [...ws.columns, ...ws.columns.filter((c) => c.id === cmd.id).map((c) => ({ ...c, id: `c${++seq}`, set: cmd.set }))] };
       case "add_set": {

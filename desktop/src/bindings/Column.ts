@@ -15,6 +15,11 @@ url: string,
  */
 home?: string, 
 /**
+ * 起動したときと「ホーム」で開くページ。利用者が選んだときだけ持つ。
+ * `home` を使い回さない。0.3.0 は、`SiteId::Web` でないカラムに `home` があると、設定全体を読めない
+ */
+start_url?: string, 
+/**
  * 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
  */
 width_px: number, 

@@ -1,0 +1,62 @@
+[
+  {
+    "name": "X のリスト",
+    "site": "x",
+    "url": "https://x.com/i/lists/1234567890",
+    "saved": "https://x.com/i/lists/1234567890"
+  },
+  {
+    "name": "X の検索。並び順は残し、共有で付くものは落とす",
+    "site": "x",
+    "url": "https://x.com/search?q=%E7%B5%B5&f=live&s=20",
+    "saved": "https://x.com/search?q=%E7%B5%B5&f=live"
+  },
+  {
+    "name": "Bluesky のフィード",
+    "site": "bluesky",
+    "url": "https://bsky.app/profile/bsky.app/feed/whats-hot",
+    "saved": "https://bsky.app/profile/bsky.app/feed/whats-hot"
+  },
+  {
+    "name": "Pommu のタブ",
+    "site": "pommu",
+    "url": "https://ch.dlsite.com/pommu/?tab=follow",
+    "saved": "https://ch.dlsite.com/pommu/?tab=follow"
+  },
+  {
+    "name": "URL を指定したカラム",
+    "site": "web",
+    "url": "https://example.org/a?b=1",
+    "saved": "https://example.org/a?b=1"
+  },
+  {
+    "name": "URL を指定したカラムで開いた対応サイト",
+    "site": "web",
+    "url": "https://bsky.app/notifications",
+    "saved": "https://bsky.app/notifications"
+  },
+  {
+    "name": "ほかのサイト",
+    "site": "x",
+    "url": "https://bsky.app/",
+    "saved": null
+  },
+  {
+    "name": "ログインの途中で開く、サイトの外のページ",
+    "site": "chiact",
+    "url": "https://accounts.google.com/signin",
+    "saved": null
+  },
+  {
+    "name": "Pommu の外の DLsite",
+    "site": "pommu",
+    "url": "https://ch.dlsite.com/other",
+    "saved": null
+  },
+  {
+    "name": "ページでない URL",
+    "site": "web",
+    "url": "javascript:alert(1)",
+    "saved": null
+  }
+]
