@@ -26,6 +26,7 @@ function run(command, cwd = ".", env = {}) {
 }
 
 const rust = "desktop/src-tauri";
+await run("node scripts/wording/check.mjs");
 // adapters/dist と desktop/dist は Rust が読むので、先に作る
 await run("pnpm --filter @snacchi/adapters build");
 await Promise.all([

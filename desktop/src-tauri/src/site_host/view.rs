@@ -349,7 +349,7 @@ unsafe fn configure(
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
                 move |err, _| {
                     if let Err(e) = err {
-                        notice(None, format!("アダプタを入れられませんでした（{e}）"));
+                        notice(None, format!("アダプタを読み込めませんでした（{e}）"));
                     }
                     navigate();
                     Ok(())
@@ -935,7 +935,10 @@ pub(super) fn delete_profile(profile_id: &str) {
         // WebView を 1 度も作っていないプロファイルは、フォルダを直接消す
         if let Some(dir) = env::profile_dir(profile_id) {
             if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
-                notice(None, "プロファイルのログイン情報を消せませんでした".into());
+                notice(
+                    None,
+                    "プロファイルのログイン情報を削除できませんでした".into(),
+                );
             }
         }
     }
@@ -945,7 +948,7 @@ pub(super) fn delete_profile(profile_id: &str) {
 pub(super) fn purge_stale_profile_dir(profile_id: &str) {
     if let Some(dir) = env::profile_dir(profile_id) {
         if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
-            notice(None, "古いログイン情報を消せませんでした".into());
+            notice(None, "古いログイン情報を削除できませんでした".into());
         }
     }
 }

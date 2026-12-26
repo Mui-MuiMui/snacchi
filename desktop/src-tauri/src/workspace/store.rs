@@ -11,9 +11,9 @@ use super::{clamp_column_width, clamp_zoom, Kept, Workspace, COLUMN_WIDTH_DEFAUL
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    #[error("設定ファイルを読めません: {0}")]
+    #[error("設定ファイルを読み込めません: {0}")]
     Io(#[from] std::io::Error),
-    #[error("設定ファイルの形が不正です: {0}")]
+    #[error("設定ファイルの形式が不正です: {0}")]
     Parse(#[from] serde_json::Error),
     #[error("設定ファイルの内容が矛盾しています: {0}")]
     Inconsistent(&'static str),
@@ -21,9 +21,9 @@ pub enum LoadError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
-    #[error("設定ファイルを書けません: {0}")]
+    #[error("設定ファイルに書き込めません: {0}")]
     Io(#[from] std::io::Error),
-    #[error("設定を JSON にできません: {0}")]
+    #[error("設定を JSON に変換できません: {0}")]
     Serialize(#[from] serde_json::Error),
 }
 
@@ -137,7 +137,7 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
         }
         if c.home.is_some() != c.site.home_url().is_none() {
             return Err(LoadError::Inconsistent(
-                "カラムのサイトと最初の URL が合いません",
+                "カラムのサイトと最初の URL が一致しません",
             ));
         }
         match ws.profiles.iter().find(|p| p.id == c.profile) {

@@ -58,7 +58,7 @@ fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Bool
 fun SwipeAway(notice: Any, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
     key(notice) { SwipeToDismissBox(rememberSwipeToDismissBoxState(), backgroundContent = {}, modifier, onDismiss = { onDismiss() }, content = content) }
 
-/** 保存の進み具合と、結果や失敗の知らせ。サイトの上に少しだけ重ねる */
+/** 保存の進行状況と、結果や失敗の知らせ。サイトの上に少しだけ重ねる */
 @Composable
 fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -138,7 +138,7 @@ fun SiteBody(host: ColumnHost, visible: Boolean, modifier: Modifier = Modifier) 
         // WebView が出すエラーのページを隠す
         if (host.state.reconnecting) {
             Box(Modifier.fillMaxSize().background(LocalPalette.current.surface).semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
-                Text("つなぎ直しています…", color = LocalPalette.current.textMuted, fontSize = 13.sp)
+                Text("再接続しています…", color = LocalPalette.current.textMuted, fontSize = 13.sp)
             }
         }
         if (host.state.loading || host.state.reconnecting) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -216,8 +216,8 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text("左へ移す") }
-                TextButton({ app.dispatch(Command.MoveColumn(column.id, index + 1)) }, enabled = index < last) { Text("右へ移す") }
+                TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text("左へ移動") }
+                TextButton({ app.dispatch(Command.MoveColumn(column.id, index + 1)) }, enabled = index < last) { Text("右へ移動") }
                 Spacer(Modifier.weight(1f))
                 TextButton({ onClose(); app.dispatch(Command.RemoveColumn(column.id)) }) { Text("閉じる", color = LocalPalette.current.danger) }
             }

@@ -61,7 +61,7 @@ impl Workspace {
         match self.kept.columns.len() {
             0 => None,
             n => Some(format!(
-                "この版では開けないカラムが {n} つあります。新しい版の snacchi で開けます"
+                "このバージョンでは開けないカラムが {n} 個あります。新しいバージョンの snacchi で開けます"
             )),
         }
     }

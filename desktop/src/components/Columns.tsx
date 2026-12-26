@@ -120,7 +120,7 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
             onApply={(cmd) => void apply(cmd)}
             onNavigate={(a) => navigate(c.id, a)}
           />
-          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label="幅を変える" data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
+          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label="幅を変更" data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
         </Fragment>
       ))}
     </div>

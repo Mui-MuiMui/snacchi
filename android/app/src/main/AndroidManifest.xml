@@ -41,7 +41,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="開いているページの新着を確かめる" />
+                android:value="開いているページの新着を確認する" />
         </service>
         <receiver android:name=".WakeReceiver" android:exported="false" />
         <receiver android:name=".update.UpdateReceiver" android:exported="false" />

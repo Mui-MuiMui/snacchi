@@ -63,18 +63,18 @@ fun UpdateDialogs(app: AppState, busy: Boolean) {
     when (val s = updater.state) {
         // ほかのものを開いているうちは、割り込まない
         is UpdateState.Available -> if (s.ask && !busy && app.pendingOpen == null && app.sheet == null && app.selecting == null && app.fullscreen == null) AlertDialog(
-            { updater.dismiss() }, title = { Text("新しい版 ${s.version}") }, text = { Text("更新すると、アプリを開き直します。") },
+            { updater.dismiss() }, title = { Text("新しいバージョン ${s.version}") }, text = { Text("更新すると、アプリが再起動します。") },
             confirmButton = { TextButton({ updater.start() }) { Text("更新する") } },
             dismissButton = { TextButton({ updater.postpone() }) { Text("あとで") } },
         )
         is UpdateState.Draft -> AlertDialog(
-            { updater.dismiss() }, title = { Text("書きかけの文があります") }, text = { Text("更新すると消えます。") },
+            { updater.dismiss() }, title = { Text("入力中の文章があります") }, text = { Text("更新すると消えます。") },
             confirmButton = { TextButton({ updater.loseDrafts() }) { Text("更新") } },
             dismissButton = { TextButton({ updater.dismiss() }) { Text("キャンセル") } },
         )
         is UpdateState.Failed -> AlertDialog(
             { updater.dismiss() }, title = { Text("更新できませんでした") }, text = { Text(s.message) },
-            confirmButton = { TextButton({ updater.start() }) { Text("もう一度") } },
+            confirmButton = { TextButton({ updater.start() }) { Text("再試行") } },
             dismissButton = { TextButton({ updater.dismiss() }) { Text("閉じる") } },
         )
         else -> Unit

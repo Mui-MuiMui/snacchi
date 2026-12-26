@@ -186,9 +186,9 @@ class Updater(
             try {
                 app.packageManager.packageInstaller.openSession(session).use { it.commit(result()) }
             } catch (e: IOException) {
-                fail(version, "端末に渡せませんでした（${e.message}）")
+                fail(version, "インストールを開始できませんでした（${e.message}）")
             } catch (e: SecurityException) {
-                fail(version, "端末に渡せませんでした（${e.message}）") // 時間が経って、OS が片付けていた
+                fail(version, "インストールを開始できませんでした（${e.message}）") // 時間が経って、OS が片付けていた
             }
         }
     }
@@ -208,9 +208,9 @@ class Updater(
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> state = UpdateState.Available(version) // 利用者がやめた
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> state = UpdateState.Failed(version, "入っている snacchi と署名が違います。一度アンインストールしてから入れ直してください（ログインと設定は消えます）")
-            PackageInstaller.STATUS_FAILURE_STORAGE -> state = UpdateState.Failed(version, "端末の空きが足りません")
-            else -> state = UpdateState.Failed(version, "端末がインストールを断りました（$status）")
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> state = UpdateState.Failed(version, "インストール済みの snacchi と署名が違います。一度アンインストールしてから、インストールし直してください（ログイン状態と設定は消えます）")
+            PackageInstaller.STATUS_FAILURE_STORAGE -> state = UpdateState.Failed(version, "端末の空き容量が足りません")
+            else -> state = UpdateState.Failed(version, "端末にインストールを拒否されました（$status）")
         }
     }
 

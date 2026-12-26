@@ -55,7 +55,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                         Text(folderName(s.saveRoot))
                     }
                     if (s.saveRoot.isNotEmpty()) TextButton({ app.setSaveFolder(null) }) { Text("元に戻す") }
-                    OutlinedButton({ app.pickSaveFolder() }) { Text("選ぶ") }
+                    OutlinedButton({ app.pickSaveFolder() }) { Text("選択") }
                 }
                 var template by remember(s.filenameTemplate) { mutableStateOf(s.filenameTemplate) }
                 val example = try {
@@ -65,7 +65,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 }
                 OutlinedTextField(
                     template, { template = it }, Modifier.fillMaxWidth(), label = { Text("ファイル名") }, singleLine = true, isError = example == null,
-                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: "この規則は使えません") },
+                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: "この形式は使えません") },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
                 if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text("変更する") }
@@ -144,7 +144,7 @@ private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) 
     if (deleting) {
         AlertDialog(
             onClose, title = { Text("「${profile.name}」を削除しますか？") },
-            text = { Text("このアカウントのログイン情報が消えます。" + if (used > 0) "使っているカラム $used 本も閉じます。" else "") },
+            text = { Text("このアカウントのログイン情報が消えます。" + if (used > 0) "使っているカラム $used 個も閉じます。" else "") },
             confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text("削除", color = LocalPalette.current.danger) } },
             dismissButton = { TextButton(onClose) { Text("キャンセル") } },
         )

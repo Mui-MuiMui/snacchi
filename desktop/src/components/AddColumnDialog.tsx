@@ -98,7 +98,7 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
             <label className="radio-row">
               <input type="radio" name="profile" checked={choice === NEW} onChange={() => setPicked(NEW)} />
               <span>新しいプロファイル</span>
-              <input type="text" className="text-input" aria-label="新しいプロファイルの名前" placeholder={web ? "名前（省略できます）" : "名前（例：仕事用）"} value={name} onFocus={() => setPicked(NEW)} onChange={(e) => setName(e.target.value)} />
+              <input type="text" className="text-input" aria-label="新しいプロファイルの名前" placeholder={web ? "名前（省略可）" : "名前（例：仕事用）"} value={name} onFocus={() => setPicked(NEW)} onChange={(e) => setName(e.target.value)} />
             </label>
           </div>
         </fieldset>

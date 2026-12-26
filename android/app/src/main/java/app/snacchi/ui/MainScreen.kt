@@ -115,7 +115,7 @@ fun MainScreen(app: AppState) {
         is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Choose -> ChooseColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Draft -> AlertDialog(
-            { app.pendingOpen = null }, title = { Text("書きかけの文があります") }, text = { Text("別のページを開くと消えます。") },
+            { app.pendingOpen = null }, title = { Text("入力中の文章があります") }, text = { Text("別のページを開くと消えます。") },
             confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text("開く") } },
             dismissButton = { TextButton({ app.pendingOpen = null }) { Text("キャンセル") } },
         )
@@ -125,7 +125,7 @@ fun MainScreen(app: AppState) {
         val hidden = app.workspace.kept.columns.size
         AlertDialog(
             { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（この版では開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。書きかけの文があれば消えます。") },
+            text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（このバージョンでは開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。入力中の文章があれば消えます。") },
             confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) settings = false }) { Text("入れ替える") } },
             dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
         )

@@ -35,7 +35,7 @@ pub struct FilenameVars {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TemplateError {
-    #[error("知らない変数 {{{0}}} です")]
+    #[error("不明な変数 {{{0}}} です")]
     UnknownVariable(String),
     #[error("{{ が閉じられていません")]
     Unclosed,

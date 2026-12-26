@@ -425,7 +425,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             destroy()
-            if (hiddenSince == null || column.pinned) state.error = "ページが止まりました"
+            if (hiddenSince == null || column.pinned) state.error = "ページが停止しました"
             return true
         }
     }

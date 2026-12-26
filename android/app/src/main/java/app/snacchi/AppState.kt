@@ -168,7 +168,7 @@ class AppState(private val app: Application) : HostEvents {
     private fun load(): Workspace = try {
         store.load().also { message = it.keptNotice }
     } catch (_: Exception) {
-        message = "設定を読めなかったので、新しく始めます"
+        message = "設定を読み込めなかったので、初期状態で起動します"
         store.setAside()
     }
 
@@ -394,7 +394,7 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun unreadable(host: ColumnHost) =
-        notice(host, Notice("この投稿から情報を取れませんでした。サイトの仕様が変わった可能性があります", failed = true))
+        notice(host, Notice("この投稿から情報を取得できませんでした。サイトの仕様が変わった可能性があります", failed = true))
 
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
