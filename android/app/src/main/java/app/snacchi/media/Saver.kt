@@ -34,6 +34,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** 転送先。許したホスト（サブドメインも含む）の外と、https でないものは null */
+internal fun redirectTarget(from: URL, location: String?, hosts: List<String>): URL? {
+    val to = location?.let { runCatching { URL(from, it) }.getOrNull() } ?: return null
+    return to.takeIf { it.protocol == "https" && hosts.any { h -> it.host == h || it.host.endsWith(".$h") } }
+}
+
 /** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
@@ -42,6 +48,7 @@ class Saver(private val app: Context) {
     private class SaveException(message: String) : Exception(message)
 
     private companion object {
+        const val MAX_REDIRECTS = 3
         const val UNWRITABLE = "保存先のフォルダに書けません。設定で選び直してください"
     }
 
@@ -131,17 +138,35 @@ class Saver(private val app: Context) {
         }
     }
 
-    /** リダイレクトは辿らない。Cookie を別のホストへ送らないため */
+    /** 転送は、サイトごとに決めたホストへだけついていく。Cookie と Referer は転送先に送らない */
+    private fun connect(profile: String, post: PostRef, url: String): HttpURLConnection {
+        val cookie = onMain { ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(url) }
+        var c = open(URL(url))
+        c.setRequestProperty("Referer", post.url)
+        if (cookie != null) c.setRequestProperty("Cookie", cookie)
+        repeat(MAX_REDIRECTS) {
+            val next = redirectTarget(c.url, c.getHeaderField("Location"), post.site.mediaRedirectHosts)
+            if (c.responseCode !in 300..399 || next == null) return c
+            c.disconnect()
+            c = open(next)
+        }
+        return c
+    }
+
+    private fun open(url: URL) = (url.openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        setRequestProperty("Accept-Encoding", "identity")
+    }
+
     private fun download(profile: String, post: PostRef, m: MediaRef, out: OutputStream, onProgress: (Long, Long?) -> Unit) {
-        val cookie = onMain { ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(m.url) }
-        val c = URL(m.url).openConnection() as HttpURLConnection
+        var c = connect(profile, post, m.url)
+        if (c.responseCode != 200 && m.fallbackUrl != null) {
+            c.disconnect()
+            c = connect(profile, post, m.fallbackUrl)
+        }
         try {
-            c.instanceFollowRedirects = false
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.setRequestProperty("Referer", post.url)
-            c.setRequestProperty("Accept-Encoding", "identity")
-            if (cookie != null) c.setRequestProperty("Cookie", cookie)
             if (c.responseCode != 200) throw SaveException("サーバーが ${c.responseCode} を返しました")
             val total = c.contentLengthLong.takeIf { it >= 0 }
             var got = 0L

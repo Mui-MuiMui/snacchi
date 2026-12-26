@@ -2,7 +2,7 @@
 //!
 //! - 保存先に同じ名前のファイルがあれば、何もしない（`AlreadyExists`）
 //! - `<保存先>.part` に書いてから本名へ置き換える。失敗したら `.part` を消す。やり直しても結果は同じ
-//! - リダイレクトは辿らない。Cookie を別のホストへ送らないため
+//! - 転送は、サイトごとに決めたホストへだけついていく（`redirect_hosts`）。Cookie と Referer は転送先に送らない
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -14,6 +14,7 @@ use url::Url;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(150);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_REDIRECTS: usize = 3;
 
 #[derive(Debug, Clone)]
 pub struct DownloadJob {
@@ -25,6 +26,8 @@ pub struct DownloadJob {
     pub referer: Option<String>,
     /// 取得した WebP を PNG に変えてから `dest` に置く
     pub webp_to_png: bool,
+    /// 転送についていってよいホスト（サブドメインも含む）。空なら、転送はエラー
+    pub redirect_hosts: &'static [&'static str],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +124,17 @@ fn webp_file_to_png(path: &Path) -> Result<(), DownloadError> {
         .map_err(|e| DownloadError::Convert(e.to_string()))
 }
 
+/// 転送先。許したホストの外と、`https` から外れるものは `None`
+fn redirect_target(from: &Url, location: &str, hosts: &[&str]) -> Option<Url> {
+    let to = from.join(location).ok()?;
+    let host = to.host_str()?;
+    let allowed = hosts.iter().any(|h| {
+        host.strip_suffix(h)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    });
+    (allowed && to.scheme() == from.scheme()).then_some(to)
+}
+
 /// 自分で取って `part` に書く。`on_progress(受け取った量, 全体)` は間引いて呼ぶ。最後に必ず 1 度呼ぶ
 pub fn fetch_into(
     job: &DownloadJob,
@@ -140,11 +154,22 @@ pub fn fetch_into(
     if let Some(r) = &job.referer {
         req = req.set("Referer", r);
     }
-    let resp = match req.call() {
-        Ok(r) => r,
-        Err(ureq::Error::Status(code, _)) => return Err(DownloadError::Status(code)),
-        Err(e) => return Err(DownloadError::Network(e.to_string())),
+    let call = |req: ureq::Request| match req.call() {
+        Ok(r) => Ok(r),
+        Err(ureq::Error::Status(code, _)) => Err(DownloadError::Status(code)),
+        Err(e) => Err(DownloadError::Network(e.to_string())),
     };
+    let mut resp = call(req)?;
+    let mut at = url;
+    for _ in 0..MAX_REDIRECTS {
+        let next = resp
+            .header("Location")
+            .filter(|_| (300..400).contains(&resp.status()))
+            .and_then(|to| redirect_target(&at, to, job.redirect_hosts));
+        let Some(next) = next else { break };
+        resp = call(agent.get(next.as_str()))?;
+        at = next;
+    }
     if resp.status() != 200 {
         return Err(DownloadError::Status(resp.status()));
     }
@@ -242,6 +267,7 @@ mod tests {
             cookies: None,
             referer: None,
             webp_to_png: false,
+            redirect_hosts: &[],
         }
     }
 
@@ -398,6 +424,58 @@ mod tests {
         assert_eq!(run(&moved), Err(DownloadError::Status(302)));
         assert!(!dir.join("m.jpg").exists());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn follows_redirects_only_to_the_allowed_hosts_and_without_the_cookie() {
+        let (base, seen) = serve(|path, _| match path {
+            "/a" => moved("/b"),
+            "/b" => moved("/c"),
+            "/loop" => moved("/loop"),
+            _ => ok(b"movie"),
+        });
+        let dir = tmp("redirect");
+        let mut j = job(&base, "a", dir.join("a.mp4"));
+        j.cookies = Some("auth=1".into());
+        j.referer = Some("https://bsky.app/".into());
+        j.redirect_hosts = &["127.0.0.1"];
+        run(&j).unwrap();
+        assert_eq!(fs::read(&j.dest).unwrap(), b"movie");
+        {
+            let heads = seen.lock().unwrap();
+            assert_eq!(heads.len(), 3);
+            assert!(heads[0].contains("auth=1"));
+            assert!(heads[1..]
+                .iter()
+                .all(|h| !h.contains("auth=1") && !h.contains("bsky.app")));
+        }
+        j.dest = dir.join("b.mp4");
+        j.url = base.join("loop").unwrap();
+        assert_eq!(run(&j), Err(DownloadError::Status(302)));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn moved(to: &str) -> Vec<u8> {
+        format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .into_bytes()
+    }
+
+    #[test]
+    fn redirect_targets_outside_the_allowed_hosts_are_refused() {
+        let from = Url::parse("https://bsky.social/xrpc/a").unwrap();
+        let to = |l: &str| redirect_target(&from, l, &["host.bsky.network"]).map(String::from);
+        let good = "https://a.us-east.host.bsky.network/x";
+        assert_eq!(to(good).as_deref(), Some(good));
+        for bad in [
+            "http://a.host.bsky.network/x",
+            "https://evilhost.bsky.network/x",
+            "https://host.bsky.network.evil.example/x",
+            "https://127.0.0.1/x",
+            "/same-host",
+            "file:///C:/x",
+        ] {
+            assert_eq!(to(bad), None, "{bad}");
+        }
     }
 
     #[test]

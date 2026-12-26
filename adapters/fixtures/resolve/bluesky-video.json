@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "post": {
+    "site": "bluesky",
+    "postId": "v",
+    "account": "sample.example.com",
+    "url": "https://bsky.app/profile/sample.example.com/post/v",
+    "media": [
+      {
+        "kind": "video",
+        "index": 0,
+        "mediaId": "bafyv",
+        "url": "https://bsky.social/xrpc/com.atproto.sync.getBlob?did=did:plc:sample000000000000000001&cid=bafyv",
+        "ext": "mp4"
+      }
+    ]
+  },
+  "hit": null
+}

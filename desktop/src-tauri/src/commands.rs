@@ -119,10 +119,7 @@ fn read_clipboard(app: &AppHandle) -> String {
 pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
     let text = clipboard_text(&app);
     let Some((site, url)) = post_link::find(&text) else {
-        notify(
-            &app,
-            "X・Pommu・Chiact の URL がコピーされていません".into(),
-        );
+        notify(&app, "対応サイトの URL がコピーされていません".into());
         return CopiedUrl::None;
     };
     match site_host::columns_of(site).as_slice() {

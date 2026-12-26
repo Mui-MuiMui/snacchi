@@ -17,9 +17,19 @@ enum class SiteId(
     val postHost: String,
     val mediaHosts: List<String>,
     val loginEntrances: List<LoginEntrance> = emptyList(),
+    /** `navigationHosts` のサブドメインのうち、サイトの外として扱うもの */
+    val outsideHosts: List<String> = emptyList(),
+    /** メディアの取得で、転送についていってよいホスト（サブドメインも含む） */
+    val mediaRedirectHosts: List<String> = emptyList(),
 ) {
     @SerialName("x")
     X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com")),
+
+    @SerialName("bluesky")
+    Bluesky(
+        "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social"),
+        outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com"),
+    ),
 
     @SerialName("pommu")
     Pommu(
@@ -41,11 +51,11 @@ enum class SiteId(
     /** 新着を数えられるサイトか */
     val countsNew: Boolean get() = this != Web
 
-    /** 自分では一覧を更新しないサイト。自動更新がないと新着が分からない */
-    val needsRefresh: Boolean get() = this != X
+    /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
+    val countsOwnUnread: Boolean get() = this == X || this == Bluesky
 
-    /** 数えているもの。X は、X の「通知」に付く数字をそのまま使う */
-    val countLabel: String get() = if (this == X) "通知" else "新着"
+    /** 数えているもの */
+    val countLabel: String get() = if (countsOwnUnread) "通知" else "新着"
 }
 
 /** ログインの入口。サイトのホストの外にあるが、カラムの中で開く */
@@ -76,7 +86,7 @@ data class Column(
     /** カラムを作ったときに最初に開く URL */
     val homeUrl: String get() = site.home ?: home.orEmpty()
 
-    val canNotify: Boolean get() = site.countsNew && (!site.needsRefresh || autoRefreshSecs != null)
+    val canNotify: Boolean get() = site.countsNew && (site.countsOwnUnread || autoRefreshSecs != null)
 
     /** 新着を通知するカラム。アプリが裏に回っても止めない */
     val notifies: Boolean get() = notify && canNotify

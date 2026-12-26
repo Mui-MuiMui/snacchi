@@ -455,9 +455,9 @@ mod tests {
                 profile: profile.clone(),
             })
         };
-        add("bsky.app", &web).unwrap();
+        add("example.org", &web).unwrap();
         assert_eq!(
-            add("https://bsky.app/", &x),
+            add("https://example.org/", &x),
             Err(WorkspaceError::ProfileSiteMismatch)
         );
         for bad in ["javascript:alert(1)", "https://x.com/home"] {
@@ -473,8 +473,8 @@ mod tests {
         );
         assert_eq!(ws.columns.len(), 1);
         let id = ws.columns[0].id.clone();
-        ws.set_column_url(&id, "https://bsky.app/notifications");
-        assert_eq!(ws.columns[0].home_url(), Some("https://bsky.app/"));
+        ws.set_column_url(&id, "https://example.org/notifications");
+        assert_eq!(ws.columns[0].home_url(), Some("https://example.org/"));
     }
 
     #[test]

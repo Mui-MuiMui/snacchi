@@ -4,6 +4,7 @@
 use crate::workspace::SiteId;
 
 const X: &str = include_str!("../../../../adapters/dist/x.js");
+const BLUESKY: &str = include_str!("../../../../adapters/dist/bluesky.js");
 const POMMU: &str = include_str!("../../../../adapters/dist/pommu.js");
 const CHIACT: &str = include_str!("../../../../adapters/dist/chiact.js");
 const WEB: &str = include_str!("../../../../adapters/dist/web.js");
@@ -11,6 +12,7 @@ const WEB: &str = include_str!("../../../../adapters/dist/web.js");
 pub fn script(site: SiteId) -> &'static str {
     match site {
         SiteId::X => X,
+        SiteId::Bluesky => BLUESKY,
         SiteId::Pommu => POMMU,
         SiteId::Chiact => CHIACT,
         SiteId::Web => WEB,

@@ -718,7 +718,7 @@ pub(super) fn run_scheduler(id: &ColumnId) {
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
         let actions = scheduler::due(&mut e.timer, auto, notify, ready, now);
-        if auto.is_none() && !notify && e.column.site != SiteId::X {
+        if auto.is_none() && !notify && !e.column.site.counts_own_unread() {
             e.page.new_items = 0; // オフにしたらバッジも消す
         }
         Some((wv, actions))

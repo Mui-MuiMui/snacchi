@@ -30,7 +30,7 @@ private val HTTP_URL = Regex("https?://(?:[^/\\\\?#]*@)?(\\[[^]]+]|[^/\\\\?#:@]+
 
 private fun httpUrl(s: String): HttpUrl? = HTTP_URL.matchEntire(s)?.destructured?.let { (host, path) -> HttpUrl(host, path) }
 
-private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matches(host, it) }
+private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matches(host, it) } && site.outsideHosts.none { matches(host, it) }
 
 private fun matches(host: String, base: String) = host.lowercase().let { it == base || it.endsWith(".$base") }
 
@@ -38,7 +38,7 @@ private fun matches(host: String, base: String) = host.lowercase().let { it == b
 fun outsideHost(site: SiteId, url: String): String? =
     httpUrl(url)?.host?.takeIf { !inSite(site, it) }
 
-private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
+private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|bsky\\.app/profile/[^/]+/post/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
 
 /** 1 つの投稿や画像を開いているページか。一覧なら false */
 fun isPostPage(url: String): Boolean = POST_PAGE.matches(url)

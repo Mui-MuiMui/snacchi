@@ -211,7 +211,7 @@ class AppState(private val app: Application) : HostEvents {
     fun openText(text: String) {
         val link = PostLink.find(text)
         if (link == null) {
-            message = "X・Pommu・Chiact の URL が見つかりません"
+            message = "対応サイトの URL が見つかりません"
             return
         }
         val mine = workspace.columns.filter { it.site == link.site }
@@ -392,8 +392,8 @@ class AppState(private val app: Application) : HostEvents {
         notice(host, Notice("この投稿から情報を取れませんでした。サイトの仕様が変わった可能性があります", failed = true))
 
     override fun newItems(column: Column, count: Int) {
-        // X の数字は一覧の中身ではなく、X での通知の数なので、一覧を見ていても知らせる
-        val looking = column.site != SiteId.X && foreground && (wide || currentId == column.id)
+        // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
+        val looking = !column.site.countsOwnUnread && foreground && (wide || currentId == column.id)
         if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 

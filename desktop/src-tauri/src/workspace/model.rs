@@ -9,6 +9,7 @@ use super::SettingsFile;
 #[ts(export)]
 pub enum SiteId {
     X,
+    Bluesky,
     Pommu,
     Chiact,
     /// 利用者が URL を指定したカラム。サイト専用の機能は使わない

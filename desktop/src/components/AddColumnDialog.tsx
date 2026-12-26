@@ -7,7 +7,7 @@ import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-const SITES: SiteId[] = ["x", "pommu", "chiact", "web"];
+const SITES: SiteId[] = ["x", "bluesky", "pommu", "chiact", "web"];
 const NEW = "__new__";
 
 /** `address` は、URL を指定したカラム（`web`）だけが持つ */
