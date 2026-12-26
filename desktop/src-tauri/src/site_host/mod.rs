@@ -12,6 +12,7 @@
 //! | `view` | 1 カラム分の WebView の作成・休止・破棄とイベント |
 //! | `cover` | 再読み込みの間、前の画面を重ねておく |
 //! | `context_menu`、`menu` | 右クリックからアダプタを呼び、項目を足す |
+//! | `keys` | キーボード操作 |
 //! | `policy` | リンクの行き先の振り分け（純粋） |
 
 mod adapters;
@@ -20,6 +21,7 @@ mod context_menu;
 mod cookies;
 mod cover;
 mod env;
+mod keys;
 pub mod layout;
 mod login_history;
 mod menu;
@@ -51,6 +53,7 @@ use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Worksp
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
+pub use keys::TRACK_COMPOSING_SCRIPT;
 use layout::{Placement, PxCutout, PxRect};
 pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
@@ -206,6 +209,10 @@ pub(crate) struct Host {
     pub overlay: bool,
     /// 最後に入力先だったカラム。最小化から戻したときに入力先を戻す
     pub last_focus: Option<ColumnId>,
+    /// 見えたら入力先にするカラム（`focus_column`）
+    want_focus: Option<ColumnId>,
+    /// 枠の UI の WebView
+    shell: Option<ICoreWebView2Controller>,
     next_generation: u64,
     save_failed: bool,
 }
@@ -227,6 +234,8 @@ impl Host {
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
             last_focus: None,
+            want_focus: None,
+            shell: None,
             next_generation: 0,
             save_failed: false,
         }
@@ -234,6 +243,7 @@ impl Host {
 
     pub fn focused(&mut self, id: &ColumnId) {
         self.last_focus = Some(id.clone());
+        self.want_focus = None;
     }
 
     pub fn entry(&self, id: &ColumnId) -> Option<&Entry> {
@@ -548,6 +558,21 @@ pub fn open_link(id: &ColumnId, url: String) {
     }
 }
 
+/// 再読み込みする。書きかけの文があればせずに、`confirm_reload` で利用者に確かめる（キーは押し間違えやすいため）
+pub fn reload_checked(id: &ColumnId) {
+    let id = id.clone();
+    match with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone()))) {
+        Some(wv) => view::check_draft(&wv, move |draft| {
+            if !draft {
+                navigate(&id, NavigateAction::Reload);
+            } else if let Some(app) = app() {
+                let _ = app.emit(event::CONFIRM_RELOAD, id);
+            }
+        }),
+        None => navigate(&id, NavigateAction::Reload),
+    }
+}
+
 /// 書きかけの文があるかを、開いているカラムすべてに聞く。答えは 1 カラムにつき 1 つ届く
 pub fn ask_drafts(answers: &Sender<bool>) {
     for id in ids() {
@@ -632,7 +657,50 @@ fn scroll_columns(id: &ColumnId, generation: u64, dx: f64) {
 
 /// 枠の UI がクリックされた。最小化から戻したときに、サイトへ入力先を戻さない
 pub fn shell_clicked() {
-    with(|h| h.last_focus = None);
+    with(|h| {
+        h.last_focus = None;
+        h.want_focus = None;
+    });
+}
+
+fn column_focused(app: &AppHandle, id: &ColumnId) {
+    let _ = app.emit(event::COLUMN_FOCUSED, id);
+}
+
+/// 枠の UI の WebView を受け取り、キーを受け始める
+pub fn adopt_shell(ctl: ICoreWebView2Controller) {
+    if let Err(e) = keys::listen(&ctl) {
+        notice(None, format!("キーボードショートカットを使えません（{e}）"));
+    }
+    with(|h| h.shell = Some(ctl));
+}
+
+pub fn focus_shell() {
+    shell_clicked();
+    if let Some(ctl) = with(|h| h.shell.clone()) {
+        move_focus(&ctl);
+    }
+}
+
+/// カラムを入力先にする。まだ見えていなければ、見えるまで枠の UI に置いておく（隠れた WebView に残ると、キーが届かない）
+pub fn focus_column(id: &ColumnId) {
+    let visible = with(|h| {
+        let e = h.entry(id).filter(|e| e.applied_visible)?;
+        e.view().map(|v| v.ctl.clone())
+    });
+    match visible {
+        Some(ctl) => move_focus(&ctl),
+        None => {
+            focus_shell();
+            with(|h| h.want_focus = Some(id.clone()));
+        }
+    }
+}
+
+fn move_focus(ctl: &ICoreWebView2Controller) {
+    unsafe {
+        let _ = ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
 }
 
 /// ウィンドウが前面に来た。wry は入力先を枠の UI に移すので、直前に入力先だったカラムへ戻す（architecture.md §2.2.1）
@@ -650,9 +718,7 @@ pub fn window_focused() {
         e.view().map(|v| v.ctl.clone())
     });
     if let Some(ctl) = target {
-        unsafe {
-            let _ = ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-        }
+        move_focus(&ctl);
     }
 }
 
@@ -770,6 +836,9 @@ fn reconcile_view(id: &ColumnId) {
         if let Some(v) = vis {
             let _ = ctl.SetIsVisible(v);
         }
+    }
+    if vis == Some(true) && with(|h| h.want_focus.as_ref() == Some(id)) {
+        move_focus(&ctl);
     }
 }
 

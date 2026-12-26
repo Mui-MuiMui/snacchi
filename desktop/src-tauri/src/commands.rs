@@ -110,6 +110,24 @@ pub fn shell_clicked() {
     site_host::shell_clicked();
 }
 
+/// キーでの再読み込み。書きかけの文があれば、`confirm_reload` で確かめる
+#[tauri::command]
+pub fn reload_column(column: ColumnId) {
+    site_host::reload_checked(&column);
+}
+
+/// カラムのサイトへ入力先を移す。まだ見えていなければ、見えたときに移す
+#[tauri::command]
+pub fn focus_column(column: ColumnId) {
+    site_host::focus_column(&column);
+}
+
+/// 枠の UI へ入力先を移す。サイトに入力先があるままダイアログを開くと、打った文字がサイトに入るため
+#[tauri::command]
+pub fn focus_shell() {
+    site_host::focus_shell();
+}
+
 /// 動作確認では、普段のクリップボードに触らないように、環境変数 `SNACCHI_CLIPBOARD_FILE` のファイルから読む
 #[cfg(debug_assertions)]
 fn clipboard_text(app: &AppHandle) -> String {

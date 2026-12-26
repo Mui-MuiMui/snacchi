@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { PickedSettings } from "./bindings/PickedSettings";
 import type { SettingsFile } from "./bindings/SettingsFile";
+import type { Shortcut } from "./bindings/Shortcut";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
@@ -18,7 +19,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; picked: PickedSettings } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
 
 export function App() {
   const shell = useShell();
@@ -45,6 +46,7 @@ export function App() {
     void getBackend().then((b) => b.postponeUpdate());
   };
   const updateDialog = dialog === null && update !== closedUpdate ? update : null;
+  const updateDialogOpen = updateDialog?.type === "draft" || updateDialog?.type === "failed" || (updateDialog?.type === "available" && updateDialog.ask);
 
   const theme = workspace?.settings.theme ?? "system";
   useEffect(() => applyTheme(theme), [theme]);
@@ -108,12 +110,69 @@ export function App() {
     else await importFile(picked.file);
   };
 
+  /** セットごとの、選んだカラム。まだなければ先頭を選んだことにする */
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const columnsIn = (set: string | undefined) => workspace?.columns.filter((c) => c.set === set) ?? [];
+  const activeIn = (set: string | undefined) => {
+    const all = columnsIn(set);
+    return (all.find((c) => c.id === picked[set ?? ""]) ?? all[0])?.id;
+  };
+  const active = activeIn(current);
+  const activate = (id: string) => {
+    const set = workspace?.columns.find((c) => c.id === id)?.set;
+    if (set) setPicked((p) => (p[set] === id ? p : { ...p, [set]: id }));
+  };
+  const goTo = (id: string) => {
+    activate(id);
+    jump(id);
+    void getBackend().then((b) => b.focusColumn(id));
+  };
+  const focusShell = () => void getBackend().then((b) => b.focusShell());
+
+  const onShortcut = (s: Shortcut) => {
+    if (dialog !== null || updateDialogOpen || !workspace) return;
+    const columns = columnsIn(current);
+    const step = (by: number) => {
+      const next = columns[(columns.findIndex((c) => c.id === active) + by + columns.length) % columns.length];
+      if (next) goTo(next.id);
+    };
+    switch (s.type) {
+      case "column": {
+        const c = columns[s.number - 1];
+        return c && goTo(c.id);
+      }
+      case "next_column": return step(1);
+      case "previous_column": return step(-1);
+      case "reload":
+        if (active && !settingsOpen) void getBackend().then((b) => b.reloadColumn(active));
+        return;
+      case "add_column":
+        focusShell();
+        return setDialog({ kind: "add" });
+      case "set": {
+        const set = workspace.sets[s.number - 1]?.id;
+        if (!set) return;
+        const to = activeIn(set);
+        if (to) return goTo(to);
+        setSettingsOpen(false);
+        focusShell();
+        return switchSet(set);
+      }
+      case "settings":
+        if (settingsOpen && active) return goTo(active);
+        focusShell();
+        return setSettingsOpen(!settingsOpen);
+    }
+  };
+  const handlers = useRef({ onShortcut, activate });
+  useEffect(() => { handlers.current = { onShortcut, activate }; });
+
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
     void getBackend()
-      .then((b) => Promise.all([b.listen("focus_column", jump), b.listen("confirm_open", (target) => setDialog({ kind: "open", target }))]))
+      .then((b) => Promise.all([b.listen("focus_column", jump), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id))]))
       .then((all) => {
         const u = () => all.forEach((f) => f());
         if (disposed) u();
@@ -156,7 +215,7 @@ export function App() {
         statuses={statuses}
         settingsOpen={settingsOpen}
         update={update}
-        onJump={jump}
+        onJump={(id) => { activate(id); jump(id); }}
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
@@ -164,7 +223,7 @@ export function App() {
       <div className="main">
         {!settingsOpen && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
         {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
-        <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
+        <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} active={active} onActivate={activate} />
         {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
         {(settingsOpen || columns.length === 0) && shell.globalNotice && (
           <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
@@ -184,6 +243,12 @@ export function App() {
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="入力中の文章があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "reload" && (
+        <ConfirmDialog
+          title="入力中の文章があります" text="再読み込みすると消えます。" action="再読み込み" onClose={() => { setDialog(null); goTo(dialog.column); }}
+          onConfirm={() => { setDialog(null); goTo(dialog.column); void getBackend().then((b) => b.navigate(dialog.column, { type: "reload" })); }}
+        />
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog

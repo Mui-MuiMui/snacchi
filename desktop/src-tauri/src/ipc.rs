@@ -11,7 +11,12 @@ pub mod event {
     pub const WORKSPACE_CHANGED: &str = "workspace_changed";
     pub const COLUMN_STATUS: &str = "column_status";
     pub const FOCUS_COLUMN: &str = "focus_column";
+    /// 中身は入力先になったカラムの ID
+    pub const COLUMN_FOCUSED: &str = "column_focused";
+    pub const SHORTCUT: &str = "shortcut";
     pub const CONFIRM_OPEN: &str = "confirm_open";
+    /// 中身はカラムの ID。書きかけの文があるカラムを、キーで再読み込みしてよいかを確かめる
+    pub const CONFIRM_RELOAD: &str = "confirm_reload";
     /// 中身はカラムの列を横に動かす幅（枠の UI の CSS ピクセル）
     pub const SCROLL_COLUMNS: &str = "scroll_columns";
     pub const NOTICE: &str = "notice";
@@ -91,6 +96,26 @@ pub struct ColumnStatus {
     pub logged_in: Option<bool>,
     /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
     pub load_error: Option<String>,
+}
+
+/// `shortcut` イベント。キーの割り当ては `site_host/keys.rs`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Shortcut {
+    /// 今のセットの、左から `number` 番目（1 から）
+    Column {
+        number: u32,
+    },
+    NextColumn,
+    PreviousColumn,
+    Reload,
+    AddColumn,
+    /// `number` 番目のセット（1 から）
+    Set {
+        number: u32,
+    },
+    Settings,
 }
 
 /// `open_copied_url()` の結果
