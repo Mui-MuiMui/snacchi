@@ -5,9 +5,27 @@
 //! - 新着確認：自動更新か通知がオンのカラムで、一定間隔でアダプタの `newItems()` を呼ぶ
 //! - 通知：新着の数が前回より増えたときだけ（初回の読み取りは基準にするだけ）
 
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use crate::workspace::{Column, ColumnId, ProfileId, SiteId};
+
+/// 更新の番をこれだけ見ていなければ、止まっていたとみなす（ほかのセットを出していた、PC が眠っていたなど）
+const PAUSED: Duration = Duration::from_secs(30);
+/// 止まっている間に番が過ぎたカラムを、動き出してからこの時間の中に散らす
+const CATCH_UP_MS: u32 = 60_000;
+
+/// カラムごとの更新のズレ（間隔に対する千分率）。起動するたびに乱数で決めた所から、黄金比で進める。
+/// 1 つずつ乱数にすると、たまたま重なったカラムが、間隔が同じなのでずっと重なり続ける
+fn next_phase() -> u32 {
+    static START: LazyLock<u32> =
+        LazyLock::new(|| (RandomState::new().build_hasher().finish() % 1000) as u32);
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let n = COUNT.fetch_add(1, Ordering::Relaxed) % 1000;
+    (*START + n * 618) % 1000
+}
 
 /// 新着を確かめる間隔
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
@@ -24,7 +42,14 @@ pub fn pinned(c: &Column, in_open_set: bool) -> bool {
 pub struct Timer {
     /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数え、最初からある分も知らせる
     unread: bool,
+    /// 更新のズレ（千分率）。`next_phase` で決め、カラムがある間は変えない
+    phase: u32,
+    /// 前に更新を試した時刻
     last_refresh: Option<Instant>,
+    /// 次に更新する時刻と、それを決めたときの間隔（秒）
+    next_refresh: Option<(u32, Instant)>,
+    /// 前に、更新できる状態で呼ばれた時刻
+    last_ready: Option<Instant>,
     last_check: Option<Instant>,
     /// 更新の番だったが、読んでいる途中などで見送った。次の呼び出しでまた試す
     postponed: bool,
@@ -38,6 +63,7 @@ impl Timer {
     pub fn for_site(site: SiteId) -> Self {
         Self {
             unread: site.counts_own_unread(),
+            phase: next_phase(),
             ..Self::default()
         }
     }
@@ -71,27 +97,48 @@ pub fn due(
     now: Instant,
 ) -> Vec<Action> {
     if auto_refresh_secs.is_none() && !notify && !t.unread {
-        *t = Timer::default(); // オフにしたら、次にオンにしたときは基準から取り直す
+        // オフにしたら、次にオンにしたときは基準から取り直す
+        *t = Timer {
+            phase: t.phase,
+            ..Timer::default()
+        };
         return vec![];
     }
     if !ready {
         return vec![];
     }
-    // オンにして最初に見たときを起点にする（すぐには更新しない）
+    let paused = t
+        .last_ready
+        .replace(now)
+        .is_some_and(|last| now.saturating_duration_since(last) > PAUSED);
     if auto_refresh_secs.is_none() {
-        t.last_refresh = None;
+        t.next_refresh = None;
+        t.postponed = false;
     }
     let last_check = *t.last_check.get_or_insert(now);
 
     let check_due = t.recount || now.saturating_duration_since(last_check) >= CHECK_EVERY;
     if let Some(secs) = auto_refresh_secs {
-        let last_refresh = *t.last_refresh.get_or_insert(now);
-        let due = t.postponed
-            || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
+        let shift = |ms: u32| Duration::from_millis(u64::from(ms) * u64::from(t.phase) / 1000);
+        let every = Duration::from_secs(secs.into());
+        // オンにして最初に見たときから、間隔＋ズレのあとに始める。選んだ間隔より早くは更新しない
+        let mut next = match t.next_refresh {
+            Some((of, next)) if of == secs => next,
+            _ => now + every + shift(secs.saturating_mul(1000)),
+        };
+        // 止まっている間に番が過ぎたカラムは、一斉に更新せずに散らす
+        if paused && (t.postponed || next <= now) {
+            next = now + shift(CATCH_UP_MS);
+            t.postponed = false;
+        }
+        t.next_refresh = Some((secs, next));
+        let due = t.postponed || next <= now;
         // 見送りが続いている間は、確認と更新を交互にする。数えられないページでは確認の番が続くので、確認ばかりを先にすると更新が止まる
-        let check_first = t.postponed && check_due && last_check <= last_refresh;
+        let check_first =
+            t.postponed && check_due && t.last_refresh.is_some_and(|last| last_check <= last);
         if due && !check_first {
             t.last_refresh = Some(now);
+            t.next_refresh = Some((secs, now + every));
             t.postponed = false;
             // 確認の番と重なったら更新を先にする。確認は次の呼び出しで行う（更新が短くても確認は止まらない）
             return vec![Action::Refresh];
@@ -393,6 +440,58 @@ mod tests {
         assert_eq!(
             due(&mut t, Some(60), false, true, at(t0, 59)),
             vec![Action::CheckNewItems]
+        );
+    }
+
+    /// 5 秒ごとに呼び、更新した時刻（秒）を集める
+    fn refreshes(timers: &mut [Timer], t0: Instant, from: u64, to: u64) -> Vec<(usize, u64)> {
+        let mut found = vec![];
+        for k in (from..=to).step_by(5) {
+            for (i, t) in timers.iter_mut().enumerate() {
+                if due(t, Some(60), false, true, at(t0, k)).contains(&Action::Refresh) {
+                    found.push((i, k));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn columns_with_the_same_interval_take_turns() {
+        let t0 = Instant::now();
+        let mut timers: Vec<Timer> = (0..5).map(|_| Timer::for_site(SiteId::X)).collect();
+        // カラムが 5 つでも、どの回も重ならない
+        let found = refreshes(&mut timers, t0, 0, 600);
+        let mut times: Vec<u64> = found.iter().map(|(_, k)| *k).collect();
+        times.dedup();
+        assert_eq!(times.len(), found.len(), "{found:?}");
+        for i in 0..5 {
+            let mine: Vec<u64> = found.iter().filter(|f| f.0 == i).map(|f| f.1).collect();
+            assert!((60..=120).contains(&mine[0]), "{mine:?}");
+            assert!(mine.windows(2).all(|w| w[1] - w[0] == 60), "{mine:?}"); // 間隔は選んだとおり
+        }
+        // ほかのセットを出していて、全部の番が過ぎてから戻った
+        let found = refreshes(&mut timers, t0, 6000, 6060);
+        let mut firsts: Vec<u64> = (0..5)
+            .map(|i| found.iter().find(|f| f.0 == i).unwrap().1)
+            .collect();
+        firsts.sort();
+        firsts.dedup();
+        assert_eq!(firsts.len(), 5, "{found:?}");
+    }
+
+    #[test]
+    fn changing_the_interval_starts_over() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(900), false, true, t0);
+        for k in 1..=11 {
+            let now = due(&mut t, Some(60), false, true, at(t0, 5 * k));
+            assert!(!now.contains(&Action::Refresh), "{k}");
+        }
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 65)),
+            vec![Action::Refresh]
         );
     }
 
