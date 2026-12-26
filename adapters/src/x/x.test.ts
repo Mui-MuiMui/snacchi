@@ -129,10 +129,39 @@ describe("resolveAt", () => {
     expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-video"));
   });
 
-  it("動画の要素があるのに URL がないと data_missing（見本）", () => {
+  it("動画の URL を取れていなくても、投稿の URL は返す", () => {
     document.body.innerHTML = article("u", "5", '<div data-testid="videoPlayer"><video></video></div>');
     at(document.querySelector("video"));
-    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-data-missing"));
+    expect(resolveAt(document, store, 1, 1)).toMatchObject({ ok: true, hit: null, post: { url: "https://x.com/u/status/5", media: [] } });
+  });
+
+  it("動画付きの投稿を引用した投稿：外側の投稿を返す。引用の中を押しても同じ", () => {
+    const quote = '<article><a href="/other/status/9">元</a><video></video></article>';
+    document.body.innerHTML = `<article><div>${quote}</div><a href="/u/status/5">1h</a><p id="t">x</p></article>`;
+    for (const el of [document.getElementById("t"), document.querySelector("video")]) {
+      at(el);
+      expect(resolveAt(document, store, 1, 1)).toMatchObject({ ok: true, post: { url: "https://x.com/u/status/5" } });
+    }
+  });
+
+  it("リポスト：リポストの番号のリンクしかなくても、元の投稿の URL・本文・動画を返す", () => {
+    const original = {
+      ...tweet("70", [video("13_7", [mp4(1, "v")])]),
+      core: { user_results: { result: { core: { screen_name: "author" } } } },
+    };
+    original.legacy = { ...original.legacy, full_text: "元の本文" } as typeof original.legacy;
+    for (const result of [original, { __typename: "TweetWithVisibilityResults", tweet: original }]) {
+      const s = new PostStore();
+      s.ingest(wrap({ rest_id: "71", legacy: { full_text: "RT @author: 元の…", retweeted_status_result: { result } } }));
+      document.body.innerHTML = article("reposter", "71", "<video></video>");
+      at(document.querySelector("video"));
+      expect(resolveAt(document, s, 1, 1)).toMatchObject({
+        ok: true,
+        hit: 0,
+        post: { postId: "70", account: "author", url: "https://x.com/author/status/70", media: [{ kind: "video" }] },
+      });
+      expect(textAt(document, s, 1, 1)).toBe("元の本文");
+    }
   });
 
   it("応答を取れていなくても、画面の画像から返す", () => {
