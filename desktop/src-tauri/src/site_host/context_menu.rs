@@ -57,7 +57,9 @@ pub(super) unsafe fn on_requested(
                     match parse_resolve(site, &json) {
                         Ok(Resolved::Found { post, hit }) => {
                             let items = items_for(&post, hit);
-                            if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
+                            if items.is_empty() {
+                                // 足すものがなければ、区切り線も入れない
+                            } else if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
                                 notice(
                                     Some(id.clone()),
                                     format!("メニューに項目を足せませんでした（{e}）"),
