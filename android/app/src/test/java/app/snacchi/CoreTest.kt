@@ -41,7 +41,11 @@ class CoreTest {
         assertEquals(ws(), store.load())
         f.writeText("{broken")
         assertTrue(runCatching { store.load() }.isFailure)
-        f.delete()
+        f.writeText("""{"profiles":[{"id":"p1"},{"id":"p7","name":"p""")
+        // 番号を使い直すと、残っているログイン情報が別のプロファイルのものになる
+        assertEquals("p8", store.setAside().apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
+        assertTrue(store.hasSetAside)
+        File(f.path + ".broken").delete()
     }
 
     @Test fun links() {

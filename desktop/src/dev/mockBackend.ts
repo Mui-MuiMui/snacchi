@@ -137,7 +137,7 @@ export function createMockBackend(): Backend {
     },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     exportSettings: async () => emit("notice", { column: null, message: "書き出しました：C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
-    pickSettingsFile: async () => settingsFile as SettingsFile,
+    pickSettingsFile: async () => ({ file: settingsFile as SettingsFile, opens: settingsFile.columns.length, replaces: ws.columns.length > 0 }),
     getVersion: async () => "0.1.0",
     getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),

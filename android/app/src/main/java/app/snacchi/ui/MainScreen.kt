@@ -120,11 +120,11 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
-    app.pendingImport?.let { file ->
+    app.pendingImport?.let { picked ->
         AlertDialog(
             { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) settings = false }) { Text("入れ替える") } },
+            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${picked.opens} カラムを開きます。書きかけの文があれば消えます。") },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) settings = false }) { Text("入れ替える") } },
             dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
         )
     }

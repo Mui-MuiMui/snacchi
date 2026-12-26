@@ -4,11 +4,14 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
+use serde_json::{json, Value};
 use ts_rs::TS;
 
+use super::transfer::FileSite;
 use super::{
-    clamp_column_width, clamp_zoom, Column, ColumnId, Profile, ProfileId, Settings, SettingsFile,
-    SiteId, Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+    clamp_column_width, clamp_zoom, Column, ColumnId, Kept, KeptItem, Profile, ProfileId, Settings,
+    SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT,
+    ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
 use crate::web_address::{self, WebAddress};
@@ -128,6 +131,7 @@ impl Workspace {
                     id: ProfileId(self.next_profile_id()),
                     name,
                     site,
+                    unknown: UnknownFields::new(),
                 };
                 self.profiles.push(profile.clone());
                 Ok(vec![Change::ProfileAdded { profile }])
@@ -191,7 +195,7 @@ impl Workspace {
             return Err(WorkspaceError::ProfileSiteMismatch);
         }
         let column = Column {
-            id: ColumnId(next_id("c", self.columns.iter().map(|c| c.id.0.as_str()))),
+            id: ColumnId(next_id("c", self.column_ids())),
             url,
             home,
             site,
@@ -200,6 +204,7 @@ impl Workspace {
             zoom_percent: ZOOM_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
+            unknown: UnknownFields::new(),
         };
         let index = self.columns.len() as u32;
         self.columns.push(column.clone());
@@ -209,6 +214,10 @@ impl Workspace {
     fn import(&mut self, file: SettingsFile) -> Result<Vec<Change>, WorkspaceError> {
         let mut next = Workspace {
             columns: vec![],
+            kept: Kept {
+                columns: vec![],
+                profiles: self.kept.profiles.clone(),
+            },
             ..self.clone()
         };
         let mut changes: Vec<Change> = self
@@ -218,36 +227,67 @@ impl Workspace {
             .collect();
 
         // ファイルの中の ID → この端末のプロファイル。サイトと名前が同じなら、今のログインをそのまま使う
-        let mut profiles: HashMap<ProfileId, Profile> = HashMap::new();
-        let mut listed = Workspace::default();
+        let mut profiles: HashMap<ProfileId, Owner> = HashMap::new();
+        let mut listed: Vec<(FileSite, String)> = vec![];
         for p in file.profiles {
-            let name = listed.checked_profile_name(p.site, &p.name, None)?;
-            let known = self.profiles.iter().find(|here| {
-                here.site == p.site && here.name.to_lowercase() == name.to_lowercase()
-            });
-            let profile = match known {
-                Some(here) => here.clone(),
-                None => {
-                    let profile = Profile {
-                        id: ProfileId(next.next_profile_id()),
-                        name,
-                        site: p.site,
-                    };
-                    next.profiles.push(profile.clone());
-                    changes.push(Change::ProfileAdded {
-                        profile: profile.clone(),
+            let name = trimmed_profile_name(&p.name)?;
+            let lower = name.to_lowercase();
+            let key = (p.site, lower);
+            if listed.contains(&key) {
+                return Err(WorkspaceError::DuplicateProfileName);
+            }
+            let owner = match &key {
+                (FileSite::Known(site), lower) => {
+                    let known = self
+                        .profiles
+                        .iter()
+                        .find(|here| here.site == *site && here.name.to_lowercase() == *lower);
+                    Owner::Usable(match known {
+                        Some(here) => here.clone(),
+                        None => {
+                            let profile = Profile {
+                                id: ProfileId(next.next_profile_id()),
+                                name,
+                                site: *site,
+                                unknown: UnknownFields::new(),
+                            };
+                            next.profiles.push(profile.clone());
+                            changes.push(Change::ProfileAdded {
+                                profile: profile.clone(),
+                            });
+                            profile
+                        }
+                    })
+                }
+                (FileSite::Unknown(site), lower) => {
+                    let known = self.kept.profiles.iter().find(|here| {
+                        here.text("site") == site && here.text("name").to_lowercase() == *lower
                     });
-                    profile
+                    let id = match known {
+                        Some(here) => here.text("id").to_string(),
+                        None => {
+                            let id = next.next_profile_id();
+                            next.kept.profiles.push(KeptItem {
+                                index: next.profiles.len() + next.kept.profiles.len(),
+                                json: object(json!({ "id": id, "name": name, "site": site })),
+                            });
+                            id
+                        }
+                    };
+                    Owner::Kept {
+                        id,
+                        site: site.clone(),
+                    }
                 }
             };
-            listed.profiles.push(profile.clone());
-            if profiles.insert(p.id, profile).is_some() {
+            listed.push(key);
+            if profiles.insert(p.id, owner).is_some() {
                 return Err(WorkspaceError::DuplicateProfileId);
             }
         }
 
         for (index, c) in file.columns.into_iter().enumerate() {
-            let profile = profiles
+            let owner = profiles
                 .get(&c.profile)
                 .ok_or(WorkspaceError::ProfileNotFound)?;
             // 対応サイトが増えたあとに、前の版で書き出した URL のカラムも読めるように、対応サイトの URL も受け取る
@@ -256,28 +296,51 @@ impl Workspace {
                 Some(WebAddress::Web { url, .. } | WebAddress::Supported { url, .. }) => Some(url),
                 Some(WebAddress::Invalid) => return Err(WorkspaceError::InvalidAddress),
             };
-            let url = first_url(profile.site, home.as_deref())?;
             if c.auto_refresh_secs == Some(0) {
                 return Err(WorkspaceError::InvalidRefreshInterval);
             }
             // 閉じるカラムの ID は使い回さない。WebView と通知が、前のカラムのものと混ざらないように
-            let used = self.columns.iter().chain(&next.columns);
-            let column = Column {
-                id: ColumnId(next_id("c", used.map(|c| c.id.0.as_str()))),
-                site: profile.site,
-                profile: profile.id.clone(),
-                url,
-                home,
-                width_px: clamp_column_width(c.width_px),
-                zoom_percent: clamp_zoom(c.zoom_percent),
-                auto_refresh_secs: c.auto_refresh_secs,
-                notify: c.notify,
-            };
-            next.columns.push(column.clone());
-            changes.push(Change::ColumnAdded {
-                column,
-                index: index as u32,
-            });
+            let id = next_id("c", self.column_ids().chain(next.column_ids()));
+            let width_px = clamp_column_width(c.width_px);
+            let zoom_percent = clamp_zoom(c.zoom_percent);
+            match owner {
+                Owner::Usable(profile) => {
+                    let column = Column {
+                        id: ColumnId(id),
+                        site: profile.site,
+                        profile: profile.id.clone(),
+                        url: first_url(profile.site, home.as_deref())?,
+                        home,
+                        width_px,
+                        zoom_percent,
+                        auto_refresh_secs: c.auto_refresh_secs,
+                        notify: c.notify,
+                        unknown: UnknownFields::new(),
+                    };
+                    changes.push(Change::ColumnAdded {
+                        column: column.clone(),
+                        index: next.columns.len() as u32,
+                    });
+                    next.columns.push(column);
+                }
+                Owner::Kept { id: profile, site } => {
+                    // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
+                    let mut json = object(json!({
+                        "id": id,
+                        "site": site,
+                        "profile": profile,
+                        "url": home.as_deref().unwrap_or(""),
+                        "width_px": width_px,
+                        "zoom_percent": zoom_percent,
+                        "auto_refresh_secs": c.auto_refresh_secs,
+                        "notify": c.notify,
+                    }));
+                    if let Some(home) = home {
+                        json.insert("home".into(), home.into());
+                    }
+                    next.kept.columns.push(KeptItem { index, json });
+                }
+            }
         }
 
         let s = file.settings;
@@ -289,6 +352,7 @@ impl Workspace {
             suspend_after_secs: s.suspend_after_secs,
             discard_after_secs: s.discard_after_secs,
             theme: s.theme,
+            unknown: self.settings.unknown.clone(),
         };
         validate_settings(&settings)?;
         if self.settings != settings {
@@ -336,10 +400,7 @@ impl Workspace {
         name: &str,
         except: Option<&ProfileId>,
     ) -> Result<String, WorkspaceError> {
-        let name = name.trim();
-        if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME_CHARS {
-            return Err(WorkspaceError::InvalidProfileName);
-        }
+        let name = trimmed_profile_name(name)?;
         let lower = name.to_lowercase();
         let dup = self
             .profiles
@@ -348,8 +409,33 @@ impl Workspace {
         if dup {
             return Err(WorkspaceError::DuplicateProfileName);
         }
-        Ok(name.to_string())
+        Ok(name)
     }
+}
+
+/// 読み込むファイルのプロファイルに当たる、この端末のプロファイル
+enum Owner {
+    Usable(Profile),
+    /// この版の知らないサイトのもの
+    Kept {
+        id: String,
+        site: String,
+    },
+}
+
+fn object(value: Value) -> UnknownFields {
+    match value {
+        Value::Object(map) => map,
+        _ => UnknownFields::new(),
+    }
+}
+
+fn trimmed_profile_name(name: &str) -> Result<String, WorkspaceError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME_CHARS {
+        return Err(WorkspaceError::InvalidProfileName);
+    }
+    Ok(name.to_string())
 }
 
 /// カラムが最初に開く URL。`home` は `SiteId::Web` だけが持つ
@@ -389,14 +475,40 @@ impl Workspace {
     /// 今ある ID の最大番号まで `profile_seq` を引き上げる。
     /// `profile_seq` のない古い保存ファイルを読んだときに呼ぶ
     pub fn raise_profile_seq(&mut self) {
+        let kept = self.kept.profiles.iter().map(|p| p.text("id"));
         let max = self
             .profiles
             .iter()
-            .filter_map(|p| p.id.0.strip_prefix('p')?.parse::<u32>().ok())
+            .map(|p| p.id.0.as_str())
+            .chain(kept)
+            .filter_map(profile_number)
             .max()
             .unwrap_or(0);
         self.profile_seq = self.profile_seq.max(max);
     }
+
+    /// 読めなかった設定ファイルの代わりに、空で始める。プロファイル ID は、ファイルに見える番号の次から使う。
+    /// 同じ番号を使い直すと、残っているログイン情報を、前の掃除のつもりで消してしまう
+    pub fn empty_after(unreadable: &str) -> Self {
+        Self {
+            profile_seq: unreadable
+                .split('"')
+                .filter_map(profile_number)
+                .max()
+                .unwrap_or(0),
+            ..Self::default()
+        }
+    }
+
+    /// 使われているカラム ID。知らないサイトのものも数える
+    fn column_ids(&self) -> impl Iterator<Item = &str> {
+        let kept = self.kept.columns.iter().map(|c| c.text("id"));
+        self.columns.iter().map(|c| c.id.0.as_str()).chain(kept)
+    }
+}
+
+fn profile_number(id: &str) -> Option<u32> {
+    id.strip_prefix('p')?.parse().ok()
 }
 
 /// `prefix` + 数字のうち、いま使われている最大の数の次を返す（カラム用）

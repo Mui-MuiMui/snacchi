@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::SettingsFile;
+use super::{Kept, SettingsFile};
+
+pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
 
 /// Duration は秒（`u32`）、PathBuf は文字列で持つ。TypeScript にそのまま渡せる形にするため。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -55,7 +57,6 @@ pub enum Theme {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Column {
     pub id: ColumnId,
@@ -76,6 +77,10 @@ pub struct Column {
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
+    #[serde(flatten)]
+    #[ts(skip)]
+    pub unknown: UnknownFields,
 }
 
 impl Column {
@@ -86,16 +91,18 @@ impl Column {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Profile {
     pub id: ProfileId,
     pub name: String,
     pub site: SiteId,
+    /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
+    #[serde(flatten)]
+    #[ts(skip)]
+    pub unknown: UnknownFields,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Settings {
     pub save_root: String,
@@ -104,6 +111,10 @@ pub struct Settings {
     pub suspend_after_secs: u32,
     pub discard_after_secs: u32,
     pub theme: Theme,
+    /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
+    #[serde(flatten)]
+    #[ts(skip)]
+    pub unknown: UnknownFields,
 }
 
 impl Default for Settings {
@@ -114,12 +125,12 @@ impl Default for Settings {
             suspend_after_secs: 5 * 60,
             discard_after_secs: 30 * 60,
             theme: Theme::System,
+            unknown: UnknownFields::new(),
         }
     }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Workspace {
     /// 並び順そのまま
@@ -130,6 +141,14 @@ pub struct Workspace {
     #[serde(default)]
     pub profile_seq: u32,
     pub settings: Settings,
+    /// 知らないサイトのカラムとプロファイル。UI には渡さず、`store` が保存ファイルに書き戻す
+    #[serde(skip)]
+    #[ts(skip)]
+    pub kept: Kept,
+    /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
+    #[serde(flatten)]
+    #[ts(skip)]
+    pub unknown: UnknownFields,
 }
 
 /// 枠の UI からの命令。ワークスペースを変える手段はこれだけ

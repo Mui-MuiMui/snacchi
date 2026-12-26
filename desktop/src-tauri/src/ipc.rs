@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::workspace::{ColumnId, SiteId};
+use crate::workspace::{ColumnId, SettingsFile, SiteId};
 
 /// Rust → UI のイベント名
 pub mod event {
@@ -106,6 +106,17 @@ pub enum CopiedUrl {
     Choose { site: SiteId, url: String },
     /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
     Opening,
+}
+
+/// `pick_settings_file()` の結果。選んだファイルを適用できることは確かめてある
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PickedSettings {
+    pub file: SettingsFile,
+    /// 開くカラムの数。この版の知らないサイトのものは開けないので数えない
+    pub opens: u32,
+    /// 今のカラムと入れ替わる。この版の知らないサイトのものしかなくても、確かめてから入れ替える
+    pub replaces: bool,
 }
 
 /// `confirm_open` イベント。書きかけの文があるカラムで開いてよいかを、利用者に確かめる

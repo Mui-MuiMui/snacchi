@@ -1,0 +1,993 @@
+[
+  {
+    "name": "読んで書き戻しても、何も失わない",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 2,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    },
+    "commands": [],
+    "visible": [
+      "c2",
+      "c3"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    }
+  },
+  {
+    "name": "足したものの ID が、知らないものと重ならない",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 2,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "type": "create_profile",
+        "site": "x",
+        "name": "サブ"
+      },
+      {
+        "type": "add_column",
+        "site": "x",
+        "profile": "p5"
+      }
+    ],
+    "visible": [
+      "c2",
+      "c3",
+      "c6"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c6",
+          "site": "x",
+          "profile": "p5",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        },
+        {
+          "id": "p5",
+          "name": "サブ",
+          "site": "x"
+        }
+      ],
+      "profile_seq": 5,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    }
+  },
+  {
+    "name": "使えるものを消しても、知らないものは残る",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 2,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "type": "delete_profile",
+        "id": "p2"
+      }
+    ],
+    "visible": [
+      "c3"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    }
+  },
+  {
+    "name": "変えたカラムの、知らない項目も残る",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 2,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "type": "set_column_width",
+        "id": "c2",
+        "width_px": 400
+      }
+    ],
+    "visible": [
+      "c2",
+      "c3"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 400,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    }
+  },
+  {
+    "name": "並べ替えても、知らないカラムの位置は変わらない",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 2,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "type": "move_column",
+        "id": "c3",
+        "to": 0
+      }
+    ],
+    "visible": [
+      "c3",
+      "c2"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "future_a",
+          "profile": "p1",
+          "url": "https://a.example/tl",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "feed": "following"
+        },
+        {
+          "id": "c3",
+          "site": "pommu",
+          "profile": "p3",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c5",
+          "site": "future_b",
+          "profile": "p4",
+          "url": "https://b.example/",
+          "width_px": 500,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        },
+        {
+          "id": "c2",
+          "site": "x",
+          "profile": "p2",
+          "url": "https://x.com/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "color": "red"
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "本アカ",
+          "site": "future_a"
+        },
+        {
+          "id": "p2",
+          "name": "本アカ",
+          "site": "x",
+          "icon": "a.png"
+        },
+        {
+          "id": "p3",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p4",
+          "name": "b",
+          "site": "future_b",
+          "server": {
+            "host": "b.example"
+          }
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system",
+        "language": "ja"
+      },
+      "tabs": [
+        {
+          "name": "朝"
+        }
+      ]
+    }
+  },
+  {
+    "name": "対応した版で開くと、空の URL は最初の URL になる",
+    "input": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "pommu",
+          "profile": "p1",
+          "url": "",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "a",
+          "site": "pommu"
+        }
+      ],
+      "profile_seq": 1,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    },
+    "commands": [],
+    "visible": [
+      "c1"
+    ],
+    "saved": {
+      "columns": [
+        {
+          "id": "c1",
+          "site": "pommu",
+          "profile": "p1",
+          "url": "https://ch.dlsite.com/pommu/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "a",
+          "site": "pommu"
+        }
+      ],
+      "profile_seq": 1,
+      "settings": {
+        "save_root": "",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 300,
+        "discard_after_secs": 1800,
+        "theme": "system"
+      }
+    }
+  }
+]

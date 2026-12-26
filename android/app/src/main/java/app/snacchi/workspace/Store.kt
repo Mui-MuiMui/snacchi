@@ -15,19 +15,24 @@ val WorkspaceJson = Json {
 /** `workspace.json` の読み書き。一時ファイルに書いてから置き換えるので、途中で落ちても壊れない */
 class Store(private val file: File) {
     /** ファイルがなければ空。壊れていれば例外（上書きして消さないため、呼ぶ側で退避する） */
-    fun load(): Workspace = if (file.exists()) WorkspaceJson.decodeFromString<Workspace>(file.readText()).checked() else Workspace()
+    fun load(): Workspace = if (file.exists()) workspaceFrom(Json.parseToJsonElement(file.readText())) else Workspace()
 
     fun save(ws: Workspace) {
         val tmp = File(file.path + ".tmp")
         FileOutputStream(tmp).use {
-            it.write(WorkspaceJson.encodeToString(Workspace.serializer(), ws).toByteArray())
+            it.write(WorkspaceJson.encodeToString(ws.toFile()).toByteArray())
             it.fd.sync()
         }
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
-    /** 読めなかったファイルを残しておく */
-    fun setAside() {
-        file.renameTo(File(file.path + ".broken"))
+    /** 読めなかったファイルを残しておき、代わりに使う空のものを返す */
+    fun setAside(): Workspace {
+        val text = runCatching { file.readText() }.getOrDefault("")
+        file.renameTo(generateSequence(0) { it + 1 }.map { File(file.path + ".broken" + if (it == 0) "" else it) }.first { !it.exists() })
+        return emptyWorkspaceAfter(text)
     }
+
+    /** 読めなかったファイルを残してあるか。中のプロファイルのログイン情報は、まだ要るかもしれない */
+    val hasSetAside: Boolean get() = File(file.path + ".broken").exists()
 }
