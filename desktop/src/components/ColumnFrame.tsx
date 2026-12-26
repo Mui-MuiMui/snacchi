@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Column } from "../bindings/Column";
+import type { ColumnSet } from "../bindings/ColumnSet";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
@@ -12,6 +13,8 @@ import { SiteMark } from "./SiteMark";
 type Props = {
   column: Column;
   profileName: string;
+  /** このカラムを移動・コピーできるセット */
+  otherSets?: ColumnSet[];
   status: ColumnStatus | undefined;
   notice?: Notice;
   onCloseNotice?: () => void;
@@ -35,7 +38,7 @@ const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "未ログイン" };
 
-export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
+export function ColumnFrame({ column, profileName, otherSets = [], status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(column.site, status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   const url = status?.url || column.url;
@@ -82,7 +85,7 @@ export function ColumnFrame({ column, profileName, status, notice, onCloseNotice
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label="読み込み中" />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -128,7 +131,7 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, onApply, onNavigate, onClose }: { column: Column; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+function ColumnMenu({ column, otherSets, onApply, onNavigate, onClose }: { column: Column; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
   const { home } = column;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -168,6 +171,21 @@ function ColumnMenu({ column, onApply, onNavigate, onClose }: { column: Column; 
         <button type="button" aria-label="100% に戻す" onClick={() => zoom(100 - column.zoom_percent)}>{column.zoom_percent}%</button>
         <button type="button" aria-label="拡大" disabled={column.zoom_percent >= ZOOM.max} onClick={() => zoom(ZOOM.step)}>＋</button>
       </div>
+      {otherSets.length > 0 && (
+        <>
+          <hr />
+          <div className="menu-label">ほかのセット</div>
+          <div className="menu-sets">
+            {otherSets.map((s) => (
+              <div key={s.id} className="menu-set" role="group" aria-label={s.name}>
+                <span title={s.name}>{s.name}</span>
+                <button type="button" role="menuitem" aria-label={`${s.name} に移動`} onClick={() => { onClose(); onApply({ type: "move_column_to_set", id: column.id, set: s.id }); }}>移動</button>
+                <button type="button" role="menuitem" aria-label={`${s.name} にコピー`} onClick={() => { onClose(); onApply({ type: "copy_column_to_set", id: column.id, set: s.id }); }}>コピー</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <hr />
       {home && <button className="menu-item" type="button" role="menuitem" onClick={() => { onClose(); onNavigate({ type: "open", url: home }); }}>ホーム</button>}
       <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}>このカラムを閉じる</button>

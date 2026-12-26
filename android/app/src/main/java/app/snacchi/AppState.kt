@@ -35,6 +35,7 @@ import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
+import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
@@ -322,6 +323,16 @@ class AppState(private val app: Application) : HostEvents {
     override fun inUse(column: Column): Boolean = currentId == column.id
 
     override fun inCurrentSet(column: Column): Boolean = column.set == workspace.currentSet
+
+    override fun notifies(column: Column): Boolean = workspace.notifies(column)
+
+    fun moveToSet(column: Column, set: ColumnSet) {
+        if (dispatch(Command.MoveColumnToSet(column.id, set.id))) message = "「${set.name}」に移動しました"
+    }
+
+    fun copyToSet(column: Column, set: ColumnSet) {
+        if (dispatch(Command.CopyColumnToSet(column.id, set.id))) message = "「${set.name}」にコピーしました"
+    }
 
     /** 作り直しのときは、新しい画面がもう使っているので触らない */
     fun activityDestroyed(activity: MainActivity) {

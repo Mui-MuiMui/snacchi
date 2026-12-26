@@ -725,8 +725,9 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     let job = with(|h| {
         let now = std::time::Instant::now();
         let in_current_set = h.in_current_set(id);
+        let notify = h.notifies(id);
         let e = h.entry_mut(id)?;
-        let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
+        let auto = e.column.auto_refresh_secs;
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
             && (in_current_set || notify)
@@ -817,11 +818,11 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     return Ok(());
                 };
                 let seen = with(|h| {
+                    let notify = h.notifies(&id);
                     let e = h.entry_mut(&id)?;
                     if !e.view().is_some_and(|v| v.generation == generation) {
                         return None;
                     }
-                    let notify = e.column.notify;
                     let o = scheduler::observe(&mut e.timer, count, notify);
                     e.page.new_items = o.count;
                     Some((o, e.column.site))

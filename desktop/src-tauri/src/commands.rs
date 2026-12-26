@@ -51,11 +51,21 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
 /// 命令を適用して、WebView と枠の UI に知らせる。UI からの命令と、サイトの上の操作（拡大率）の両方が通る
 pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> Result<(), String> {
     let importing = matches!(cmd, WorkspaceCommand::Import { .. });
+    let sent = match &cmd {
+        WorkspaceCommand::MoveColumnToSet { set, .. } => Some((set.clone(), "移動")),
+        WorkspaceCommand::CopyColumnToSet { set, .. } => Some((set.clone(), "コピー")),
+        _ => None,
+    };
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);
             if !changes.is_empty() {
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
+            }
+            if let Some((set, did)) = sent.filter(|_| !changes.is_empty()) {
+                if let Some(set) = workspace.sets.iter().find(|s| s.id == set) {
+                    notify(app, format!("「{}」に{did}しました", set.name));
+                }
             }
             if let Some(message) = workspace.kept_notice().filter(|_| importing) {
                 notify(app, message);

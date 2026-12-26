@@ -40,6 +40,9 @@ interface HostEvents {
 
     /** 画面に出しているセットのカラムか */
     fun inCurrentSet(column: Column): Boolean
+
+    /** 新着を通知するカラムか。アプリが裏に回っても止めない */
+    fun notifies(column: Column): Boolean
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
@@ -77,11 +80,13 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private val reconnect = Reconnect()
     private val retry = Runnable { web?.reload() }
 
+    private val notifies: Boolean get() = events.notifies(column)
+
     /**
      * アプリが表にある間、見えていなくても動かし続けるか。通知するカラムは、別のセットを出していても続ける。
      * 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
      */
-    private val keepsRunning: Boolean get() = column.notifies || (column.pinned && events.inCurrentSet(column))
+    private val keepsRunning: Boolean get() = notifies || (column.pinned && events.inCurrentSet(column))
 
     fun update(column: Column) {
         this.column = column
@@ -154,7 +159,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
     fun tick(now: Long, foreground: Boolean, suspendAfterSecs: Int, discardAfterSecs: Int) {
         val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
-        if (column.notifies || (keepsRunning && foreground)) {
+        if (notifies || (keepsRunning && foreground)) {
             open()
             resume()
         } else {
@@ -165,12 +170,12 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         val w = web ?: return
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
         val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
-        val away = column.notifies && hidden >= suspendAfterSecs
+        val away = notifies && hidden >= suspendAfterSecs
         if (away && ready && w.canGoBack() && isPostPage(state.url)) {
             backToFeed(w)
             return
         }
-        when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
+        when (scheduler.due(column.autoRefreshSecs, notifies, ready, now)) {
             Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
@@ -192,14 +197,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             val before = state.newItems
             state.newItems = n
             if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
-            if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
+            if (scheduler.observe(n, notifies)) events.newItems(column, n)
             if (n == 0 && column.site.countsOwnUnread) events.allRead(column)
         }
     }
 
     /** アプリが裏に回ったとき。新着を通知しないカラムは止める */
     fun appHidden() {
-        if (!column.notifies) pause()
+        if (!notifies) pause()
     }
 
     /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
@@ -380,7 +385,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         /** 隠れたと知ったページは、タイマーを間引かれ、描画も新着の取得も止まる。通知するカラムは、見えていることにする */
         override fun onWindowVisibilityChanged(visibility: Int) =
-            super.onWindowVisibilityChanged(if (column.notifies) View.VISIBLE else visibility)
+            super.onWindowVisibilityChanged(if (notifies) View.VISIBLE else visibility)
 
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
             super.onSizeChanged(w, h, ow, oh)

@@ -83,7 +83,13 @@ export function createMockBackend(): Backend {
       case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
-      case "add_set": return { ...ws, sets: [...ws.sets, { id: `s${++seq}`, name: cmd.name }], current_set: `s${seq}` };
+      case "move_column_to_set": return { ...ws, columns: cols((c) => ({ ...c, set: cmd.set }), cmd.id) };
+      case "copy_column_to_set": return { ...ws, columns: [...ws.columns, ...ws.columns.filter((c) => c.id === cmd.id).map((c) => ({ ...c, id: `c${++seq}`, set: cmd.set }))] };
+      case "add_set": {
+        const id = `s${++seq}`;
+        const copies = cmd.copy_current ? ws.columns.filter((c) => c.set === ws.current_set).map((c) => ({ ...c, id: `c${++seq}`, set: id })) : [];
+        return { ...ws, sets: [...ws.sets, { id, name: cmd.name }], current_set: id, columns: [...ws.columns, ...copies] };
+      }
       case "rename_set": return { ...ws, sets: ws.sets.map((s) => (s.id === cmd.id ? { ...s, name: cmd.name } : s)) };
       case "move_set": {
         const list = ws.sets.filter((s) => s.id !== cmd.id);

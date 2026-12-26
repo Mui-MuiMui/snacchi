@@ -144,16 +144,42 @@ impl Workspace {
             WorkspaceCommand::SetNotify { id, on } => {
                 self.update_column(&id, |c| set(&mut c.notify, on))
             }
-            WorkspaceCommand::AddSet { name } => {
+            WorkspaceCommand::MoveColumnToSet { id, set } => {
+                let from = self.column_index(&id)?;
+                self.set_index(&set)?;
+                if self.columns[from].set == set {
+                    return Ok(vec![]);
+                }
+                let mut column = self.columns.remove(from);
+                column.set = set;
+                self.columns.push(column.clone());
+                let mut changes = vec![Change::ColumnUpdated { column }];
+                changes.extend(self.sets_updated());
+                Ok(changes)
+            }
+            WorkspaceCommand::CopyColumnToSet { id, set } => {
+                let from = self.column_index(&id)?;
+                self.set_index(&set)?;
+                Ok(vec![self.copy_column(from, set)])
+            }
+            WorkspaceCommand::AddSet { name, copy_current } => {
                 let name = self.checked_set_name(&name, None)?;
+                let copied = (0..self.columns.len())
+                    .filter(|&i| copy_current && self.columns[i].set == self.current_set)
+                    .collect::<Vec<_>>();
                 let id = SetId(next_id("s", self.set_ids()));
                 self.sets.push(ColumnSet {
                     id: id.clone(),
                     name,
                     unknown: UnknownFields::new(),
                 });
-                self.current_set = id;
-                Ok(self.sets_updated())
+                self.current_set = id.clone();
+                let mut changes: Vec<Change> = copied
+                    .into_iter()
+                    .map(|i| self.copy_column(i, id.clone()))
+                    .collect();
+                changes.extend(self.sets_updated());
+                Ok(changes)
             }
             WorkspaceCommand::RenameSet { id, name } => {
                 let i = self.set_index(&id)?;
@@ -455,6 +481,17 @@ impl Workspace {
         Ok(changes)
     }
 
+    fn copy_column(&mut self, from: usize, set: SetId) -> Change {
+        let column = Column {
+            id: ColumnId(next_id("c", self.column_ids())),
+            set,
+            ..self.columns[from].clone()
+        };
+        let index = self.columns.len() as u32;
+        self.columns.push(column.clone());
+        Change::ColumnAdded { column, index }
+    }
+
     fn sets_updated(&self) -> Vec<Change> {
         vec![Change::SetsUpdated {
             current: self.current_set.clone(),
@@ -579,7 +616,10 @@ fn imported_sets(
     };
     let mut set_of = HashMap::new();
     for s in listed {
-        next.apply(WorkspaceCommand::AddSet { name: s.name })?;
+        next.apply(WorkspaceCommand::AddSet {
+            name: s.name,
+            copy_current: false,
+        })?;
         if set_of.insert(s.id, next.current_set.clone()).is_some() {
             return Err(WorkspaceError::DuplicateSetId);
         }
@@ -1020,8 +1060,11 @@ mod tests {
     }
 
     fn add_set(ws: &mut Workspace, name: &str) -> SetId {
-        ws.apply(WorkspaceCommand::AddSet { name: name.into() })
-            .unwrap();
+        ws.apply(WorkspaceCommand::AddSet {
+            name: name.into(),
+            copy_current: false,
+        })
+        .unwrap();
         ws.current_set.clone()
     }
 
@@ -1053,6 +1096,108 @@ mod tests {
             id: SetId("s9".into()),
         };
         assert_eq!(ws.apply(ghost), Err(WorkspaceError::SetNotFound));
+    }
+
+    #[test]
+    fn a_column_moves_to_the_end_of_another_set_as_itself() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        let second = add_set(&mut ws, "交流用");
+        let b = add(&mut ws, &p);
+        let to = |id: &ColumnId, set: &SetId| WorkspaceCommand::MoveColumnToSet {
+            id: id.clone(),
+            set: set.clone(),
+        };
+        let changes = ws.apply(to(&a, &second)).unwrap();
+        assert!(!changes
+            .iter()
+            .any(|c| matches!(c, Change::ColumnRemoved { .. } | Change::ColumnAdded { .. })));
+        let ids: Vec<_> = ws.columns.iter().map(|c| c.id.clone()).collect();
+        assert_eq!(ids, [b, a.clone()]);
+        assert!(ws.columns.iter().all(|c| c.set == second));
+        assert_eq!(ws.apply(to(&a, &second)).unwrap(), vec![]);
+        ws.apply(to(&a, &first)).unwrap();
+        assert_eq!(
+            ws.apply(to(&a, &SetId("s9".into()))),
+            Err(WorkspaceError::SetNotFound)
+        );
+    }
+
+    #[test]
+    fn a_copied_column_keeps_its_settings_and_the_original() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let first = ws.current_set.clone();
+        ws.apply(WorkspaceCommand::SetColumnZoom {
+            id: a.clone(),
+            percent: 150,
+        })
+        .unwrap();
+        ws.apply(WorkspaceCommand::AddSet {
+            name: "写し".into(),
+            copy_current: true,
+        })
+        .unwrap();
+        let copy = &ws.columns[1];
+        assert_ne!(copy.id, a);
+        assert_eq!((copy.zoom_percent, &copy.profile), (150, &p));
+        assert_eq!((&ws.columns[0].set, &copy.set), (&first, &ws.current_set));
+        let id = copy.id.clone();
+        ws.apply(WorkspaceCommand::CopyColumnToSet { id, set: first })
+            .unwrap();
+        assert_eq!(ws.columns.len(), 3);
+    }
+
+    #[test]
+    fn copies_of_a_column_notify_only_once() {
+        let (mut ws, p) = ws_with_profile();
+        let a = add(&mut ws, &p);
+        let on = WorkspaceCommand::SetNotify { id: a, on: true };
+        ws.apply(on).unwrap();
+        ws.apply(WorkspaceCommand::AddSet {
+            name: "写し".into(),
+            copy_current: true,
+        })
+        .unwrap();
+        let who = |ws: &Workspace| -> Vec<bool> {
+            let of = |c| crate::workspace::notifies(c, ws.columns.iter());
+            ws.columns.iter().map(of).collect()
+        };
+        assert_eq!(who(&ws), [true, false]);
+        // 未読の数はアカウントに 1 つなので、別のページを開いていても同じ
+        let copy = ws.columns[1].id.clone();
+        ws.set_column_url(&copy, "https://x.com/notifications");
+        assert_eq!(who(&ws), [true, false]);
+        // 短い間隔で確かめるほうが知らせる
+        ws.apply(WorkspaceCommand::SetAutoRefresh {
+            id: copy.clone(),
+            every_secs: Some(60),
+        })
+        .unwrap();
+        assert_eq!(who(&ws), [false, true]);
+        // 知らせていたカラムを閉じたら、残ったほうが引き継ぐ
+        ws.apply(WorkspaceCommand::RemoveColumn { id: copy })
+            .unwrap();
+        assert_eq!(who(&ws), [true]);
+        // 一覧の投稿を数えるサイトでは、ページが違えば別の新着
+        for c in 0..2 {
+            let mut c = Column {
+                id: ColumnId(format!("p{c}")),
+                site: SiteId::Pommu,
+                url: format!("https://ch.dlsite.com/pommu/{c}"),
+                auto_refresh_secs: Some(60),
+                ..ws.columns[0].clone()
+            };
+            c.notify = true;
+            ws.columns.push(c);
+        }
+        assert_eq!(who(&ws), [true, true, true]);
+        ws.columns[2].url = ws.columns[1].url.clone();
+        assert_eq!(who(&ws), [true, true, false]);
+        // 自動更新がなく新着を数えられないカラムには、任せない
+        ws.columns[1].auto_refresh_secs = None;
+        assert!(who(&ws)[2]);
     }
 
     #[test]

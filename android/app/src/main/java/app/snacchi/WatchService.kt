@@ -53,7 +53,7 @@ class WatchService : Service() {
 
         /** 次に起こす時刻を決める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある */
         fun scheduleWake(context: Context) {
-            val every = context.appState.workspace.columns.filter { it.notifies }.minOfOrNull { it.autoRefreshSecs ?: 300 } ?: return
+            val every = context.appState.workspace.let { ws -> ws.columns.filter(ws::notifies) }.minOfOrNull { it.autoRefreshSecs ?: 300 } ?: return
             // OS は、頼んだ時間の最大 75% まで遅らせる。いちばん遅れても間隔に収まるように、早めに頼む
             val wait = every * 1000L * 4 / 7
             context.getSystemService(AlarmManager::class.java)

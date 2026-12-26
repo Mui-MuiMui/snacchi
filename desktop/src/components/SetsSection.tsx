@@ -9,8 +9,9 @@ import { IconDown, IconUp } from "./Icons";
 /** 設定の「カラムのセット」。追加、名前の変更、並べ替え、削除 */
 export function SetsSection({ workspace, onApply }: { workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void }) {
   const { sets, columns } = workspace;
-  /** 名前を入力しているセットの ID。`new` は、これから追加するもの */
+  /** 名前を入力しているセットの ID。`new` は、これから追加するもの、`copy` は、今のセットをコピーして追加するもの */
   const [editing, setEditing] = useState<string | null>(null);
+  const adding = editing === "new" || editing === "copy";
   const [deleting, setDeleting] = useState<ColumnSet | null>(null);
   const count = (id: string) => columns.filter((c) => c.set === id).length;
   const closing = deleting ? count(deleting.id) : 0;
@@ -37,13 +38,18 @@ export function SetsSection({ workspace, onApply }: { workspace: Workspace; onAp
             {sets.length > 1 && <button type="button" className="secondary" onClick={() => setDeleting(s)}>削除</button>}
           </li>
         ))}
-        {editing === "new" && (
+        {adding && (
           <li className="profile-row">
-            <NameInput initial={freeName(`セット ${sets.length + 1}`, sets)} onDone={(name) => { setEditing(null); if (name) onApply({ type: "add_set", name }); }} />
+            <NameInput initial={freeName(`セット ${sets.length + 1}`, sets)} onDone={(name) => { setEditing(null); if (name) onApply({ type: "add_set", name, copy_current: editing === "copy" }); }} />
           </li>
         )}
       </ul>
-      {editing !== "new" && <button type="button" className="secondary set-add" onClick={() => setEditing("new")}>セットを追加</button>}
+      {!adding && (
+        <div className="chips">
+          <button type="button" className="secondary" onClick={() => setEditing("new")}>セットを追加</button>
+          {count(workspace.current_set) > 0 && <button type="button" className="secondary" onClick={() => setEditing("copy")}>「<span className="set-name">{sets.find((s) => s.id === workspace.current_set)?.name}</span>」をコピーして追加</button>}
+        </div>
+      )}
       {deleting && (
         <ConfirmDialog
           title={`「${deleting.name}」を削除しますか？`} text={closing ? `このセットの ${closing} カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。` : undefined} action="削除"
