@@ -19,6 +19,7 @@ const item = (index: number, body: string, media = "") => `<div data-index="${in
 const give = (index: number, data: unknown): void => {
   Object.assign(document.querySelector(`[data-item-index="${index}"]`)!, { __reactProps$abc: { item: data } });
 };
+const data = (over: object = {}) => ({ post_id: 100, post_title: "", post_main_text: "一行目\n二行目", repost_id: 0, repost_user_id: 0, tags: [{ id: 5, pivot: { post_id: 100 } }], ...over });
 const at = (selector: string): void => {
   document.elementFromPoint = () => document.querySelector(selector);
 };
@@ -30,10 +31,10 @@ beforeEach(() => window.history.pushState({}, "", "/home"));
 describe("一覧", () => {
   beforeEach(() => {
     document.body.innerHTML = item(0, "一行目<br>二行目", picture("01") + picture("02", "jpg")) + `<div data-item-index="1"><div id="ad"><iframe></iframe></div></div>` + item(2, "別の投稿");
-    give(0, { id: 7, type: "post", post: { id: 100, user: { id: 419, name: "名前" }, main_text: "一行目\n二行目", files: [{ id: 5 }] } });
+    give(0, data());
   });
 
-  it("番号は、画面の本文と同じ文を持つ記録から取る。画像の上でも、画像は渡さない", () => {
+  it("番号は、画面と同じ文を持つデータの post_id。画像の上でも、画像は渡さない", () => {
     for (const s of ["#frame-02", '[data-body="0"]']) {
       at(s);
       expect(resolve()).toEqual(fixture);
@@ -42,8 +43,8 @@ describe("一覧", () => {
   });
 
   it("番号が分からなければ URL は null。本文は使える", () => {
-    for (const data of [null, { id: 7 }, { id: 7, post: { id: 100, main_text: "違う文" } }]) {
-      give(0, data);
+    for (const d of [null, { id: 100 }, data({ post_id: "x" }), data({ post_id: 0 }), data({ post_main_text: "違う文" })]) {
+      give(0, d);
       at("#frame-01");
       expect(resolve()).toMatchObject({ ok: true, post: { url: null, media: [] } });
       expect(textAt(document, 0, 0)).toBe("一行目\n二行目");
@@ -52,10 +53,36 @@ describe("一覧", () => {
 
   it("本文の中の部品は文字を残し、番号はその手前の文で探す", () => {
     document.body.innerHTML = item(0, `こんにちは<br><button>${icon}<span>相手</span></button>さん`);
-    give(0, { id: 100, main_text: "こんにちは\n[[user:1]]さん" });
+    give(0, data({ post_main_text: "こんにちは\n[[user:1]]さん" }));
     at('[data-body="0"]');
     expect(textAt(document, 0, 0)).toBe("こんにちは\n相手さん");
     expect(resolve()).toMatchObject({ post: { postId: "100", media: [] } });
+  });
+
+  it("リポストは、画面の文と合うときだけ番号を使う", () => {
+    at("#frame-01");
+    give(0, data({ repost_id: 7, repost_user_id: 3 }));
+    expect(resolve()).toMatchObject({ post: { postId: "100" } });
+    give(0, data({ repost_id: 7, repost_user_id: 3, post_main_text: "リポストした人の文" }));
+    expect(resolve()).toMatchObject({ post: { url: null } });
+  });
+
+  it("文のない投稿は、リポストでなければ番号を使う", () => {
+    document.body.innerHTML = item(0, "", picture("01"));
+    at("#frame-01");
+    give(0, data({ post_main_text: "" }));
+    expect(resolve()).toMatchObject({ post: { postId: "100" } });
+    give(0, data({ post_main_text: "", repost_id: 7 }));
+    expect(resolve()).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("題名も合うか確かめる", () => {
+    document.body.innerHTML = item(0, "本文").replace('<div id="main_text">', '<p>題名</p><div id="main_text">');
+    at('[data-body="0"]');
+    give(0, data({ post_title: "題名", post_main_text: "本文" }));
+    expect(resolve()).toMatchObject({ post: { postId: "100" } });
+    give(0, data({ post_title: "別の題名", post_main_text: "本文" }));
+    expect(resolve()).toMatchObject({ post: { url: null } });
   });
 
   it("広告と、投稿の外では、投稿なし", () => {
