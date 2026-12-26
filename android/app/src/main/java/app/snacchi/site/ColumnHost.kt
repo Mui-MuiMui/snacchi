@@ -403,6 +403,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         /** 画面の中だけで URL が変わるサイトでも呼ばれる */
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            // ログイン画面に「戻る」で戻らないように、ログインを終えたら履歴を消す
+            if (leftLogin(column.site, view.visited())) view.clearHistory()
             state.canGoBack = view.canGoBack()
             state.canGoForward = view.canGoForward()
             state.url = url
@@ -454,6 +456,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         }
     }
 }
+
+/** いまのページまでの履歴の URL */
+private fun WebView.visited(): List<String> = copyBackForwardList().let { h -> (0..h.currentIndex).map { h.getItemAtIndex(it).url } }
 
 /** `evaluateJavascript` が返す JSON の文字列リテラルを、中身の文字列に戻す */
 fun unquote(raw: String?): String =
