@@ -68,6 +68,8 @@ pub fn run() {
             commands::open_url,
             commands::parse_web_address,
             commands::pick_folder,
+            commands::export_settings,
+            commands::pick_settings_file,
             commands::get_update,
             commands::start_update,
             commands::postpone_update,

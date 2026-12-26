@@ -6,6 +6,8 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
+import settingsFile from "../../../adapters/fixtures/settings-file/windows.json";
+import type { SettingsFile } from "../bindings/SettingsFile";
 import type { Backend, ShellEvents } from "../ipc";
 
 type Handler = (p: never) => void;
@@ -81,6 +83,8 @@ export function createMockBackend(): Backend {
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
       case "update_settings": return { ...ws, settings: cmd.settings };
+      // 入れ替えの本物は `apply.rs`
+      case "import": return { ...ws, columns: ws.columns.slice(0, cmd.file.columns.length) };
     }
   }
 
@@ -132,6 +136,8 @@ export function createMockBackend(): Backend {
       return { type: "web", url: url.href, host: url.host };
     },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
+    exportSettings: async () => emit("notice", { column: null, message: "書き出しました：C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
+    pickSettingsFile: async () => settingsFile as SettingsFile,
     getVersion: async () => "0.1.0",
     getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),

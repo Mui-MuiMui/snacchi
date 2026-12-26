@@ -266,6 +266,7 @@ pub enum WorkspaceCommand {
     RenameProfile { id: ProfileId, name: String },
     DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
     UpdateSettings(Settings),
+    Import { file: SettingsFile },       // 書き出したファイルのカラムと設定に入れ替える
 }
 
 impl Workspace {
@@ -278,6 +279,18 @@ impl Workspace {
 - 幅は px の数値（下限 240・上限 960・既定 380。`design/tokens.json` の `size.column-width` と同じ値で、テストで突き合わせる）。古い保存ファイルの `"width": "narrow" | "normal" | "wide"` は、読み込み時に 300 / 380 / 480 px の `width_px` に直す
 - 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
 - 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
+
+#### 設定の書き出しと読み込み
+
+カラムと設定を 1 つの JSON（`snacchi-settings-<日付>.json`）に書き出し、Windows と Android のどちらでも読む。形は `transfer.rs` と `SettingsFile.kt` が持ち、`adapters/fixtures/settings-file/` で突き合わせる。
+
+- `workspace.json` とは別の形にする。`workspace.json` は知らない項目を断るが、こちらは読み飛ばすので、項目を足しても前の版で読める。前の版が読むと困る変え方をしたときだけ `version` を上げる。大きい `version` は「新しい版のファイル」として断る
+- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観
+- **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは最初の URL から開く
+- **保存先フォルダ**：`windows_save_root` として Windows 版だけが書き、Windows 版だけが使う。そのフォルダがない PC では、今の保存先のまま。Android の保存先は OS の許可と組なので、書き出さない
+- **プロファイル**：サイトと名前が同じものは、この端末のものをそのまま使う（ログインも残る）。なければ作る。ファイルにないプロファイルも消さない
+- **カラム**：すべて入れ替える。ID は新しく振り、閉じたカラムのものを使い回さない。カラムがあるときは、入れ替える前に確かめる
+- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率だけは範囲に丸める）
 
 ### 4.3 枠の UI との境界（`commands.rs`）
 
@@ -293,6 +306,8 @@ impl Workspace {
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
+| UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |
+| UI → Rust | `pick_settings_file()` | 書き出したファイルを選んで読み、適用できるかまで調べて返す。まだ何も変えない。UI が確かめてから `Import` を送る |
 | UI → Rust | `get_update()` | アプリの更新の状態（`UpdateState`）を取る |
 | UI → Rust | `start_update(lose_drafts)` | 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まる |
 | UI → Rust | `postpone_update()` | 新しい版を知らせるダイアログの「あとで」。その版は、もうダイアログで知らせない |
@@ -386,7 +401,7 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
 - 更新を後回しにした版は、設定とは別の `update-later.txt`（`x.y.z` だけ。Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。`workspace.json` は知らない項目を断るので、項目を足すと、古い版に戻したとき設定を読めなくなる
-- 設定はほかの端末と同期しない。Windows の設定は `%APPDATA%` に置くので、ファイルをコピーすればほかの PC に移せる。ログイン状態は移せない（暗号化がその PC に結び付くため）
+- 設定はほかの端末と同期しない。ほかの端末へは、書き出したファイルで移す（§4.2）。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
 ### 4.8 アプリの更新（`update/`）
 

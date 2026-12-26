@@ -19,5 +19,28 @@
       "discard_after_secs": 600,
       "theme": "dark"
     }
+  },
+  {
+    "type": "import",
+    "file": {
+      "profiles": [{ "id": "p1", "name": "bsky.app", "site": "web" }],
+      "columns": [
+        {
+          "profile": "p1",
+          "home": "https://bsky.app/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "settings": {
+        "windows_save_root": "D:\\pics",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 60,
+        "discard_after_secs": 600,
+        "theme": "dark"
+      }
+    }
   }
 ]
