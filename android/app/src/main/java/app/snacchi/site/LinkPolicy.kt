@@ -38,7 +38,7 @@ private fun matches(host: String, base: String) = host.lowercase().let { it == b
 fun outsideHost(site: SiteId, url: String): String? =
     httpUrl(url)?.host?.takeIf { !inSite(site, it) }
 
-private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|bsky\\.app/profile/[^/]+/post/|mixi\\.social/@[^/]+/posts/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
+private val POST_PAGE = Regex("https://(x\\.com/[^/]+/status/|bsky\\.app/profile/[^/]+/post/|mixi\\.social/@[^/]+/posts/|crepu\\.net/post/|ch\\.dlsite\\.com/pommu/posts/|chiact\\.net/(posts/|[^#]*[?&]post=)).+")
 
 /** 1 つの投稿や画像を開いているページか。一覧なら false */
 fun isPostPage(url: String): Boolean = POST_PAGE.matches(url)

@@ -15,6 +15,7 @@ pub enum SiteId {
     Pommu,
     Chiact,
     Mixi2,
+    Crepu,
     /// 利用者が URL を指定したカラム。サイト専用の機能は使わない
     Web,
 }

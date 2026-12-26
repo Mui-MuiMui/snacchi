@@ -1,7 +1,7 @@
 // サイトごとに src/<site>/index.ts を 1 ファイルにまとめて dist/<site>.js を作る。
 import { build } from "esbuild";
 
-const sites = ["x", "bluesky", "pommu", "chiact", "mixi2", "web"];
+const sites = ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"];
 
 await build({
   entryPoints: Object.fromEntries(sites.map((s) => [s, `src/${s}/index.ts`])),
