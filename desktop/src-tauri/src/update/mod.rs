@@ -208,11 +208,8 @@ pub fn relaunch(app: &AppHandle) {
     let Ok(paths) = ExePaths::current() else {
         return;
     };
-    let run = || {
-        std::process::Command::new(&paths.exe)
-            .args(std::env::args_os().skip(1))
-            .spawn()
-    };
+    // 起動のときに渡された URL を、また開かないように、引数は引き継がない
+    let run = || std::process::Command::new(&paths.exe).spawn();
     if run().is_err() && exe::roll_back(&paths).is_ok() {
         let _ = run();
     }

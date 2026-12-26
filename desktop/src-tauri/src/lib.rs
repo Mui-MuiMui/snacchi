@@ -2,6 +2,7 @@ pub mod adapter_bridge;
 mod autostart;
 mod commands;
 pub mod ipc;
+mod launch;
 pub mod lifecycle;
 pub mod media;
 mod paths;
@@ -22,8 +23,13 @@ use single_instance::Instance;
 use state::AppState;
 
 pub fn run() {
-    let Some(instance) = Instance::claim(&paths::instance_name()) else {
-        return; // すでに動いているほうを開いた
+    let request = launch::pick(
+        std::env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into()),
+    );
+    let Some(instance) = Instance::claim(&paths::instance_name(), &request) else {
+        return; // すでに動いているほうに任せた
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -58,6 +64,7 @@ pub fn run() {
 
             instance.listen(app.handle());
             app.manage(instance);
+            app.manage(launch::Pending::new(request));
             tray::set(app.handle(), workspace.settings.close_to_tray);
 
             let handle = app.handle().clone();
@@ -88,6 +95,7 @@ pub fn run() {
             commands::focus_shell,
             commands::open_copied_url,
             commands::open_url,
+            commands::take_launch_url,
             commands::parse_web_address,
             commands::pick_folder,
             commands::export_settings,

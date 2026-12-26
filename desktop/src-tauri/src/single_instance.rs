@@ -1,100 +1,207 @@
-//! 同じデータを使う snacchi を 1 つだけにする。2 つ目は、動いているほうのウィンドウを開かせて終わる。
-//! 名前付きのイベントが、動いているかどうかの目印と、「ウィンドウを開いて」の合図を兼ねる。
+//! 同じデータを使う snacchi を 1 つだけにする。2 つ目は、起動のときに渡された URL を動いているほうへ渡して終わる。
+//!
+//! 動いているかどうかは、名前付きのイベントがあるかで見る。受け渡しは、画面に出ないウィンドウへの `WM_COPYDATA`。
+//! 相手が受け取ったと分かってから終わるので、渡したものがなくならない。
 
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
+use std::sync::{mpsc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 use windows::{
-    core::HSTRING,
+    core::{w, HSTRING, PCWSTR},
     Win32::{
-        Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HANDLE},
-        System::Threading::{CreateEventW, SetEvent, WaitForSingleObject, INFINITE},
-        UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY},
+        Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM},
+        System::{
+            DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Threading::CreateEventW,
+        },
+        UI::WindowsAndMessaging::*,
     },
 };
 
-use crate::tray;
+use crate::launch;
 
-struct Event(OwnedHandle);
-
-impl Event {
-    fn raw(&self) -> HANDLE {
-        HANDLE(self.0.as_raw_handle())
-    }
-
-    fn set(&self) {
-        unsafe {
-            let _ = SetEvent(self.raw());
-        }
-    }
-
-    fn wait(&self) {
-        unsafe { WaitForSingleObject(self.raw(), INFINITE) };
-    }
-}
+/// 起動の途中や終わりかけの相手を待つ時間
+const WAIT: Duration = Duration::from_secs(10);
+const RETRY: Duration = Duration::from_millis(50);
+/// 受け取る文の長さの上限（UTF-16 の単位で）
+const MAX_CHARS: usize = 8 * 1024;
+const CLASS: PCWSTR = w!("SNACCHI_INSTANCE");
 
 pub struct Instance {
+    name: HSTRING,
     /// 作れなかったときと、手放したあとは `None`
-    event: Mutex<Option<Arc<Event>>>,
-    listener: Mutex<Option<JoinHandle<()>>>,
-    released: Arc<AtomicBool>,
+    event: Mutex<Option<OwnedHandle>>,
+    listener: Mutex<Option<(isize, JoinHandle<()>)>>,
 }
 
 impl Instance {
-    /// すでに動いていれば、そのウィンドウを開かせて `None` を返す
-    pub fn claim(name: &str) -> Option<Self> {
-        let name = HSTRING::from(format!("Local\\{name}"));
-        let (event, running) = unsafe {
-            let made = CreateEventW(None, false, false, &name);
-            let running = GetLastError() == ERROR_ALREADY_EXISTS;
-            let event = made.map(|h| Event(OwnedHandle::from_raw_handle(h.0)));
-            (event.ok().map(Arc::new), running)
-        };
-        if let Some(event) = event.as_ref().filter(|_| running) {
-            // 前面に出る権利は、利用者が今起動したこちらにある
-            let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-            event.set();
-            return None;
-        }
-        Some(Self {
-            event: Mutex::new(event),
-            listener: Mutex::default(),
-            released: Arc::default(),
-        })
+    /// すでに動いていれば、`request` を渡して `None` を返す
+    pub fn claim(name: &str, request: &str) -> Option<Self> {
+        Self::claim_within(name, request, WAIT)
     }
 
-    /// 2 つ目が起動したら、ウィンドウを開く
+    fn claim_within(name: &str, request: &str, wait: Duration) -> Option<Self> {
+        let name = HSTRING::from(name);
+        let since = Instant::now();
+        loop {
+            // 待っている間に相手が終わったら、こちらが 1 つ目になる
+            if let Some(event) = own(&name) {
+                return Some(Self {
+                    name,
+                    event: Mutex::new(event),
+                    listener: Mutex::default(),
+                });
+            }
+            if send(&name, request) || since.elapsed() >= wait {
+                return None;
+            }
+            std::thread::sleep(RETRY);
+        }
+    }
+
+    /// 2 つ目が渡してきたものを受け取り始める
     pub fn listen(&self, app: &AppHandle) {
-        let Some(event) = self.event.lock().ok().and_then(|e| e.clone()) else {
+        let app = app.clone();
+        self.receive(move |request| launch::request(&app, request));
+    }
+
+    fn receive(&self, on_request: impl Fn(String) + Send + 'static) {
+        let name = self.name.clone();
+        let (tx, rx) = mpsc::channel();
+        let thread = std::thread::spawn(move || run_window(&name, Box::new(on_request), &tx));
+        if let (Ok(Some(window)), Ok(mut listener)) = (rx.recv(), self.listener.lock()) {
+            *listener = Some((window, thread));
+        }
+    }
+
+    /// 次に起動するものが、1 つ目になれるようにする
+    pub fn release(&self) {
+        if let Some((window, thread)) = self.listener.lock().ok().and_then(|mut l| l.take()) {
+            let sent = unsafe {
+                PostMessageW(Some(HWND(window as _)), WM_CLOSE, WPARAM(0), LPARAM(0)).is_ok()
+            };
+            if sent {
+                let _ = thread.join();
+            }
+        }
+        if let Ok(mut event) = self.event.lock() {
+            event.take();
+        }
+    }
+}
+
+/// 名前を自分のものにする。ほかが持っていれば `None`。イベントを作れなければ、1 つに絞らないで進む
+fn own(name: &HSTRING) -> Option<Option<OwnedHandle>> {
+    unsafe {
+        let made = CreateEventW(None, false, false, &HSTRING::from(format!("Local\\{name}")));
+        let taken = GetLastError() == ERROR_ALREADY_EXISTS;
+        let event = made.ok().map(|h| OwnedHandle::from_raw_handle(h.0));
+        (event.is_none() || !taken).then_some(event)
+    }
+}
+
+/// 動いているほうに渡す。受け取ったら true
+fn send(name: &HSTRING, request: &str) -> bool {
+    let text: Vec<u16> = request.encode_utf16().collect();
+    unsafe {
+        let Ok(window) = FindWindowExW(Some(HWND_MESSAGE), None, CLASS, name) else {
+            return false;
+        };
+        // 前面に出る権利は、利用者が今起動したこちらにある
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+        let data = COPYDATASTRUCT {
+            dwData: 0,
+            cbData: (text.len() * 2) as u32,
+            lpData: text.as_ptr() as *mut _,
+        };
+        let mut received = 0;
+        SendMessageTimeoutW(
+            window,
+            WM_COPYDATA,
+            WPARAM(0),
+            LPARAM(&raw const data as isize),
+            SMTO_ABORTIFHUNG,
+            WAIT.as_millis() as u32,
+            Some(&mut received),
+        );
+        received == 1
+    }
+}
+
+type OnRequest = Box<dyn Fn(String)>;
+
+fn run_window(name: &HSTRING, on_request: OnRequest, ready: &mpsc::Sender<Option<isize>>) {
+    unsafe {
+        let made = GetModuleHandleW(None).and_then(|module| {
+            RegisterClassExW(&WNDCLASSEXW {
+                cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                lpfnWndProc: Some(proc),
+                hInstance: module.into(),
+                lpszClassName: CLASS,
+                ..Default::default()
+            });
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                CLASS,
+                name,
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                Some(module.into()),
+                None,
+            )
+        });
+        let Ok(window) = made else {
+            let _ = ready.send(None);
             return;
         };
-        let (app, released) = (app.clone(), self.released.clone());
-        let thread = std::thread::spawn(move || loop {
-            event.wait();
-            if released.load(Ordering::SeqCst) {
-                break;
-            }
-            let handle = app.clone();
-            let _ = app.run_on_main_thread(move || tray::open_window(&handle));
-        });
-        if let Ok(mut listener) = self.listener.lock() {
-            *listener = Some(thread);
+        let on_request = Box::new(on_request);
+        SetWindowLongPtrW(window, GWLP_USERDATA, &raw const *on_request as isize);
+        let _ = ready.send(Some(window.0 as isize));
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            DispatchMessageW(&msg);
         }
     }
+}
 
-    /// 次に起動するものが、1 つ目になれるようにする。イベントは、最後のハンドルを閉じると消える
-    pub fn release(&self) {
-        let event = self.event.lock().ok().and_then(|mut e| e.take());
-        let listener = self.listener.lock().ok().and_then(|mut l| l.take());
-        self.released.store(true, Ordering::SeqCst);
-        if let Some(event) = event {
-            event.set();
-        }
-        if let Some(listener) = listener {
-            let _ = listener.join();
+unsafe extern "system" fn proc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            WM_COPYDATA => {
+                let on_request = GetWindowLongPtrW(window, GWLP_USERDATA) as *const OnRequest;
+                let Some(on_request) = on_request.as_ref() else {
+                    return LRESULT(0);
+                };
+                let data = &*(lp.0 as *const COPYDATASTRUCT);
+                let chars = data.cbData as usize / 2;
+                if chars > MAX_CHARS {
+                    on_request("…".into()); // 長すぎるものは、URL ではないものとして知らせる
+                } else {
+                    let bytes = match data.lpData.is_null() {
+                        true => &[],
+                        false => std::slice::from_raw_parts(data.lpData.cast::<u8>(), chars * 2),
+                    };
+                    let text = bytes.chunks(2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+                    on_request(
+                        char::decode_utf16(text)
+                            .map(|c| c.unwrap_or('\u{fffd}'))
+                            .collect(),
+                    );
+                }
+                LRESULT(1)
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(window, msg, wp, lp),
         }
     }
 }
@@ -103,13 +210,38 @@ impl Instance {
 mod tests {
     use super::*;
 
+    const SHORT: Duration = Duration::from_millis(100);
+
     #[test]
-    fn only_one_at_a_time_and_the_next_can_start_after_release() {
+    fn the_second_one_hands_over_its_request_and_ends() {
         let name = format!("snacchi-test-{}", std::process::id());
-        let first = Instance::claim(&name).unwrap();
-        assert!(Instance::claim(&name).is_none());
-        assert!(Instance::claim(&format!("{name}-other")).is_some());
+        let first = Instance::claim_within(&name, "", SHORT).unwrap();
+        let (tx, rx) = mpsc::channel();
+        first.receive(move |r| tx.send(r).unwrap());
+        for request in ["https://x.com/a?b=日本語", "", &"長".repeat(MAX_CHARS + 1)] {
+            assert!(Instance::claim_within(&name, request, SHORT).is_none());
+            let expected = if request.chars().count() > MAX_CHARS {
+                "…"
+            } else {
+                request
+            };
+            assert_eq!(rx.recv_timeout(SHORT).unwrap(), expected);
+        }
+        assert!(Instance::claim_within(&format!("{name}-other"), "", SHORT).is_some());
         first.release();
-        assert!(Instance::claim(&name).is_some());
+        assert!(Instance::claim_within(&name, "", SHORT).is_some());
+    }
+
+    #[test]
+    fn a_launch_while_the_first_is_ending_becomes_the_first() {
+        let name = format!("snacchi-test-ending-{}", std::process::id());
+        let first = Instance::claim_within(&name, "", SHORT).unwrap();
+        let next = {
+            let name = name.clone();
+            std::thread::spawn(move || Instance::claim_within(&name, "", WAIT).is_some())
+        };
+        std::thread::sleep(SHORT);
+        first.release();
+        assert!(next.join().unwrap());
     }
 }
