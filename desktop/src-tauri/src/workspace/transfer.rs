@@ -1,0 +1,226 @@
+//! 設定の書き出しと読み込み（architecture.md §4.2）。ファイルの形は Android 版（`SettingsFile.kt`）と同じで、
+//! `adapters/fixtures/settings-file/` で突き合わせる。
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::{ProfileId, SiteId, Theme, Workspace};
+
+const FORMAT: &str = "snacchi-settings";
+/// 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす）
+const VERSION: u32 = 1;
+
+/// 書き出すもの。ログイン情報と、最後に開いていたページは含めない
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SettingsFile {
+    /// ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる
+    pub profiles: Vec<FileProfile>,
+    pub columns: Vec<FileColumn>,
+    pub settings: FileSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileProfile {
+    pub id: ProfileId,
+    pub name: String,
+    pub site: SiteId,
+}
+
+/// サイトはプロファイルで決まる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileColumn {
+    pub profile: ProfileId,
+    /// `SiteId::Web` だけが持つ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub home: Option<String>,
+    pub width_px: u32,
+    pub zoom_percent: u32,
+    pub auto_refresh_secs: Option<u32>,
+    pub notify: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileSettings {
+    /// Windows 版だけが書き、Windows 版だけが使う。Android の保存先は、入れ直すと許可が消えるので書き出さない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub windows_save_root: Option<String>,
+    pub filename_template: String,
+    pub suspend_after_secs: u32,
+    pub discard_after_secs: u32,
+    pub theme: Theme,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FileError {
+    #[error("snacchi の設定ファイルではないか、壊れています")]
+    Unreadable,
+    #[error("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")]
+    TooNew,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Header {
+    format: String,
+    version: u32,
+}
+
+#[derive(Serialize)]
+struct Document<'a> {
+    #[serde(flatten)]
+    header: Header,
+    #[serde(flatten)]
+    file: &'a SettingsFile,
+}
+
+impl SettingsFile {
+    pub fn of(ws: &Workspace) -> Self {
+        let s = &ws.settings;
+        Self {
+            profiles: ws
+                .profiles
+                .iter()
+                .map(|p| FileProfile {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    site: p.site,
+                })
+                .collect(),
+            columns: ws
+                .columns
+                .iter()
+                .map(|c| FileColumn {
+                    profile: c.profile.clone(),
+                    home: c.home.clone(),
+                    width_px: c.width_px,
+                    zoom_percent: c.zoom_percent,
+                    auto_refresh_secs: c.auto_refresh_secs,
+                    notify: c.notify,
+                })
+                .collect(),
+            settings: FileSettings {
+                windows_save_root: (!s.save_root.trim().is_empty()).then(|| s.save_root.clone()),
+                filename_template: s.filename_template.clone(),
+                suspend_after_secs: s.suspend_after_secs,
+                discard_after_secs: s.discard_after_secs,
+                theme: s.theme,
+            },
+        }
+    }
+
+    pub fn to_json(&self) -> Result<Vec<u8>, serde_json::Error> {
+        serde_json::to_vec_pretty(&Document {
+            header: Header {
+                format: FORMAT.into(),
+                version: VERSION,
+            },
+            file: self,
+        })
+    }
+
+    /// 形だけを見る。中身の矛盾は `WorkspaceCommand::Import` の適用が調べる
+    pub fn parse(text: &str) -> Result<Self, FileError> {
+        // 新しい版のファイルは、知らない形でも「新しい」と言えるように、先頭だけを先に読む
+        let header: Header = serde_json::from_str(text).map_err(|_| FileError::Unreadable)?;
+        if header.format != FORMAT {
+            return Err(FileError::Unreadable);
+        }
+        if header.version > VERSION {
+            return Err(FileError::TooNew);
+        }
+        serde_json::from_str(text).map_err(|_| FileError::Unreadable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::{Change, ColumnId, WorkspaceCommand};
+    use serde_json::Value;
+
+    fn fixture(name: &str) -> Value {
+        let path = format!(
+            "{}/../../adapters/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn base() -> Workspace {
+        serde_json::from_value(fixture("ipc/workspace.json")).unwrap()
+    }
+
+    fn import(ws: &mut Workspace, text: &str) -> Result<Vec<Change>, String> {
+        let file = SettingsFile::parse(text).map_err(|e| e.to_string())?;
+        ws.apply(WorkspaceCommand::Import { file })
+            .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn exports_the_shared_sample() {
+        let json = SettingsFile::of(&base()).to_json().unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&json).unwrap(),
+            fixture("settings-file/windows.json")
+        );
+    }
+
+    #[test]
+    fn shared_import_cases() {
+        let cases = fixture("settings-file/import-cases.json");
+        for c in cases.as_array().unwrap() {
+            let name = c["name"].as_str().unwrap();
+            let mut ws = base();
+            let got = import(&mut ws, &c["input"].to_string());
+            if c["ok"] == false {
+                assert!(got.is_err(), "{name}");
+                assert_eq!(ws, base(), "{name}: 失敗したら何も変えない");
+                continue;
+            }
+            got.unwrap_or_else(|e| panic!("{name}: {e}"));
+            let mut expected = c["expected"].clone();
+            if let Some(root) = c.get("windows_save_root") {
+                expected["settings"]["save_root"] = root.clone();
+            }
+            assert_eq!(serde_json::to_value(&ws).unwrap(), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_new_device_gets_the_same_columns() {
+        let mut ws = Workspace::default();
+        let json = String::from_utf8(SettingsFile::of(&base()).to_json().unwrap()).unwrap();
+        import(&mut ws, &json).unwrap();
+        assert_eq!(SettingsFile::of(&ws), SettingsFile::of(&base()));
+    }
+
+    #[test]
+    fn replaced_columns_are_closed_before_the_new_ones_open_and_no_login_is_removed() {
+        let mut ws = base();
+        let json = String::from_utf8(SettingsFile::of(&base()).to_json().unwrap()).unwrap();
+        let changes = import(&mut ws, &json).unwrap();
+        let old: Vec<ColumnId> = base().columns.into_iter().map(|c| c.id).collect();
+        assert!(matches!(&changes[..3], [
+            Change::ColumnRemoved { id: a },
+            Change::ColumnRemoved { id: b },
+            Change::ColumnRemoved { id: c },
+        ] if [a, b, c].into_iter().eq(old.iter())));
+        assert!(ws.columns.iter().all(|c| !old.contains(&c.id)));
+        assert!(!changes
+            .iter()
+            .any(|c| matches!(c, Change::ProfileRemoved { .. })));
+        assert_eq!(ws.profiles, base().profiles);
+    }
+
+    #[test]
+    fn says_when_the_file_is_from_a_newer_version() {
+        let text = r#"{"format":"snacchi-settings","version":2,"tabs":[]}"#;
+        assert_eq!(SettingsFile::parse(text), Err(FileError::TooNew));
+        assert_eq!(SettingsFile::parse("{ not"), Err(FileError::Unreadable));
+    }
+}

@@ -17,6 +17,7 @@ type Props = {
   update: UpdateState;
   onApply: (cmd: WorkspaceCommand) => void;
   onUpdate: () => void;
+  onImport: () => void;
   onClose: () => void;
 };
 
@@ -31,7 +32,7 @@ const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) =
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? `${secs / 3600} 時間` : secs % 60 === 0 ? `${secs / 60} 分` : `${secs} 秒`);
 
 /** 設定。カラムの場所に全面で出すので、サイトのページは隠す */
-export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, onClose }: Props) {
+export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, onImport, onClose }: Props) {
   useOverlay(true);
   const s = workspace.settings;
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
@@ -91,6 +92,13 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
               {THEMES.map(([t, label]) => (
                 <button key={t} type="button" role="radio" aria-checked={s.theme === t} onClick={() => update({ theme: t })}>{label}</button>
               ))}
+            </div>
+          </section>
+          <section aria-labelledby="s-file">
+            <h2 id="s-file">カラムと設定のファイル</h2>
+            <div className="input-row">
+              <button type="button" className="secondary" onClick={() => void getBackend().then((b) => b.exportSettings())}>書き出す</button>
+              <button type="button" className="secondary" onClick={onImport}>読み込む</button>
             </div>
           </section>
         </div>

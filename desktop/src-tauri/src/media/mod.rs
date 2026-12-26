@@ -143,7 +143,7 @@ fn resolve_save_root(app: &AppHandle, configured: &str) -> Option<PathBuf> {
     }
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     use windows::Win32::System::SystemInformation::GetLocalTime;
     let t = unsafe { GetLocalTime() };
     format!("{:04}{:02}{:02}", t.wYear, t.wMonth, t.wDay)

@@ -70,7 +70,11 @@ fn migrate_column_widths(value: &mut serde_json::Value) {
 }
 
 pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
-    let json = serde_json::to_vec_pretty(ws)?;
+    Ok(write_atomically(path, &serde_json::to_vec_pretty(ws)?)?)
+}
+
+/// 一時ファイルに書いてから置き換える。失敗しても、前の中身は残る
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -79,7 +83,7 @@ pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut f = fs::File::create(&tmp)?;
-        f.write_all(&json)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
         fs::rename(&tmp, path)
@@ -87,7 +91,7 @@ pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
-    Ok(result?)
+    result
 }
 
 fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {

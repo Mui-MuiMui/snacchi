@@ -19,6 +19,8 @@ import androidx.core.net.toUri
 import app.snacchi.ui.MainScreen
 import app.snacchi.ui.SnacchiTheme
 import app.snacchi.ui.isDark
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     private var filesDone: ValueCallback<Array<Uri>>? = null
@@ -31,6 +33,8 @@ class MainActivity : ComponentActivity() {
         filesDone = null
     }
     private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) appState.setSaveFolder(uri) }
+    private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) appState.exportSettings(uri) }
+    private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) appState.readSettingsFile(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok && appState.watching) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
     }
@@ -91,6 +95,11 @@ class MainActivity : ComponentActivity() {
         val id = if (now.isEmpty()) "primary:Pictures" else DocumentsContract.getTreeDocumentId(now.toUri())
         folder.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", id))
     }
+
+    fun pickExport() = exportTo.launch("snacchi-settings-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.json")
+
+    /** json の種類を正しく答えないアプリもあるので、種類では絞らない */
+    fun pickImport() = importFrom.launch(arrayOf("*/*"))
 
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean {
         filesDone?.onReceiveValue(null)
