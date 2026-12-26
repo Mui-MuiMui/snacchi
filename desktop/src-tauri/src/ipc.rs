@@ -115,8 +115,10 @@ pub struct PickedSettings {
     pub file: SettingsFile,
     /// 開くカラムの数。この版の知らないサイトのものは開けないので数えない
     pub opens: u32,
-    /// 今のカラムと入れ替わる。この版の知らないサイトのものしかなくても、確かめてから入れ替える
-    pub replaces: bool,
+    /// 入れ替わって閉じる、今のカラムの数。この版の知らないサイトのものも数える
+    pub closes: u32,
+    /// `closes` のうち、この版の知らないサイトのもの
+    pub closes_hidden: u32,
 }
 
 /// `confirm_open` イベント。書きかけの文があるカラムで開いてよいかを、利用者に確かめる

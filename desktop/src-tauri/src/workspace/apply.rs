@@ -490,10 +490,20 @@ impl Workspace {
     /// 読めなかった設定ファイルの代わりに、空で始める。プロファイル ID は、ファイルに見える番号の次から使う。
     /// 同じ番号を使い直すと、残っているログイン情報を、前の掃除のつもりで消してしまう
     pub fn empty_after(unreadable: &str) -> Self {
+        let parts: Vec<&str> = unreadable.split('"').collect();
+        let ids = parts.iter().filter_map(|s| profile_number(s));
+        let seq = parts
+            .windows(2)
+            .filter(|w| w[0] == "profile_seq")
+            .filter_map(|w| {
+                let digits = |c: char| !c.is_ascii_digit();
+                w[1].trim_matches(digits).split(digits).next()?.parse().ok()
+            });
         Self {
-            profile_seq: unreadable
-                .split('"')
-                .filter_map(profile_number)
+            // 壊れた大きな番号で、次の番号があふれないようにする
+            profile_seq: ids
+                .chain(seq)
+                .filter(|n| *n < 1_000_000_000)
                 .max()
                 .unwrap_or(0),
             ..Self::default()

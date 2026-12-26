@@ -121,9 +121,10 @@ fun MainScreen(app: AppState) {
         null -> Unit
     }
     app.pendingImport?.let { picked ->
+        val hidden = app.workspace.kept.columns.size
         AlertDialog(
             { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${picked.opens} カラムを開きます。書きかけの文があれば消えます。") },
+            text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（この版では開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。書きかけの文があれば消えます。") },
             confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) settings = false }) { Text("入れ替える") } },
             dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
         )

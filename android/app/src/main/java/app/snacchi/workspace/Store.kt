@@ -29,8 +29,9 @@ class Store(private val file: File) {
     /** 読めなかったファイルを残しておき、代わりに使う空のものを返す */
     fun setAside(): Workspace {
         val text = runCatching { file.readText() }.getOrDefault("")
-        file.renameTo(generateSequence(0) { it + 1 }.map { File(file.path + ".broken" + if (it == 0) "" else it) }.first { !it.exists() })
-        return emptyWorkspaceAfter(text)
+        val moved = file.renameTo(generateSequence(0) { it + 1 }.map { File(file.path + ".broken" + if (it == 0) "" else it) }.first { !it.exists() })
+        // 次に起動したときも、番号を続きから使えるように、すぐ保存する
+        return emptyWorkspaceAfter(text).also { if (moved) runCatching { save(it) } }
     }
 
     /** 読めなかったファイルを残してあるか。中のプロファイルのログイン情報は、まだ要るかもしれない */

@@ -78,7 +78,7 @@ export function App() {
   const pickImport = async () => {
     const picked = await (await getBackend()).pickSettingsFile();
     if (!picked) return;
-    if (picked.replaces) setDialog({ kind: "import", picked });
+    if (picked.closes) setDialog({ kind: "import", picked });
     else await importFile(picked.file);
   };
 
@@ -160,7 +160,7 @@ export function App() {
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog
-          title="カラムと設定を入れ替えますか？" text={`今の ${columns.length} カラムを閉じて、ファイルの ${dialog.picked.opens} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
+          title="カラムと設定を入れ替えますか？" text={`今の ${dialog.picked.closes} カラム${dialog.picked.closes_hidden ? `（この版では開けない ${dialog.picked.closes_hidden} カラムを含む）` : ""}を閉じて、ファイルの ${dialog.picked.opens} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
           onConfirm={() => void importFile(dialog.picked.file)} onClose={() => setDialog(null)}
         />
       )}

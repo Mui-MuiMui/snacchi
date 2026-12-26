@@ -10,6 +10,10 @@ export type PickedSettings = { file: SettingsFile,
  */
 opens: number, 
 /**
- * 今のカラムと入れ替わる。この版の知らないサイトのものしかなくても、確かめてから入れ替える
+ * 入れ替わって閉じる、今のカラムの数。この版の知らないサイトのものも数える
  */
-replaces: boolean, };
+closes: number, 
+/**
+ * `closes` のうち、この版の知らないサイトのもの
+ */
+closes_hidden: number, };

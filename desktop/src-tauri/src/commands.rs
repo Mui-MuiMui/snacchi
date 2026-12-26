@@ -232,13 +232,15 @@ fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings,
         .settings
         .windows_save_root
         .filter(|root| Path::new(root).is_dir());
-    let replaces = !now.columns.is_empty() || !now.kept.columns.is_empty();
+    let closes_hidden = now.kept.columns.len() as u32;
+    let closes = now.columns.len() as u32 + closes_hidden;
     now.apply(WorkspaceCommand::Import { file: file.clone() })
         .map_err(|e| e.to_string())?;
     Ok(PickedSettings {
         file,
         opens: now.columns.len() as u32,
-        replaces,
+        closes,
+        closes_hidden,
     })
 }
 

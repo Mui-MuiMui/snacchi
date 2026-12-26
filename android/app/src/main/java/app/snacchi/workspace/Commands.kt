@@ -171,8 +171,11 @@ private fun Workspace.keepProfile(site: String, name: String): Workspace {
 }
 
 /** 読めなかった設定ファイルの代わりに、空で始める。同じ番号を使い直すと、残っているログイン情報が別のプロファイルのものになる */
-fun emptyWorkspaceAfter(unreadable: String) =
-    Workspace(profileSeq = nextNumber(unreadable.split('"').filter { it.startsWith("p") }, "p") - 1)
+fun emptyWorkspaceAfter(unreadable: String): Workspace {
+    val ids = Regex("\"p([0-9]+)\"|\"profile_seq\"\\s*:\\s*([0-9]+)").findAll(unreadable).map { it.groupValues[1] + it.groupValues[2] }
+    // 壊れた大きな番号で、次の番号があふれないようにする
+    return Workspace(profileSeq = ids.mapNotNull { it.toIntOrNull() }.filter { it < 1_000_000_000 }.maxOrNull() ?: 0)
+}
 
 /** 使ったことのあるプロファイルの番号のうち、最大のもの */
 private val Workspace.lastProfileNumber: Int

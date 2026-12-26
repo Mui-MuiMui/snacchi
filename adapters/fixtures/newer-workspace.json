@@ -33,7 +33,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -124,7 +127,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -213,7 +219,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -316,7 +325,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -420,7 +432,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -514,7 +529,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         }
       ],
       "profiles": [
@@ -587,7 +605,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -684,7 +705,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -773,7 +797,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c3",
@@ -869,7 +896,10 @@
           "width_px": 500,
           "zoom_percent": 100,
           "auto_refresh_secs": null,
-          "notify": false
+          "notify": false,
+          "width": {
+            "min": 240
+          }
         },
         {
           "id": "c2",

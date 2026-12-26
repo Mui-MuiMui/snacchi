@@ -36,7 +36,7 @@ data class SettingsFile(
         private val lenient = Json { ignoreUnknownKeys = true }
 
         fun of(ws: Workspace) = SettingsFile(
-            ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name"), it.text("site")) },
+            ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
             ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify) }.putBack(ws.kept.columns, ::keptColumn),
             ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme) },
         )

@@ -35,6 +35,10 @@ impl AppState {
                 let bytes = std::fs::read(&path).unwrap_or_default();
                 let empty = Workspace::empty_after(&String::from_utf8_lossy(&bytes));
                 let moved = set_aside(&path);
+                if moved.is_some() {
+                    // 次に起動したときも、番号を続きから使えるように
+                    let _ = workspace::save(&path, &empty);
+                }
                 let msg = match moved {
                     Some(to) => format!("{e}。{} に移して、空の状態で始めます", to.display()),
                     None => format!("{e}。空の状態で始めます"),
@@ -220,6 +224,11 @@ mod tests {
         let path = workspace::workspace_path(&dir);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, r#"{"profiles":[{"id":"p1"},{"id":"p7","name":"p"#).unwrap();
+        AppState::load(&dir);
+        assert_eq!(AppState::load(&dir).snapshot().profile_seq, 7);
+
+        // もう一度読めなくなっても、続きから使う。大きすぎる番号は数えない
+        std::fs::write(&path, r#"{"profile_seq": 7, "x": "p4294967295", "#).unwrap();
         assert_eq!(first_profile(&AppState::load(&dir)).0, "p8");
     }
 

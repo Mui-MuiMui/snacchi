@@ -158,9 +158,10 @@ impl SettingsFile {
 }
 
 fn kept_profile(k: &KeptItem) -> FileProfile {
+    let name = Some(k.text("name")).filter(|n| !n.is_empty());
     FileProfile {
         id: ProfileId(k.text("id").into()),
-        name: k.text("name").into(),
+        name: name.unwrap_or(k.text("id")).into(),
         site: FileSite::Unknown(k.text("site").into()),
     }
 }

@@ -44,11 +44,11 @@ pub fn load(path: &Path) -> Result<Workspace, LoadError> {
 }
 
 pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadError> {
-    migrate_column_widths(&mut value);
     let kept = Kept {
         columns: take_unknown_sites(value.get_mut("columns")),
         profiles: take_unknown_sites(value.get_mut("profiles")),
     };
+    migrate_column_widths(&mut value);
     let mut ws: Workspace = serde_json::from_value(value)?;
     ws.kept = kept;
     for c in &mut ws.columns {
