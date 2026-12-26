@@ -149,6 +149,8 @@ pub enum UpdateState {
     None,
     Available {
         version: String,
+        /// ダイアログで知らせる。その版で「あとで」を押していたら偽
+        ask: bool,
     },
     Downloading {
         version: String,

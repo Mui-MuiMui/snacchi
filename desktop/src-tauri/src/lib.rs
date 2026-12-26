@@ -68,6 +68,7 @@ pub fn run() {
             commands::pick_folder,
             commands::get_update,
             commands::start_update,
+            commands::postpone_update,
         ])
         .build(tauri::generate_context!())
         .expect("snacchi の起動に失敗しました")

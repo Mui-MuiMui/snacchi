@@ -1,10 +1,15 @@
 import { useEffect, useId } from "react";
 import { useOverlay } from "../state/useOverlay";
 
-type Props = { title: string; text: string; action: string; onConfirm: () => void; onClose: () => void };
+type Props = { title: string; text: string; action: string; later?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void };
 
-/** 取り返しのつかないことの前に確かめる。最初は「キャンセル」を選んでおく */
-export function ConfirmDialog({ title, text, action, onConfirm, onClose }: Props) {
+const focus = (el: HTMLElement | null) => el?.focus();
+
+/**
+ * 取り返しのつかないことの前に確かめる。最初は「キャンセル」を選んでおく。
+ * `later` があれば「キャンセル」の代わりに出す。急に出るダイアログなので、入力中の Enter で押されないように、どのボタンも選ばない
+ */
+export function ConfirmDialog({ title, text, action, later, onConfirm, onClose }: Props) {
   useOverlay(true);
   const titleId = useId();
   useEffect(() => {
@@ -15,11 +20,11 @@ export function ConfirmDialog({ title, text, action, onConfirm, onClose }: Props
 
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className="dialog" ref={later && focus} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{title}</h2>
         <p>{text}</p>
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose} autoFocus>キャンセル</button>
+          <button type="button" className="secondary" onClick={later?.onClick ?? onClose} autoFocus={!later}>{later?.label ?? "キャンセル"}</button>
           <button type="button" className="primary" onClick={onConfirm}>{action}</button>
         </div>
       </div>

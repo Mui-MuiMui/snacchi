@@ -37,6 +37,10 @@ export function App() {
     setClosedUpdate(update);
     void getBackend().then((b) => b.startUpdate(loseDrafts));
   };
+  const postponeUpdate = () => {
+    setClosedUpdate(update);
+    void getBackend().then((b) => b.postponeUpdate());
+  };
   const updateDialog = dialog === null && update !== closedUpdate ? update : null;
 
   const theme = workspace?.settings.theme ?? "system";
@@ -134,6 +138,9 @@ export function App() {
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {updateDialog?.type === "available" && updateDialog.ask && (
+        <ConfirmDialog title={`新しい版 ${updateDialog.version}`} text="更新すると、アプリを開き直します。" action="更新する" later={{ label: "あとで", onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "draft" && (
         <ConfirmDialog title="書きかけの文があります" text="更新すると消えます。" action="更新" onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
