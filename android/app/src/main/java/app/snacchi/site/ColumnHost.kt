@@ -132,7 +132,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     /** 画面が作り直された。動かし続けるカラムは、新着の記録が消えるので作り直さない */
     fun screenReplaced() {
-        if (web != null && !keepsRunning && builtFor !== events.screen()) destroy()
+        if (web != null && !column.pinned && builtFor !== events.screen()) destroy()
     }
 
     fun back() { web?.goBack() }

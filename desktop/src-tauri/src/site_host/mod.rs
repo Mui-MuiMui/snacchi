@@ -113,7 +113,7 @@ pub(crate) struct Entry {
     pub suspended: bool,
     /// WebView を 1 度でも作ったか。まだなら「閉じた」のではなく「まだ開いていない」
     pub ever_created: bool,
-    /// 書きかけの文があるか（休止する前に、最後に聞いたとき）。あれば破棄しない
+    /// 書きかけの文があるか、まだ分からないか（休止する前に、最後に聞いたとき）。このときは破棄しない
     pub draft: bool,
     pub page: Page,
     pub timer: Timer,
@@ -467,7 +467,8 @@ pub fn report_layout(report: LayoutReport) {
     let on_screen = with(|h| {
         for e in &mut h.entries {
             let p = placement.column(&e.column.id);
-            e.on_screen = p.is_some_and(|c| c.visible);
+            // セットを切り替える前に枠の UI が送った位置が、切り替えたあとに届くことがある
+            e.on_screen = e.column.set == h.current_set && p.is_some_and(|c| c.visible);
             if let Some(c) = p {
                 e.bounds = c.bounds;
             }
@@ -523,10 +524,17 @@ pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
     let id = id.clone();
-    let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
+    let (wv, known) = with(|h| {
+        let e = h.entry(&id);
+        (
+            e.and_then(|e| e.view().map(|v| v.wv.clone())),
+            e.is_some_and(|e| e.suspended && e.draft),
+        )
+    });
+    view::resume(&id); // 休止中のページは答えられない
     match wv {
         Some(wv) => view::check_draft(&wv, move |draft| {
-            if draft {
+            if draft || known {
                 if let Some(app) = app() {
                     let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column: id, url });
                 }
@@ -688,6 +696,13 @@ pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
         let mut cfg = h.cfg;
         let in_current_set = h.in_current_set(id);
         let e = h.entry_mut(id)?;
+        // 隠れる直前に打った文はまだ聞けていないので、次に聞くまでは、あるものとして扱う
+        if matches!(
+            (e.life, ev),
+            (Lifecycle::Visible, LifecycleEvent::Hidden(_))
+        ) {
+            e.draft = true;
+        }
         if e.draft {
             cfg.discard_after = Duration::MAX; // 休止はしても、書きかけの文を消さない
         }

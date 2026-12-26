@@ -460,7 +460,8 @@ class AppState(private val app: Application) : HostEvents {
             doOnEnd {
                 settling = null
                 drag = 0f
-                if (next != null) show(next.id) else updateVisibility()
+                // 動いている間に別のセットへ切り替えられていたら、戻さない
+                if (next != null && inCurrentSet(next)) show(next.id) else updateVisibility()
             }
             start()
         }
