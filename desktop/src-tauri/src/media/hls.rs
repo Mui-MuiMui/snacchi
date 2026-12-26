@@ -84,7 +84,7 @@ pub fn fetch_into(
     }
     let text = fs::read_to_string(&piece.0).map_err(io)?;
     let urls = segments(&job.url, &text)
-        .ok_or_else(|| DownloadError::Remux("知らない形の配信です".into()))?;
+        .ok_or_else(|| DownloadError::Remux("対応していない配信形式です".into()))?;
 
     let mut ts = Vec::new();
     for url in urls {

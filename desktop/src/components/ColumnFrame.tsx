@@ -33,7 +33,7 @@ const REFRESH: Array<[number | null, string]> = [[null, "しない"], [60, "1 �
 /** 範囲は `workspace/model.rs` の `ZOOM_MIN`・`ZOOM_MAX` と同じ */
 const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 
-const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
+const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "未ログイン" };
 
 export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(column.site, status, failed);
@@ -99,7 +99,7 @@ function ProgressRow({ progress }: { progress: DownloadProgress }) {
   return (
     <>
       <span className="url-text">{progress.file_name}</span>
-      <span className="progress-track" role="progressbar" aria-valuenow={ratio === null ? undefined : Math.round(ratio * 100)} aria-label="保存の進み具合">
+      <span className="progress-track" role="progressbar" aria-valuenow={ratio === null ? undefined : Math.round(ratio * 100)} aria-label="保存の進行状況">
         <span className="progress-fill" data-indeterminate={ratio === null} style={ratio === null ? undefined : { width: `${ratio * 100}%` }} />
       </span>
       <span className="progress-text">{total ? `${mb(got)} / ${mb(total)}` : mb(got)}</span>

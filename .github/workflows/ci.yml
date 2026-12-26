@@ -22,6 +22,9 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: 利用者向けの日本語（使わない言葉が残っていないか）
+        run: node scripts/wording/check.mjs
+
       - run: pnpm install --frozen-lockfile
 
       # adapters/dist は Rust が include_str! で埋め込むので、Rust より先に作る

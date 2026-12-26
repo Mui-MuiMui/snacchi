@@ -77,7 +77,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
                     Text(label, Modifier.padding(start = 12.dp))
                 }
             }
-            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) "名前（省略できます）" else "名前（例：仕事用）") }, singleLine = true)
+            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) "名前（省略可）" else "名前（例：仕事用）") }, singleLine = true)
             Button(
                 {
                     if (!web) finish(null, "") else when (val a = WebAddress.parse(address)) {

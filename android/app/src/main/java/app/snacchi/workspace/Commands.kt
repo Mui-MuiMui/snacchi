@@ -137,7 +137,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         val id = "c${first + i}"
         val (usable, name) = site
         next = if (usable != null) {
-            if ((home == null) == (usable.home == null)) fail("カラムのサイトと最初の URL が合いません")
+            if ((home == null) == (usable.home == null)) fail("カラムのサイトと最初の URL が一致しません")
             next.copy(columns = next.columns + Column(id, usable, profile, usable.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify))
         } else {
             // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
@@ -187,7 +187,7 @@ private fun Settings.checked(): Settings {
     try {
         validateTemplate(filenameTemplate)
     } catch (e: TemplateException) {
-        fail("ファイル名の規則が不正です：${e.message}")
+        fail("ファイル名の形式が不正です：${e.message}")
     }
     if (suspendAfterSecs < 1 || discardAfterSecs < suspendAfterSecs) fail("休止と破棄の時間が不正です")
     return this
@@ -200,9 +200,9 @@ fun Workspace.checked(): Workspace {
     if (kept.profiles.any { it.text("id").isEmpty() || it.text("id") in profileIds }) fail("プロファイル ID が重複しています")
     if (columns.distinctBy { it.id }.size != columns.size) fail("カラム ID が重複しています")
     if (kept.columns.any { k -> k.text("id").isEmpty() || columns.any { it.id == k.text("id") } }) fail("カラム ID が重複しています")
-    for (c in kept.columns) if (kept.profiles.none { it.text("id") == c.text("profile") && it.text("site") == c.text("site") }) fail("カラムとプロファイルが合いません")
-    for (c in columns) if (profileOf(c)?.site != c.site) fail("カラムとプロファイルが合いません")
-    for (c in columns) if ((c.home == null) == (c.site.home == null)) fail("カラムのサイトと最初の URL が合いません")
+    for (c in kept.columns) if (kept.profiles.none { it.text("id") == c.text("profile") && it.text("site") == c.text("site") }) fail("カラムとプロファイルが一致しません")
+    for (c in columns) if (profileOf(c)?.site != c.site) fail("カラムとプロファイルが一致しません")
+    for (c in columns) if ((c.home == null) == (c.site.home == null)) fail("カラムのサイトと最初の URL が一致しません")
     return copy(
         columns = columns.map {
             it.copy(

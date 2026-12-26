@@ -45,7 +45,7 @@ pub fn ensure() {
 }
 
 fn start_creating() -> Result<(), String> {
-    let dir = user_data_dir().ok_or("保存先のフォルダを決められません")?;
+    let dir = user_data_dir().ok_or("データの保存先フォルダが見つかりません")?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let options = CoreWebView2EnvironmentOptions::default();
     // 動作確認用（debug ビルドだけ）。WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS は枠の UI の WebView2 にも効いて
@@ -63,7 +63,7 @@ fn start_creating() -> Result<(), String> {
                 match (err, env) {
                     (Ok(()), Some(env)) => ready(env),
                     (Err(e), _) => failed(format!("{e}")),
-                    (Ok(()), None) => failed("環境が返りませんでした".into()),
+                    (Ok(()), None) => failed("WebView2 の環境を取得できませんでした".into()),
                 }
                 Ok(())
             })),
@@ -90,7 +90,7 @@ fn failed(message: String) {
     super::notice(
         None,
         format!(
-            "WebView2 を始められませんでした（{message}）。WebView2 ランタイムを確認してください"
+            "WebView2 を起動できませんでした（{message}）。WebView2 ランタイムを確認してください"
         ),
     );
     for id in waiting {

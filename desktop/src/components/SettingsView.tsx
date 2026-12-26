@@ -69,7 +69,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
               <span>保存先フォルダ</span>
               <span className="input-row">
                 <input className="text-input mono" value={root} onChange={(e) => setRoot(e.target.value)} onBlur={() => root !== s.save_root && update({ save_root: root })} />
-                <button type="button" className="secondary" onClick={() => void pick()}>選ぶ</button>
+                <button type="button" className="secondary" onClick={() => void pick()}>選択</button>
               </span>
             </label>
             <label className="field">
@@ -210,7 +210,7 @@ function ProfileRow({ profile, columns, onApply }: { profile: Profile; columns: 
       {confirming ? (
         <>
           <button type="button" className="danger" onClick={() => onApply({ type: "delete_profile", id: profile.id })}>ログイン情報ごと削除</button>
-          <button type="button" className="secondary" onClick={() => setConfirming(false)}>やめる</button>
+          <button type="button" className="secondary" onClick={() => setConfirming(false)}>キャンセル</button>
         </>
       ) : (
         <>

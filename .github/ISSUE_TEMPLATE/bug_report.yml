@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **この Issue は誰でも読めます。** スクリーンショットや文章に、アカウント名、DM、メールアドレスなどの個人情報が入っていないか、送る前に確かめてください。
+        **この Issue は誰でも読めます。** スクリーンショットや文章に、アカウント名、DM、メールアドレスなどの個人情報が入っていないか、送る前に確認してください。
 
         セキュリティの問題（脆弱性）は、ここには書かず、[非公開の報告フォーム](https://github.com/Mui-MuiMui/snacchi/security/advisories/new)から送ってください。
   - type: dropdown

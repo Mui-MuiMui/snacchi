@@ -42,13 +42,13 @@ pub enum DownloadError {
     Status(u16),
     #[error("通信に失敗しました（{0}）")]
     Network(String),
-    #[error("ファイルに書けませんでした（{0}）")]
+    #[error("ファイルに書き込めませんでした（{0}）")]
     Io(String),
-    #[error("途中で切れました")]
+    #[error("通信が途中で切れました")]
     Truncated,
-    #[error("動画を mp4 にできませんでした（{0}）")]
+    #[error("動画を mp4 に変換できませんでした（{0}）")]
     Remux(String),
-    #[error("画像を PNG に変えられませんでした（{0}）")]
+    #[error("画像を PNG に変換できませんでした（{0}）")]
     Convert(String),
 }
 

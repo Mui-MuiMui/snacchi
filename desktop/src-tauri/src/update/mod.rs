@@ -30,9 +30,9 @@ pub enum UpdateError {
     Network(String),
     #[error("ダウンロードしたファイルが、リリースのものと一致しません")]
     Checksum,
-    #[error("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移してください")]
+    #[error("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移動してください")]
     NotWritable,
-    #[error("ファイルに書けませんでした（{0}）")]
+    #[error("ファイルに書き込めませんでした（{0}）")]
     Write(String),
     #[error("snacchi.exe を置き換えられませんでした（{0}）")]
     Replace(String),

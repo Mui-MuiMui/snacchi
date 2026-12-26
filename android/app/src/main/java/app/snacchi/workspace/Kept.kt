@@ -51,7 +51,7 @@ fun <T> List<T>.putBack(kept: List<KeptItem>, make: (KeptItem) -> T): List<T> =
 
 /** 見えないカラムがあることを知らせる文。なければ null */
 val Workspace.keptNotice: String?
-    get() = kept.columns.size.takeIf { it > 0 }?.let { "この版では開けないカラムが $it つあります。新しい版の snacchi で開けます" }
+    get() = kept.columns.size.takeIf { it > 0 }?.let { "このバージョンでは開けないカラムが $it 個あります。新しいバージョンの snacchi で開けます" }
 
 /** 新しい版が書いた、この版の知らない項目を `unknown` に入れておき、書くときに元の場所へ戻す */
 abstract class KeepUnknown<T : Any>(private val inner: KSerializer<T>) : JsonTransformingSerializer<T>(inner) {

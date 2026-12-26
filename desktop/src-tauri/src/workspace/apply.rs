@@ -73,7 +73,7 @@ pub enum WorkspaceError {
     MoveOutOfRange,
     #[error("自動更新の間隔は 1 秒以上にしてください")]
     InvalidRefreshInterval,
-    #[error("ファイル名の規則が不正です: {0}")]
+    #[error("ファイル名の形式が不正です: {0}")]
     InvalidFilenameTemplate(#[from] TemplateError),
     #[error("休止と破棄の時間が不正です（休止は 1 秒以上、破棄は休止以上）")]
     InvalidLifecycleTimes,

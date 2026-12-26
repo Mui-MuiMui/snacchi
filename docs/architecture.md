@@ -161,7 +161,7 @@ export interface AdapterApi {
 
 - アダプタは次の関数を任意で持てる（どちらも同期）。なければ UI は今までどおり URL から推測する
   - `account(): string | null`：ページにログインしているアカウント名（ID。`[A-Za-z0-9_-]` だけ）。`column_status` の `account` になる
-  - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「ログイン前」を出す根拠にする
+  - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「未ログイン」を出す根拠にする
   - アプリは読み込みが終わったときと、5 秒ごとの定期処理（休止中は除く）で聞く
 
 ### URL を指定したカラム（`web`）
@@ -192,7 +192,7 @@ export interface AdapterApi {
 ### mixi2
 
 - 通信の応答は読まない。投稿は、利用者が触れた場所の、画面に出ているものだけから読む。投稿の中のフォームにある `postId` と、投稿者のアイコンのリンクを使う
-- ログインが要る一覧の作りは確かめていない。形が違って読めなければ「情報を取れませんでした」と知らせる。書きかけ、読み進めている途中、上に開いたものの見分けは、`web` と同じものを使う（`common/unseen-site.ts`。くるっぷと共有）
+- ログインが要る一覧の作りは確かめていない。形が違って読めなければ「情報を取得できませんでした」と知らせる。書きかけ、読み進めている途中、上に開いたものの見分けは、`web` と同じものを使う（`common/unseen-site.ts`。くるっぷと共有）
 - 新着は数えない
 - 画像は 1 枚ずつだけ保存できる（`unavailable_saving`）。大きく開いたときと同じ、`l` の大きさを取る。WebP で届くので PNG にする。大きく開いた画像の上では、後ろの投稿の同じ画像から投稿を決める
 - 動画は HLS（3 秒ずつの MPEG-TS）でしか配られない。アダプタはプレイリストの URL を渡し、アプリが断片をつないで mp4 に詰め替える。中身は作り直さない。Windows は自前（`media/hls.rs`、`media/remux.rs`。H.264 と AAC だけ）、Android は OS の `MediaExtractor` と `MediaMuxer`（`Hls.kt`）。プレイリストの読み方は `adapters/fixtures/hls-cases.json` で突き合わせる。暗号化されたものや、画質ごとに分かれたものは扱わない
@@ -208,7 +208,7 @@ export interface AdapterApi {
 
 ### アプリ側での検査（境界）
 
-アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取れませんでした」と表示する。
+アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取得できませんでした」と表示する。
 
 - JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
 - 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）

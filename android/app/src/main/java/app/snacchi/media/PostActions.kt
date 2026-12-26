@@ -9,7 +9,7 @@ sealed interface PostAction {
 
     data class CopyUrl(val url: String) : PostAction { override val label = "URL をコピー" }
     data class CopyText(val text: String) : PostAction { override val label = "本文をコピー" }
-    data class SelectText(val text: String) : PostAction { override val label = "本文を選んでコピー" }
+    data class SelectText(val text: String) : PostAction { override val label = "本文を選択してコピー" }
     data class Save(override val label: String, val media: List<MediaRef>) : PostAction
 
     /** このサイトでは使えないことを示すだけ。灰色で出す */

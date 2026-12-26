@@ -72,7 +72,7 @@ fn demux(ts: &[u8]) -> Result<Streams, &'static str> {
     let (mut pmt, mut video, mut audio) = (None, None, None);
     for packet in ts.as_chunks::<PACKET>().0 {
         if packet[0] != 0x47 {
-            return Err("動画の並びが壊れています");
+            return Err("動画のデータが壊れています");
         }
         if packet[3] & 0xc0 != 0 {
             return Err("暗号化された動画です");
@@ -129,7 +129,7 @@ fn append(list: &mut Vec<Pes>, body: &[u8], starts: bool) -> Result<(), &'static
         }
         return Ok(());
     }
-    let pes = parse_pes(body).ok_or("時刻のない動画です")?;
+    let pes = parse_pes(body).ok_or("タイムスタンプのない動画です")?;
     list.push(pes);
     Ok(())
 }
@@ -189,9 +189,9 @@ fn video_track(list: &[Pes]) -> Result<Track, &'static str> {
     let (Some(sps), Some(pps)) = (sps, pps) else {
         return Err("H.264 の映像がありません");
     };
-    let size = picture_size(sps).ok_or("映像の大きさが分かりません")?;
+    let size = picture_size(sps).ok_or("映像のサイズが分かりません")?;
     if samples.windows(2).any(|w| w[1].dts <= w[0].dts) {
-        return Err("映像の時刻が戻っています");
+        return Err("映像のタイムスタンプが逆行しています");
     }
     let tail = match samples.as_slice() {
         [] => return Err("H.264 の映像がありません"),
@@ -362,11 +362,11 @@ fn audio_track(list: &[Pes]) -> Result<Option<Track>, &'static str> {
             }
             let rate = *AAC_RATES
                 .get(usize::from(this.1))
-                .ok_or("音声の速さが分かりません")?;
+                .ok_or("音声のサンプリング周波数が分かりません")?;
             let len = usize::from(h[3] & 3) << 11 | usize::from(h[4]) << 3 | usize::from(h[5]) >> 5;
             let head = if h[1] & 1 == 0 { 9 } else { 7 };
             if len <= head {
-                return Err("音声の並びが壊れています");
+                return Err("音声のデータが壊れています");
             }
             let Some(frame) = rest.get(at + head..at + len) else {
                 break;
@@ -383,7 +383,7 @@ fn audio_track(list: &[Pes]) -> Result<Option<Track>, &'static str> {
                 (None, None) => 0,
             };
             if samples.last().is_some_and(|s| dts <= s.dts) {
-                return Err("音声の時刻が戻っています");
+                return Err("音声のタイムスタンプが逆行しています");
             }
             samples.push(Sample {
                 data: frame.to_vec(),

@@ -40,8 +40,8 @@ impl AppState {
                     let _ = workspace::save(&path, &empty);
                 }
                 let msg = match moved {
-                    Some(to) => format!("{e}。{} に移して、空の状態で始めます", to.display()),
-                    None => format!("{e}。空の状態で始めます"),
+                    Some(to) => format!("{e}。{} に移動して、初期状態で起動します", to.display()),
+                    None => format!("{e}。初期状態で起動します"),
                 };
                 (empty, Some(msg))
             }

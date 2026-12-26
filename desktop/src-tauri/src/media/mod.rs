@@ -175,7 +175,7 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
         return notice(
             app,
             &req.column,
-            "保存先のフォルダを決められませんでした".into(),
+            "保存先のフォルダが見つかりませんでした".into(),
             true,
         );
     };
@@ -186,7 +186,7 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
             return notice(
                 app,
                 &req.column,
-                format!("ファイル名の規則が使えません（{e}）"),
+                format!("ファイル名の形式が使えません（{e}）"),
                 true,
             )
         }

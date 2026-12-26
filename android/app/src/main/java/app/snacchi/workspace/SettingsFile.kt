@@ -45,7 +45,7 @@ data class SettingsFile(
         fun parse(text: String): SettingsFile = try {
             val all = lenient.parseToJsonElement(text).jsonObject
             require(all["format"]?.jsonPrimitive?.content == FORMAT)
-            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")
+            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください")
             lenient.decodeFromJsonElement(serializer(), all)
         } catch (e: Exception) {
             // `SerializationException` は `IllegalArgumentException` の一種

@@ -62,7 +62,7 @@ pub(super) unsafe fn on_requested(
                             } else if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
                                 notice(
                                     Some(id.clone()),
-                                    format!("メニューに項目を足せませんでした（{e}）"),
+                                    format!("メニューに項目を追加できませんでした（{e}）"),
                                 );
                             }
                         }
@@ -72,7 +72,7 @@ pub(super) unsafe fn on_requested(
                         )) => {}
                         // ページの情報が足りない、アダプタがない、返ってきた値が検査を通らない
                         Ok(Resolved::NotFound(_)) | Err(_) => {
-                            notice(Some(id.clone()), "情報を取れませんでした".into());
+                            notice(Some(id.clone()), "情報を取得できませんでした".into());
                         }
                     }
                 }

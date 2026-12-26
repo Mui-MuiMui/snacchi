@@ -62,7 +62,7 @@ private fun value(name: String, v: FilenameVars): String = when (name) {
     "mediaId" -> v.mediaId ?: "${v.postId}_${v.n}"
     "n" -> v.n.toString()
     "date" -> v.date
-    else -> throw TemplateException("unknown_variable", "知らない変数 {$name} です")
+    else -> throw TemplateException("unknown_variable", "不明な変数 {$name} です")
 }
 
 private fun sanitize(s: String): String = buildString { s.forEach { append(if (it.isISOControl() || it in FORBIDDEN) '_' else it) } }

@@ -70,7 +70,7 @@ pub struct FileSettings {
 pub enum FileError {
     #[error("snacchi の設定ファイルではないか、壊れています")]
     Unreadable,
-    #[error("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")]
+    #[error("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください")]
     TooNew,
 }
 

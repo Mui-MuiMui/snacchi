@@ -413,7 +413,7 @@ pub(crate) fn ensure_container() -> Option<Container> {
         Err(e) => {
             notice(
                 None,
-                format!("サイトを表示する場所を作れませんでした（{e}）"),
+                format!("サイトの表示領域を作成できませんでした（{e}）"),
             );
             None
         }

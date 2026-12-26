@@ -50,7 +50,7 @@ class Saver(private val app: Context) {
 
     private companion object {
         const val MAX_REDIRECTS = 3
-        const val UNWRITABLE = "保存先のフォルダに書けません。設定で選び直してください"
+        const val UNWRITABLE = "保存先のフォルダに書き込めません。設定で選び直してください"
     }
 
     /** 頼まれている保存がすべて終わってから、メインスレッドで呼ぶ */
@@ -77,7 +77,7 @@ class Saver(private val app: Context) {
                 }
                 Notice(summary(media.size, saved, lastName))
             } catch (e: TemplateException) {
-                Notice("ファイル名の規則が使えません（${e.message}）", failed = true)
+                Notice("ファイル名の形式が使えません（${e.message}）", failed = true)
             } catch (e: SaveException) {
                 Notice("保存できませんでした：${e.message}：$lastName", failed = true)
             } catch (_: SecurityException) {
@@ -115,7 +115,7 @@ class Saver(private val app: Context) {
         val resolver = app.contentResolver
         val uri = to.create(path, video)
         try {
-            (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書けません")).use { out ->
+            (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書き込めません")).use { out ->
                 when {
                     bytes == null -> download(profile, post, m, out, progress)
                     toPng -> writePng(bytes, out)
@@ -133,7 +133,7 @@ class Saver(private val app: Context) {
     /** 断片を順に取ってつなぎ、mp4 に詰め替える。全体の大きさは、取り終えるまで分からない */
     private fun storeHls(to: Destination, profile: String, post: PostRef, m: MediaRef, path: String, onProgress: (Long) -> Unit): Boolean {
         val list = java.io.ByteArrayOutputStream().also { download(profile, post, m, it) { _, _ -> } }.toString("UTF-8")
-        val segments = Hls.segments(m.url, list) ?: throw SaveException("知らない形の配信です")
+        val segments = Hls.segments(m.url, list) ?: throw SaveException("対応していない配信形式です")
         val ts = File.createTempFile("video", ".ts", app.cacheDir)
         try {
             ts.outputStream().use { out ->
@@ -144,11 +144,11 @@ class Saver(private val app: Context) {
             }
             val uri = to.create(path, true)
             try {
-                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException("保存先に書けません")).use { Hls.toMp4(ts, it.fileDescriptor) }
+                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException("保存先に書き込めません")).use { Hls.toMp4(ts, it.fileDescriptor) }
                 to.finish(uri)
             } catch (e: IllegalStateException) {
                 to.discard(uri)
-                throw SaveException("動画を mp4 にできませんでした（${e.message}）")
+                throw SaveException("動画を mp4 に変換できませんでした（${e.message}）")
             } catch (e: Exception) {
                 to.discard(uri)
                 throw e
@@ -160,9 +160,9 @@ class Saver(private val app: Context) {
     }
 
     private fun writePng(bytes: ByteArray, out: OutputStream) {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw SaveException("画像を PNG に変えられませんでした")
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw SaveException("画像を PNG に変換できませんでした")
         try {
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw SaveException("画像を PNG に変えられませんでした")
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw SaveException("画像を PNG に変換できませんでした")
         } finally {
             bitmap.recycle()
         }
@@ -215,7 +215,7 @@ class Saver(private val app: Context) {
                     }
                 }
             }
-            if (total != null && total != got) throw SaveException("途中で切れました")
+            if (total != null && total != got) throw SaveException("通信が途中で切れました")
         } finally {
             c.disconnect()
         }
@@ -230,7 +230,7 @@ class Saver(private val app: Context) {
             "const f = new FileReader(); f.onload = () => done({ body: String(f.result).split(',')[1] ?? '' });" +
             "f.onerror = () => done({ error: 'read' }); f.readAsDataURL(await r.blob()); }).catch((e) => done({ error: String(e) })); return true; })()"
         val web = onMain { host.web } ?: throw SaveException("カラムのページが開いていません")
-        if (evaluate(web, start) != "true") throw SaveException("ページに頼めませんでした")
+        if (evaluate(web, start) != "true") throw SaveException("ページでダウンロードを開始できませんでした")
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
         while (System.nanoTime() < deadline) {
             Thread.sleep(150)
@@ -239,7 +239,7 @@ class Saver(private val app: Context) {
             val o = Json.parseToJsonElement(unquote(raw)).jsonObject
             o["body"]?.jsonPrimitive?.contentOrNull?.let { return Base64.decode(it) }
             o["status"]?.jsonPrimitive?.contentOrNull?.let { throw SaveException("サーバーが $it を返しました") }
-            throw SaveException("ページから取れませんでした")
+            throw SaveException("ページから取得できませんでした")
         }
         throw SaveException("応答がありません")
     }
