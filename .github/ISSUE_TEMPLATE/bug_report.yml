@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: バージョン
-      description: Android 版は設定画面の一番下、Windows 版は snacchi.exe を右クリックして「プロパティ」→「詳細」で見られます。
+      description: 設定画面の一番下にあります。見当たらなければ 0.1.0 です。
       placeholder: "例：0.1.0"
     validations:
       required: true
