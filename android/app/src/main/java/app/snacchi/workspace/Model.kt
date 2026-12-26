@@ -67,11 +67,7 @@ enum class SiteId(
     val countsNew: Boolean get() = unavailableNotify == null && this != Web
 
     /** 新着を数えられないので、使えないと灰色で出す通知の項目 */
-    val unavailableNotify: String? get() = when (this) {
-        Mixi2 -> "新着の通知（mixi2 では使えません）"
-        Crepu -> "新着の通知（くるっぷでは使えません）"
-        else -> null
-    }
+    val unavailableNotify: String? get() = if (this == Mixi2) "新着の通知（mixi2 では使えません）" else null
 
     /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、1 つずつだけ */
     val unavailableActions: List<String> get() = when (this) {
@@ -81,7 +77,7 @@ enum class SiteId(
     }
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
-    val countsOwnUnread: Boolean get() = this == X || this == Bluesky
+    val countsOwnUnread: Boolean get() = this == X || this == Bluesky || this == Crepu
 
     /** 数えているもの */
     val countLabel: String get() = if (countsOwnUnread) "通知" else "新着"

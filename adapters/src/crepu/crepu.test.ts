@@ -1,8 +1,9 @@
 // @vitest-environment-options {"url":"https://crepu.net/home"}
 import { readFileSync } from "node:fs";
 import { resolve as pathResolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
-import type { ResolveResult } from "../protocol";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdapterApi, ResolveResult } from "../protocol";
+import { install } from "./index";
 import { resolveAt, textAt } from "./resolve";
 
 // 届いた要素の構造をまねた合成データ
@@ -83,6 +84,25 @@ describe("一覧", () => {
       }
     }
   });
+});
+
+it("「通知」のボタンの数字を数える。下のナビと左のメニューの、どちらに付いていてもよい", () => {
+  const bell = (badge: string, label = "") => `<button type="button"><div class="relative"><svg><path d="M24.7616 28.47C27.8669 28.1023 30.918 27.3"></path></svg>${badge}</div>${label}</button>`;
+  const other = '<button type="button"><svg><path d="M9.45799 32.208H15.292"></path></svg><span>あと 9 件</span></button>';
+  const one = '<div class="rounded-full absolute right-0 top-0">1</div>';
+  vi.spyOn(performance, "now").mockReturnValue(30_000);
+  const w = window as unknown as { __snacchi?: AdapterApi };
+  delete w.__snacchi;
+  install(window);
+  const count = (left: string, bottom: string) => {
+    document.body.innerHTML = `<div>${other}${bell(left, "<span>通知</span>")}</div><div>${other}${bell(bottom)}</div>`;
+    return w.__snacchi!.newItems();
+  };
+  expect(count("", one)).toBe(1);
+  expect(count(one, "")).toBe(1);
+  expect(count("", "")).toBe(0);
+  document.body.innerHTML = other; // ログイン前など
+  expect(w.__snacchi!.newItems()).toBeNull();
 });
 
 it("投稿のページでは、番号をページの URL から取り、題名も本文に入れる。コメントの上では本文を出さない", () => {

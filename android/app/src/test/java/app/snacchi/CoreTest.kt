@@ -137,7 +137,7 @@ class CoreTest {
         assertFalse(notifies(SiteId.Pommu, 60, false))
         assertFalse(notifies(SiteId.Web, 60, true))
         assertFalse(notifies(SiteId.Mixi2, 60, true))
-        assertFalse(notifies(SiteId.Crepu, 60, true))
+        assertTrue(notifies(SiteId.Crepu, null, true))
     }
 
     @Test fun refreshAndCheck() {

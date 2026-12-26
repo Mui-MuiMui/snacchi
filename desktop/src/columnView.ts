@@ -54,7 +54,7 @@ export function columnLabel(c: Column, profileName: string): string {
 }
 
 /** 新着を数えられないサイトの、通知の項目。`null` なら項目を出さない */
-const NO_NOTIFY: Partial<Record<SiteId, string | null>> = { web: null, mixi2: "通知（mixi2 では使えません）", crepu: "通知（くるっぷでは使えません）" };
+const NO_NOTIFY: Partial<Record<SiteId, string | null>> = { web: null, mixi2: "通知（mixi2 では使えません）" };
 
 /** 新着を数えられるサイトか */
 export const countsNew = (site: SiteId): boolean => !(site in NO_NOTIFY);
@@ -63,7 +63,7 @@ export const countsNew = (site: SiteId): boolean => !(site in NO_NOTIFY);
 export const notifyLabel = (site: SiteId): string | null => (countsNew(site) ? "通知する" : (NO_NOTIFY[site] ?? null));
 
 /** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
-const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky";
+const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky" || site === "crepu";
 
 /** 通知を選べるか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない */
 export const canNotify = (c: Column): boolean => countsNew(c.site) && (countsOwnUnread(c.site) || c.auto_refresh_secs !== null);
