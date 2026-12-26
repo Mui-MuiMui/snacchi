@@ -21,6 +21,9 @@ private fun loginPages(site: SiteId): LoginPages? = when (site) {
     SiteId.Bluesky, SiteId.Web -> null
 }
 
+/** ログインや登録の画面か。URL で見分けられないサイトでは false */
+fun isLoginPage(link: PostLink): Boolean = loginPages(link.site)?.login?.matches(link.url) ?: false
+
 /**
  * ログインを終えて、サイトの画面に移ったところか。`visited` は、いまのページまでの履歴の URL。
  * 規約などのページは、ログインの途中かもしれないので、終えたことにしない

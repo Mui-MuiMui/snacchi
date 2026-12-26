@@ -114,7 +114,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     fun navigate(url: String) {
         state.error = null
         stopReconnecting()
-        web?.loadUrl(url) ?: open()
+        web?.loadUrl(url) ?: create(url)
     }
 
     /** 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む */
@@ -166,7 +166,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
         val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
         val away = column.notifies && hidden >= suspendAfterSecs
-        if (away && ready && w.canGoBack() && isPostPage(state.url)) {
+        if (away && ready && isPostPage(state.url)) {
             backToFeed(w)
             return
         }
@@ -202,8 +202,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (!column.notifies) pause()
     }
 
-    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
-    private fun backToFeed(w: WebView) = checkDraft { draft -> if (!draft && w === web && hiddenSince != null) w.goBack() }
+    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない。リンクから投稿を直接開いたときは、戻る履歴がない */
+    private fun backToFeed(w: WebView) = checkDraft { draft ->
+        if (draft || w !== web || hiddenSince == null) return@checkDraft
+        if (w.canGoBack()) w.goBack() else w.loadUrl(column.homeUrl)
+    }
 
     /** `away`：しばらく見ていない。読んでいる途中でも、書きかけの文がなければ読み込み直す */
     private fun refresh(w: WebView, away: Boolean) {
@@ -251,7 +254,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create() {
+    private fun create(url: String = column.url) {
         builtFor = events.screen()
         val ctx = MutableContextWrapper(builtFor ?: app).also { context = it }
         val w = SiteWebView(ctx)
@@ -278,7 +281,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         paused = false
         state.generation++
         state.error = null
-        w.loadUrl(column.url)
+        w.loadUrl(url)
     }
 
     private fun longPressed(w: SiteWebView): Boolean {

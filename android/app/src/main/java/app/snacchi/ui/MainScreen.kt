@@ -64,7 +64,6 @@ internal fun fittedWidth(room: Dp, count: Int): Dp {
 @Composable
 fun MainScreen(app: AppState) {
     var adding by rememberSaveable { mutableStateOf(false) }
-    var settings by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     val columns = app.workspace.shown
     val p = LocalPalette.current
@@ -83,15 +82,15 @@ fun MainScreen(app: AppState) {
                 parked.forEach { c -> key(c.id) { bodies(c)(false, Modifier.width(width).fillMaxHeight()) } }
             }
             when {
-                columns.isEmpty() -> Empty(app, { adding = true }, { settings = true })
-                wide -> WideLayout(app, bodies, { adding = true }, { settings = true }, { menu = it })
+                columns.isEmpty() -> Empty(app, { adding = true }, { app.settingsOpen = true })
+                wide -> WideLayout(app, bodies, { adding = true }, { app.settingsOpen = true }, { menu = it })
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
         }
     }
 
     columns.find { it.id == menu }?.let { c ->
-        ColumnMenu(app, c, app.workspace.profileOf(c)?.name ?: "", { menu = null }, { adding = true }, { settings = true })
+        ColumnMenu(app, c, app.workspace.profileOf(c)?.name ?: "", { menu = null }, { adding = true }, { app.settingsOpen = true })
     }
     app.sheet?.let { s ->
         ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -132,12 +131,12 @@ fun MainScreen(app: AppState) {
         AlertDialog(
             { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
             text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（このバージョンでは開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。入力中の文章があれば消えます。") },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) settings = false }) { Text("入れ替える") } },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) app.settingsOpen = false }) { Text("入れ替える") } },
             dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
         )
     }
-    UpdateDialogs(app, busy = adding || settings || menu != null || app.pendingImport != null)
-    if (settings) SettingsScreen(app) { settings = false }
+    UpdateDialogs(app, busy = adding || app.settingsOpen || menu != null || app.pendingImport != null)
+    if (app.settingsOpen) SettingsScreen(app) { app.settingsOpen = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
     Box(Modifier.fillMaxSize()) {
         app.message?.let { text ->
