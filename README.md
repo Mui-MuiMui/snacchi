@@ -22,7 +22,7 @@ API でタイムラインを取ってくるクライアントアプリではあ�
 - **開いているページしか見ません**：裏で投稿を集めて回ることはしません。自動更新は、開いているページを更新するだけです
 - **ログイン状態は自分の PC の中だけ**：snacchi のサーバーはありません
 
-snacchi が足しているのは、カラムを並べる枠と、右クリックの「URL をコピー」「保存」、新着の印です。そのために、開いているページの中身と、そのページが受け取ったデータを PC の中で読みます。snacchi が自分で通信するのは、選んだ画像や動画を保存するときだけです。
+snacchi が足しているのは、カラムを並べる枠と、右クリックの「URL をコピー」「保存」、新着の印です。そのために、開いているページの中身と、そのページが受け取ったデータを PC の中で読みます。snacchi が自分で通信するのは、選んだ画像や動画を保存するときと、GitHub で新しい版を確かめて更新するときだけです。
 
 ## できること
 
@@ -41,11 +41,20 @@ snacchi が足しているのは、カラムを並べる枠と、右クリック
 | Pommu | ○ | ○ | ○（PNG に変換） | – |
 | Chiact | ○ | ○ | ○（PNG に変換） | – |
 
-Android 版も作っています（`android/`）。折りたたみ端末では、開くとカラムが横に並び、閉じると 1 カラムになります。
+Android 版もあります（Android 12 以降）。折りたたみ端末では、開くとカラムが横に並び、閉じると 1 カラムになります。
 
 ## はじめかた
 
-配布はまだしていないので、自分でビルドします。[Node.js](https://nodejs.org/) 22 以上、[pnpm](https://pnpm.io/)、[Rust](https://www.rust-lang.org/ja/tools/install) が要ります。
+[リリースのページ](https://github.com/Mui-MuiMui/snacchi/releases/latest)からダウンロードします。
+
+- **Windows**：`snacchi.exe` を好きなフォルダに置いて起動します。インストールは要りません
+- **Android**：`snacchi.apk` を開いて入れます。初回は、ダウンロードに使ったアプリからのインストールを許可してください
+
+起動したら「＋」でサイトを選び、カラムの中でログインしてください。新しい版が出ると、更新ボタンが出ます。
+
+## 自分でビルドする
+
+[Node.js](https://nodejs.org/) 22 以上、[pnpm](https://pnpm.io/)、[Rust](https://www.rust-lang.org/ja/tools/install) が要ります。
 
 ```powershell
 pnpm install
@@ -53,7 +62,7 @@ cd desktop
 pnpm tauri build --no-bundle
 ```
 
-`desktop/src-tauri/target/release/snacchi.exe` ができます。起動したら左下の「＋」でサイトを選び、カラムの中でログインしてください。
+`desktop/src-tauri/target/release/snacchi.exe` ができます。Android 版のビルドは [CLAUDE.md](CLAUDE.md) にあります。
 
 ## データの置き場所
 
@@ -70,6 +79,10 @@ Tauri v2（Rust）と React で作っています。サイトごとの違いは�
 - [要件](docs/requirements.md)
 - [設計](docs/architecture.md)
 - [コマンドと決まりごと](CLAUDE.md)
+
+## ライセンス
+
+[MIT License](LICENSE) です。同梱している部品のライセンスは [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) にあります。
 
 ---
 
