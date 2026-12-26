@@ -41,7 +41,7 @@ interface HostEvents {
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
 
-    /** 未読がないと分かった（X）。数えられなかったときは呼ばない */
+    /** 未読がないと分かった（X、Bluesky、くるっぷ）。数えられなかったときは呼ばない */
     fun allRead(column: Column)
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
@@ -66,7 +66,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
     private var zoom: PageZoom? = null
-    private val scheduler = Scheduler(clears = column.site == SiteId.X)
+    private val scheduler = Scheduler(clears = column.site.countsOwnUnread)
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
@@ -149,7 +149,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             open()
             resume()
         } else {
-            if (column.site != SiteId.X) state.newItems = 0
+            if (!column.site.countsOwnUnread) state.newItems = 0
             if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
         }
         val w = web ?: return
@@ -177,7 +177,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             state.newItems = n
             if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
             if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
-            if (n == 0 && column.site == SiteId.X) events.allRead(column)
+            if (n == 0 && column.site.countsOwnUnread) events.allRead(column)
         }
     }
 
@@ -249,8 +249,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             allowContentAccess = false
         }
         // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
-        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。URL を指定したサイトも、同じ作りかもしれない
-        if (column.site == SiteId.Chiact || column.site == SiteId.Web) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。mixi2、くるっぷと、URL を指定したサイトも、同じ作りかもしれない
+        if (column.site in setOf(SiteId.Chiact, SiteId.Mixi2, SiteId.Crepu, SiteId.Web)) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))
@@ -403,6 +403,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         /** 画面の中だけで URL が変わるサイトでも呼ばれる */
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            // ログイン画面に「戻る」で戻らないように、ログインを終えたら履歴を消す
+            if (leftLogin(column.site, view.visited())) view.clearHistory()
             state.canGoBack = view.canGoBack()
             state.canGoForward = view.canGoForward()
             state.url = url
@@ -454,6 +456,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         }
     }
 }
+
+/** いまのページまでの履歴の URL */
+private fun WebView.visited(): List<String> = copyBackForwardList().let { h -> (0..h.currentIndex).map { h.getItemAtIndex(it).url } }
 
 /** `evaluateJavascript` が返す JSON の文字列リテラルを、中身の文字列に戻す */
 fun unquote(raw: String?): String =

@@ -1,17 +1,17 @@
 export const PROTOCOL_VERSION = 1;
 
 // web：利用者が URL を指定したカラム。サイト専用の機能は使わない
-export type SiteId = "x" | "pommu" | "chiact" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "web";
 
 export type MediaRef =
-  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
+  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string } // fallbackUrl: url がエラーのときに取る先。形式は ext と同じ
   | { kind: "video"; index: number; mediaId: string | null; url: string; ext: "mp4" };
 
 export interface PostRef {
   site: SiteId;
   postId: string;
   account: string; // アカウント名（ID）。表示名ではない
-  url: string; // 正規化した投稿 URL（追跡用パラメータなし）
+  url: string | null; // 正規化した投稿 URL（追跡用パラメータなし）。分からなければ null で、コピーの項目を出さない
   media: MediaRef[]; // 投稿内のすべてのメディア。元のサイズの URL
 }
 

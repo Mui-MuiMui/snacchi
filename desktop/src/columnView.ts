@@ -53,11 +53,20 @@ export function columnLabel(c: Column, profileName: string): string {
   return `${c.site} ${profileName}`;
 }
 
-/** 新着を数えられるサイトか */
-export const countsNew = (site: SiteId): boolean => site !== "web";
+/** 新着を数えられないサイトの、通知の項目。`null` なら項目を出さない */
+const NO_NOTIFY: Partial<Record<SiteId, string | null>> = { web: null, mixi2: "通知（mixi2 では使えません）" };
 
-/** 通知を選べるか。X 以外は自分では一覧を更新しないので、自動更新がないと新着が分からない */
-export const canNotify = (c: Column): boolean => countsNew(c.site) && (c.site === "x" || c.auto_refresh_secs !== null);
+/** 新着を数えられるサイトか */
+export const countsNew = (site: SiteId): boolean => !(site in NO_NOTIFY);
+
+/** 通知の項目に添える文字。`null` なら項目を出さない */
+export const notifyLabel = (site: SiteId): string | null => (countsNew(site) ? "通知する" : (NO_NOTIFY[site] ?? null));
+
+/** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
+const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky" || site === "crepu";
+
+/** 通知を選べるか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない */
+export const canNotify = (c: Column): boolean => countsNew(c.site) && (countsOwnUnread(c.site) || c.auto_refresh_secs !== null);
 
 /** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
 export function freeName(base: string, taken: Profile[]): string {
@@ -68,5 +77,5 @@ export function freeName(base: string, taken: Profile[]): string {
   return name;
 }
 
-/** 数えているもの。X は、X の「通知」に付く数字をそのまま使う */
-export const countLabel = (site: SiteId): string => (site === "x" ? "通知" : "新着");
+/** 数えているもの */
+export const countLabel = (site: SiteId): string => (countsOwnUnread(site) ? "通知" : "新着");

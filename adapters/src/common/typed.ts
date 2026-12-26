@@ -1,4 +1,4 @@
-import { isShown } from "../common/refresh";
+import { isShown } from "./refresh";
 
 // 打ち込んだ文字が残る入力欄。検索は、送ったあとも欄に残るので、打っている間だけ書きかけとみなす
 const SEARCH = '[type="search"], [role="searchbox"], [enterkeyhint="search"], [inputmode="search"]';

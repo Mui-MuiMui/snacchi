@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
+import type { PickedSettings } from "./bindings/PickedSettings";
 import type { SettingsFile } from "./bindings/SettingsFile";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
@@ -16,7 +17,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; file: SettingsFile } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; picked: PickedSettings } | null;
 
 export function App() {
   const shell = useShell();
@@ -75,10 +76,10 @@ export function App() {
     setSettingsOpen(false);
   }, [apply]);
   const pickImport = async () => {
-    const file = await (await getBackend()).pickSettingsFile();
-    if (!file) return;
-    if (workspace?.columns.length) setDialog({ kind: "import", file });
-    else await importFile(file);
+    const picked = await (await getBackend()).pickSettingsFile();
+    if (!picked) return;
+    if (picked.closes) setDialog({ kind: "import", picked });
+    else await importFile(picked.file);
   };
 
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
@@ -159,8 +160,8 @@ export function App() {
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog
-          title="カラムと設定を入れ替えますか？" text={`今の ${columns.length} カラムを閉じて、ファイルの ${dialog.file.columns.length} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
-          onConfirm={() => void importFile(dialog.file)} onClose={() => setDialog(null)}
+          title="カラムと設定を入れ替えますか？" text={`今の ${dialog.picked.closes} カラム${dialog.picked.closes_hidden ? `（この版では開けない ${dialog.picked.closes_hidden} カラムを含む）` : ""}を閉じて、ファイルの ${dialog.picked.opens} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
+          onConfirm={() => void importFile(dialog.picked.file)} onClose={() => setDialog(null)}
         />
       )}
       {updateDialog?.type === "available" && updateDialog.ask && (

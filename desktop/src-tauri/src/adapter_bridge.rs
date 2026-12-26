@@ -9,6 +9,7 @@ use url::Url;
 use crate::workspace::SiteId;
 
 const MAX_ID_LEN: usize = 128;
+const MAX_HANDLE_LEN: usize = 253;
 /// 画像として保存してよい拡張子。中身はページが決めるので、実行できるファイルの名前で保存させない
 const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif"];
 
@@ -25,6 +26,8 @@ pub struct MediaRef {
     pub media_id: Option<String>,
     pub url: Url,
     pub ext: String,
+    /// `url` がエラーのときに取る先
+    pub fallback_url: Option<Url>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +35,8 @@ pub struct PostRef {
     pub site: SiteId,
     pub post_id: String,
     pub account: String,
-    pub url: Url,
+    /// 分からないことがある（くるっぷの一覧）
+    pub url: Option<Url>,
     pub media: Vec<MediaRef>,
 }
 
@@ -111,7 +115,7 @@ struct RawPost {
     site: SiteId,
     post_id: String,
     account: String,
-    url: String,
+    url: Option<String>,
     media: Vec<RawMedia>,
 }
 
@@ -123,6 +127,8 @@ struct RawMedia {
     media_id: Option<String>,
     url: String,
     ext: String,
+    #[serde(default)]
+    fallback_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -228,8 +234,11 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
         return Err(BridgeError::SiteMismatch);
     }
     check_id("postId", &raw.post_id)?;
-    check_id("account", &raw.account)?;
-    let url = check_url("url", &raw.url, expected.post_hosts())?;
+    check_account(expected, &raw.account)?;
+    let url = raw
+        .url
+        .map(|u| check_url("url", &u, expected.post_hosts()))
+        .transpose()?;
 
     let mut media = Vec::with_capacity(raw.media.len());
     for (i, m) in raw.media.into_iter().enumerate() {
@@ -240,6 +249,10 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
             check_id("mediaId", id)?;
         }
         let url = check_url("media.url", &m.url, expected.media_hosts())?;
+        let fallback_url = m
+            .fallback_url
+            .map(|u| check_url("media.fallbackUrl", &u, expected.media_hosts()))
+            .transpose()?;
         let kind = match m.kind {
             RawKind::Image => {
                 if !IMAGE_EXTS.contains(&m.ext.as_str()) {
@@ -260,6 +273,7 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
             media_id: m.media_id,
             url,
             ext: m.ext,
+            fallback_url,
         });
     }
     Ok(PostRef {
@@ -269,6 +283,14 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
         url,
         media,
     })
+}
+
+/// Bluesky のアカウント名はドメインの形（`alice.bsky.social`）。それ以外は `check_id` と同じ
+fn check_account(site: SiteId, s: &str) -> Result<(), BridgeError> {
+    if site == SiteId::Bluesky && s.len() <= MAX_HANDLE_LEN && s.contains('.') {
+        return s.split('.').try_for_each(|part| check_id("account", part));
+    }
+    check_id("account", s)
 }
 
 /// ファイル名に使うので `[A-Za-z0-9_-]` だけ

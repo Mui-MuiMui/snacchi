@@ -16,6 +16,7 @@ import app.snacchi.site.Progress
 import app.snacchi.site.unquote
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
@@ -34,6 +35,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/** 転送先。許したホスト（サブドメインも含む）の外と、https でないものは null */
+internal fun redirectTarget(from: URL, location: String?, hosts: List<String>): URL? {
+    val to = location?.let { runCatching { URL(from, it) }.getOrNull() } ?: return null
+    return to.takeIf { it.protocol == "https" && hosts.any { h -> it.host == h || it.host.endsWith(".$h") } }
+}
+
 /** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
@@ -42,6 +49,7 @@ class Saver(private val app: Context) {
     private class SaveException(message: String) : Exception(message)
 
     private companion object {
+        const val MAX_REDIRECTS = 3
         const val UNWRITABLE = "保存先のフォルダに書けません。設定で選び直してください"
     }
 
@@ -102,14 +110,14 @@ class Saver(private val app: Context) {
             else -> null
         }
         val name = path.substringAfterLast('/')
+        val progress: (Long, Long?) -> Unit = { got, total -> if (video) main.post { host.state.progress = Progress(name, got, total) } }
+        if (video && Hls.isPlaylist(m.url)) return storeHls(to, profile, post, m, path) { progress(it, null) }
         val resolver = app.contentResolver
         val uri = to.create(path, video)
         try {
             (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書けません")).use { out ->
                 when {
-                    bytes == null -> download(profile, post, m, out) { got, total ->
-                        if (video) main.post { host.state.progress = Progress(name, got, total) }
-                    }
+                    bytes == null -> download(profile, post, m, out, progress)
                     toPng -> writePng(bytes, out)
                     else -> out.write(bytes)
                 }
@@ -118,6 +126,35 @@ class Saver(private val app: Context) {
         } catch (e: Exception) {
             to.discard(uri)
             throw e
+        }
+        return true
+    }
+
+    /** 断片を順に取ってつなぎ、mp4 に詰め替える。全体の大きさは、取り終えるまで分からない */
+    private fun storeHls(to: Destination, profile: String, post: PostRef, m: MediaRef, path: String, onProgress: (Long) -> Unit): Boolean {
+        val list = java.io.ByteArrayOutputStream().also { download(profile, post, m, it) { _, _ -> } }.toString("UTF-8")
+        val segments = Hls.segments(m.url, list) ?: throw SaveException("知らない形の配信です")
+        val ts = File.createTempFile("video", ".ts", app.cacheDir)
+        try {
+            ts.outputStream().use { out ->
+                for (url in segments) {
+                    val done = out.channel.position()
+                    download(profile, post, m.copy(url = url), out) { got, _ -> onProgress(done + got) }
+                }
+            }
+            val uri = to.create(path, true)
+            try {
+                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException("保存先に書けません")).use { Hls.toMp4(ts, it.fileDescriptor) }
+                to.finish(uri)
+            } catch (e: IllegalStateException) {
+                to.discard(uri)
+                throw SaveException("動画を mp4 にできませんでした（${e.message}）")
+            } catch (e: Exception) {
+                to.discard(uri)
+                throw e
+            }
+        } finally {
+            ts.delete()
         }
         return true
     }
@@ -131,17 +168,35 @@ class Saver(private val app: Context) {
         }
     }
 
-    /** リダイレクトは辿らない。Cookie を別のホストへ送らないため */
+    /** 転送は、サイトごとに決めたホストへだけついていく。Cookie と Referer は転送先に送らない */
+    private fun connect(profile: String, post: PostRef, url: String): HttpURLConnection {
+        val cookie = onMain { ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(url) }
+        var c = open(URL(url))
+        c.setRequestProperty("Referer", post.url ?: post.site.home.orEmpty())
+        if (cookie != null) c.setRequestProperty("Cookie", cookie)
+        repeat(MAX_REDIRECTS) {
+            val next = redirectTarget(c.url, c.getHeaderField("Location"), post.site.mediaRedirectHosts)
+            if (c.responseCode !in 300..399 || next == null) return c
+            c.disconnect()
+            c = open(next)
+        }
+        return c
+    }
+
+    private fun open(url: URL) = (url.openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        setRequestProperty("Accept-Encoding", "identity")
+    }
+
     private fun download(profile: String, post: PostRef, m: MediaRef, out: OutputStream, onProgress: (Long, Long?) -> Unit) {
-        val cookie = onMain { ProfileStore.getInstance().getProfile(profile)?.cookieManager?.getCookie(m.url) }
-        val c = URL(m.url).openConnection() as HttpURLConnection
+        var c = connect(profile, post, m.url)
+        if (c.responseCode != 200 && m.fallbackUrl != null) {
+            c.disconnect()
+            c = connect(profile, post, m.fallbackUrl)
+        }
         try {
-            c.instanceFollowRedirects = false
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.setRequestProperty("Referer", post.url)
-            c.setRequestProperty("Accept-Encoding", "identity")
-            if (cookie != null) c.setRequestProperty("Cookie", cookie)
             if (c.responseCode != 200) throw SaveException("サーバーが ${c.responseCode} を返しました")
             val total = c.contentLengthLong.takeIf { it >= 0 }
             var got = 0L

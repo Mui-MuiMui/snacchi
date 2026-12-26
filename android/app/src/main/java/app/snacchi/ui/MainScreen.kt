@@ -90,13 +90,14 @@ fun MainScreen(app: AppState) {
     app.sheet?.let { s ->
         ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                // Chiact で投稿者が分からないときは、ID の代わりにサイトの名前が入っている
-                if (s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
+                // Chiact とくるっぷでは、投稿者が分からないと、ID の代わりにサイトの名前が入っている
+                if (s.post.site !in setOf(SiteId.Chiact, SiteId.Crepu) || s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
                 s.actions.forEach { a ->
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
-                    Row(Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp))
-                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label)
+                    val usable = a !is PostAction.Unavailable
+                    Row(Modifier.fillMaxWidth().clickable(usable) { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp), if (usable) p.text else p.textMuted)
+                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label, color = if (usable) p.text else p.textMuted)
                     }
                 }
             }
@@ -120,11 +121,12 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
-    app.pendingImport?.let { file ->
+    app.pendingImport?.let { picked ->
+        val hidden = app.workspace.kept.columns.size
         AlertDialog(
             { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) settings = false }) { Text("入れ替える") } },
+            text = { Text("今の ${app.workspace.columns.size + hidden} カラム${if (hidden > 0) "（この版では開けない $hidden カラムを含む）" else ""}を閉じて、ファイルの ${picked.opens} カラムを開きます。書きかけの文があれば消えます。") },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) settings = false }) { Text("入れ替える") } },
             dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
         )
     }
@@ -148,6 +150,7 @@ private fun glyphOf(action: PostAction): Glyph = when (action) {
     is PostAction.CopyUrl -> Glyph.Link
     is PostAction.CopyText -> Glyph.Copy
     is PostAction.SelectText -> Glyph.SelectText
+    is PostAction.Unavailable -> Glyph.Images
     is PostAction.Save -> when {
         action.media.first().kind == MediaKind.Video -> Glyph.Video
         action.media.size > 1 -> Glyph.Images
@@ -180,7 +183,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 
 @Composable
 private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 48.dp) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text("カラムを追加") }
     // カラムが無いとメニューも無いので、ここに出す
     TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }

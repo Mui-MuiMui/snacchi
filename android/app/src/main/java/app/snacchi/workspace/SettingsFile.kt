@@ -23,7 +23,7 @@ private const val VERSION = 1
 @Serializable
 data class SettingsFile(
     /** ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる */
-    val profiles: List<Profile>,
+    val profiles: List<FileProfile>,
     val columns: List<FileColumn>,
     val settings: FileSettings,
 ) {
@@ -36,8 +36,8 @@ data class SettingsFile(
         private val lenient = Json { ignoreUnknownKeys = true }
 
         fun of(ws: Workspace) = SettingsFile(
-            ws.profiles,
-            ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify) },
+            ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
+            ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify) }.putBack(ws.kept.columns, ::keptColumn),
             ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme) },
         )
 
@@ -54,6 +54,16 @@ data class SettingsFile(
         }
     }
 }
+
+/** 新しい版で書き出したファイルには、この版の知らないサイトもある */
+@Serializable
+data class FileProfile(val id: String, val name: String, val site: String)
+
+/** 新しい版が形を変えていても書き出せるように、読めない項目は既定の値にする */
+private fun keptColumn(k: KeptItem) = FileColumn(
+    k.text("profile"), k.text("home").ifEmpty { null }, k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, k.number("zoom_percent") ?: ZOOM_DEFAULT,
+    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true),
+)
 
 /** サイトはプロファイルで決まる */
 @OptIn(ExperimentalSerializationApi::class)

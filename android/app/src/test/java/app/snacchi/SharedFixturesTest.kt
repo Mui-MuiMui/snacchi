@@ -1,6 +1,7 @@
 package app.snacchi
 
 import app.snacchi.media.FilenameVars
+import app.snacchi.media.Hls
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
 import app.snacchi.site.Adapter
@@ -18,6 +19,8 @@ import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.WorkspaceJson
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.checked
+import app.snacchi.workspace.toFile
+import app.snacchi.workspace.workspaceFrom
 import java.io.File
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
@@ -70,6 +73,13 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun hlsPlaylists() {
+        for (c in read("hls-cases.json").jsonArray.map { it.jsonObject }) {
+            val expected = (c["segments"] as? JsonArray)?.map { it.text }
+            assertEquals(c["name"]!!.text, expected, Hls.segments(c["url"]!!.text, c["playlist"]!!.text))
+        }
+    }
+
     @Test fun webAddresses() {
         for (c in read("web-addresses.json").jsonArray.map { it.jsonObject }) {
             val got = when (val a = WebAddress.parse(c["text"]!!.text)) {
@@ -108,16 +118,35 @@ class SharedFixturesTest {
     }
 
     @Test fun settingsFileImports() {
-        val base = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), read("ipc/workspace.json"))
+        val sample = read("ipc/workspace.json")
         for (c in read("settings-file/import-cases.json").jsonArray.map { it.jsonObject }) {
+            val base = workspaceFrom(c["base"] ?: sample)
             val got = runCatching { base.apply(Command.Import(SettingsFile.parse(c["input"].toString()))) }
             val name = c["name"]!!.text
             if (c["ok"]!!.jsonPrimitive.boolean) {
-                assertEquals(name, c["expected"], WorkspaceJson.encodeToJsonElement(Workspace.serializer(), got.getOrThrow()))
+                assertEquals(name, c["expected"], got.getOrThrow().toFile())
             } else {
                 assertTrue("$name: ${got.exceptionOrNull()}", got.exceptionOrNull() is WorkspaceException)
             }
         }
+    }
+
+    @Test fun thingsFromANewerVersionAreKept() {
+        for (c in read("newer-workspace.json").jsonArray.map { it.jsonObject }) {
+            val ws = c["commands"]!!.jsonArray.fold(workspaceFrom(c["input"]!!)) { ws, cmd ->
+                ws.apply(WorkspaceJson.decodeFromJsonElement(Command.serializer(), cmd))
+            }
+            val name = c["name"]!!.text
+            assertEquals(name, c["visible"]!!.jsonArray.map { it.text }, ws.columns.map { it.id })
+            assertEquals(name, c["saved"], ws.toFile())
+        }
+    }
+
+    @Test fun columnsOfUnknownSitesAreExportedToo() {
+        val ws = workspaceFrom(read("newer-workspace.json").jsonArray[0].jsonObject["input"]!!)
+        val other = Workspace().apply(Command.Import(SettingsFile.parse(SettingsFile.of(ws).toJson())))
+        fun summary(w: Workspace) = w.toFile()["columns"]!!.jsonArray.map { it.jsonObject["site"] to it.jsonObject["width_px"] }
+        assertEquals(summary(ws), summary(other))
     }
 
     @Test fun textThatIsNotJsonIsRejected() {

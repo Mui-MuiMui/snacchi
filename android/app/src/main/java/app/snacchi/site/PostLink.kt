@@ -31,7 +31,10 @@ data class PostLink(val site: SiteId, val url: String) {
             val path = url.rawPath.orEmpty().ifEmpty { "/" }
             val (site, base) = when (url.host?.lowercase()) {
                 "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com" -> SiteId.X to "https://x.com"
+                "bsky.app", "www.bsky.app" -> SiteId.Bluesky to "https://bsky.app"
                 "chiact.net", "www.chiact.net" -> SiteId.Chiact to "https://chiact.net"
+                "mixi.social", "www.mixi.social" -> SiteId.Mixi2 to "https://mixi.social"
+                "crepu.net", "www.crepu.net" -> SiteId.Crepu to "https://crepu.net"
                 "ch.dlsite.com" -> if (path == "/pommu" || path.startsWith("/pommu/")) SiteId.Pommu to "https://ch.dlsite.com" else return null
                 else -> return null
             }

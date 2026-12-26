@@ -4,9 +4,10 @@ export const OVERLAY = 'dialog, [role="dialog"], [aria-modal="true"]';
 // 一覧の位置は scrollY では分からない（Pommu は、開いている間 0 になる）。
 // postOf: そのページが開いている投稿や画像の見分け。一覧なら null。
 // 最初からその投稿のページだったカラムは、戻る先の一覧がないので数えない
-export function watchOpened(win: Window, postOf: (loc: Location) => string | null): () => boolean {
+// counts: watchCover と同じ
+export function watchOpened(win: Window, postOf: (loc: Location) => string | null, counts?: (cover: Element) => boolean): () => boolean {
   const landed = postOf(win.location);
-  const coverOpened = watchCover(win);
+  const coverOpened = watchCover(win, counts);
   return () => {
     const now = postOf(win.location);
     return (now !== null && now !== landed) || coverOpened();

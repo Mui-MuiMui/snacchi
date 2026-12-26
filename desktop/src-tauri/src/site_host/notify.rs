@@ -18,17 +18,21 @@ static SHOWN: Mutex<VecDeque<(i32, ColumnId)>> = Mutex::new(VecDeque::new());
 fn site_name(site: SiteId) -> &'static str {
     match site {
         SiteId::X => "X",
+        SiteId::Bluesky => "Bluesky",
         SiteId::Pommu => "Pommu",
         SiteId::Chiact => "Chiact",
+        SiteId::Mixi2 => "mixi2",
+        SiteId::Crepu => "くるっぷ",
         SiteId::Web => "Web",
     }
 }
 
-/// 数えているもの。X は、X の「通知」に付く数字をそのまま使う
+/// 数えているもの
 fn count_label(site: SiteId) -> &'static str {
-    match site {
-        SiteId::X => "通知",
-        SiteId::Pommu | SiteId::Chiact | SiteId::Web => "新着",
+    if site.counts_own_unread() {
+        "通知"
+    } else {
+        "新着"
     }
 }
 

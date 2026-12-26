@@ -27,14 +27,23 @@ impl AppState {
     pub fn load(config_root: &Path) -> Self {
         let path = workspace::workspace_path(config_root);
         let (workspace, startup_notice) = match workspace::load(&path) {
-            Ok(ws) => (ws, None),
+            Ok(ws) => {
+                let notice = ws.kept_notice();
+                (ws, notice)
+            }
             Err(e) => {
+                let bytes = std::fs::read(&path).unwrap_or_default();
+                let empty = Workspace::empty_after(&String::from_utf8_lossy(&bytes));
                 let moved = set_aside(&path);
+                if moved.is_some() {
+                    // 次に起動したときも、番号を続きから使えるように
+                    let _ = workspace::save(&path, &empty);
+                }
                 let msg = match moved {
                     Some(to) => format!("{e}。{} に移して、空の状態で始めます", to.display()),
                     None => format!("{e}。空の状態で始めます"),
                 };
-                (Workspace::default(), Some(msg))
+                (empty, Some(msg))
             }
         };
         Self {
@@ -62,9 +71,11 @@ impl AppState {
         cmd: WorkspaceCommand,
     ) -> Result<(Workspace, Vec<Change>, Option<SaveError>), WorkspaceError> {
         let mut g = self.lock();
+        let before = g.workspace.clone();
         let changes = g.workspace.apply(cmd)?;
         let mut save_error = None;
-        if !changes.is_empty() {
+        // 知らないサイトのものだけが変わったときは、`changes` に出ない
+        if g.workspace != before {
             g.dirty = true;
             save_error = g.save().err();
         }
@@ -188,6 +199,37 @@ mod tests {
             AppState::load(&dir).snapshot().columns[0].url,
             "https://x.com/notifications"
         );
+    }
+
+    #[test]
+    fn an_import_with_only_unknown_sites_is_saved() {
+        let dir = root("unknown-import");
+        let text = r#"{"format":"snacchi-settings","version":1,
+            "profiles":[{"id":"p1","name":"a","site":"future_a"}],
+            "columns":[{"profile":"p1","width_px":380,"zoom_percent":100,"notify":false}],
+            "settings":{"filename_template":"{account}_{mediaId}","suspend_after_secs":300,"discard_after_secs":1800,"theme":"system"}}"#;
+        let state = AppState::load(&dir);
+        let file = workspace::SettingsFile::parse(text).unwrap();
+        state.apply(WorkspaceCommand::Import { file }).unwrap();
+
+        let reloaded = AppState::load(&dir);
+        assert_eq!(reloaded.snapshot().kept.columns.len(), 1);
+        assert!(reloaded.take_startup_notice().is_some());
+    }
+
+    /// 番号を使い直すと、`purge_stale_profile_dir` が、残っているログイン情報を消す
+    #[test]
+    fn profile_ids_continue_after_an_unreadable_file() {
+        let dir = root("unreadable");
+        let path = workspace::workspace_path(&dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, r#"{"profiles":[{"id":"p1"},{"id":"p7","name":"p"#).unwrap();
+        AppState::load(&dir);
+        assert_eq!(AppState::load(&dir).snapshot().profile_seq, 7);
+
+        // もう一度読めなくなっても、続きから使う。大きすぎる番号は数えない
+        std::fs::write(&path, r#"{"profile_seq": 7, "x": "p4294967295", "#).unwrap();
+        assert_eq!(first_profile(&AppState::load(&dir)).0, "p8");
     }
 
     #[test]

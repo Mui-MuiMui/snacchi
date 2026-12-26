@@ -21,10 +21,19 @@ enum class MediaKind {
 }
 
 @Serializable
-data class MediaRef(val kind: MediaKind, val index: Int, val mediaId: String?, val url: String, val ext: String)
+data class MediaRef(
+    val kind: MediaKind, val index: Int, val mediaId: String?, val url: String, val ext: String,
+    /** `url` がエラーのときに取る先 */
+    val fallbackUrl: String? = null,
+)
 
 @Serializable
-data class PostRef(val site: SiteId, val postId: String, val account: String, val url: String, val media: List<MediaRef>)
+data class PostRef(
+    val site: SiteId, val postId: String, val account: String,
+    /** 分からないことがある（くるっぷの一覧） */
+    val url: String?,
+    val media: List<MediaRef>,
+)
 
 @Serializable
 enum class FailReason {
@@ -50,6 +59,7 @@ object Adapter {
 
     /** 大きすぎる文字をクリップボードに渡すと、アプリが落ちる */
     private const val MAX_TEXT = 100_000
+    private const val MAX_HANDLE = 253
 
     @Serializable private data class RawOk(val ok: Boolean, val post: PostRef, val hit: Int?)
     @Serializable private data class RawFail(val ok: Boolean, val reason: FailReason)
@@ -96,12 +106,14 @@ object Adapter {
     private fun check(expected: SiteId, p: PostRef) {
         if (p.site != expected) throw BridgeException("site_mismatch")
         checkId(p.postId)
-        checkId(p.account)
-        checkUrl(p.url, listOf(expected.postHost))
+        // Bluesky のアカウント名はドメインの形（alice.bsky.social）
+        if (p.site == SiteId.Bluesky && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
+        p.url?.let { checkUrl(it, listOf(expected.postHost)) }
         p.media.forEachIndexed { i, m ->
             if (m.index != i) throw BridgeException("bad_media_index")
             m.mediaId?.let(::checkId)
             checkUrl(m.url, expected.mediaHosts)
+            m.fallbackUrl?.let { checkUrl(it, expected.mediaHosts) }
             val ext = if (m.kind == MediaKind.Video) m.ext == "mp4" else m.ext in IMAGE_EXTS
             if (!ext) throw BridgeException("bad_ext")
         }

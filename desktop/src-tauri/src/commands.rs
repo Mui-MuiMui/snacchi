@@ -10,7 +10,8 @@ use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
 use crate::ipc::{
-    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, Rect, UpdateState,
+    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
+    Rect, UpdateState,
 };
 use crate::media;
 use crate::post_link;
@@ -49,11 +50,15 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
 
 /// 命令を適用して、WebView と枠の UI に知らせる。UI からの命令と、サイトの上の操作（拡大率）の両方が通る
 pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> Result<(), String> {
+    let importing = matches!(cmd, WorkspaceCommand::Import { .. });
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);
             if !changes.is_empty() {
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
+            }
+            if let Some(message) = workspace.kept_notice().filter(|_| importing) {
+                notify(app, message);
             }
             if let Some(e) = save_error {
                 notify(app, e.to_string());
@@ -119,10 +124,7 @@ fn read_clipboard(app: &AppHandle) -> String {
 pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
     let text = clipboard_text(&app);
     let Some((site, url)) = post_link::find(&text) else {
-        notify(
-            &app,
-            "X・Pommu・Chiact の URL がコピーされていません".into(),
-        );
+        notify(&app, "対応サイトの URL がコピーされていません".into());
         return CopiedUrl::None;
     };
     match site_host::columns_of(site).as_slice() {
@@ -199,12 +201,12 @@ pub async fn export_settings(app: AppHandle) {
 /// 書き出したファイルを選んで読む。まだ何も変えない（UI が確かめてから `Import` を送る）。
 /// 選ばなかったときと、読み込めないファイルのときは `None`（知らせは出してある）
 #[tauri::command]
-pub async fn pick_settings_file(app: AppHandle) -> Option<SettingsFile> {
+pub async fn pick_settings_file(app: AppHandle) -> Option<PickedSettings> {
     let path = settings_dialog(&app)
         .blocking_pick_file()
         .and_then(|p| p.into_path().ok())?;
     match read_settings_file(&path, app.state::<AppState>().snapshot()) {
-        Ok(file) => Some(file),
+        Ok(picked) => Some(picked),
         Err(e) => {
             notify(&app, format!("読み込めませんでした：{e}"));
             None
@@ -215,7 +217,7 @@ pub async fn pick_settings_file(app: AppHandle) -> Option<SettingsFile> {
 /// 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする
 const MAX_SETTINGS_FILE_BYTES: u64 = 1024 * 1024;
 
-fn read_settings_file(path: &Path, mut now: Workspace) -> Result<SettingsFile, String> {
+fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .and_then(|f| f.take(MAX_SETTINGS_FILE_BYTES).read_to_end(&mut bytes))
@@ -227,9 +229,16 @@ fn read_settings_file(path: &Path, mut now: Workspace) -> Result<SettingsFile, S
         .settings
         .windows_save_root
         .filter(|root| Path::new(root).is_dir());
+    let closes_hidden = now.kept.columns.len() as u32;
+    let closes = now.columns.len() as u32 + closes_hidden;
     now.apply(WorkspaceCommand::Import { file: file.clone() })
         .map_err(|e| e.to_string())?;
-    Ok(file)
+    Ok(PickedSettings {
+        file,
+        opens: now.columns.len() as u32,
+        closes,
+        closes_hidden,
+    })
 }
 
 fn settings_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
@@ -261,6 +270,7 @@ mod tests {
             workspace::write_atomically(&path, &SettingsFile::of(&ws).to_json().unwrap()).unwrap();
             read_settings_file(&path, Workspace::default())
                 .unwrap()
+                .file
                 .settings
                 .windows_save_root
         };

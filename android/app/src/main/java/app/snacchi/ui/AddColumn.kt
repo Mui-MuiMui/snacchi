@@ -24,7 +24,7 @@ import app.snacchi.site.WebAddress
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.freeName
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
@@ -49,7 +49,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Text("カラムを追加", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 4) {
                 SiteId.entries.forEach { s ->
                     val on = s == site
                     Column(

@@ -69,7 +69,7 @@ fn same_host(current: Option<&str>, host: &str) -> bool {
 }
 
 /// 今いる URL が、サイトのホストの外の http(s) ページか
-fn in_login_flow(site: SiteId, current: Option<&str>) -> bool {
+pub(super) fn in_login_flow(site: SiteId, current: Option<&str>) -> bool {
     current
         .and_then(|c| Url::parse(c).ok())
         .filter(|u| matches!(u.scheme(), "http" | "https"))
@@ -83,11 +83,10 @@ fn is_entrance(site: SiteId, host: &str, path: &str) -> bool {
         .any(|e| host_matches(host, e.host) && path.starts_with(e.path_prefix))
 }
 
-/// サイトのホストか、そのサブドメイン
+/// サイトのホストか、そのサブドメイン（`outside_hosts` は除く）
 fn in_site(site: SiteId, host: &str) -> bool {
-    site.navigation_hosts()
-        .iter()
-        .any(|h| host_matches(host, h))
+    let any = |hosts: &[&str]| hosts.iter().any(|h| host_matches(host, h));
+    any(site.navigation_hosts()) && !any(site.outside_hosts())
 }
 
 fn host_matches(host: &str, base: &str) -> bool {
@@ -160,6 +159,19 @@ mod tests {
             classify(SiteId::Pommu, None, "https://x.com/home", Opens::Here),
             ext("https://x.com/home")
         );
+    }
+
+    #[test]
+    fn bluesky_sends_links_in_posts_outside_through_its_redirector() {
+        let at = Some("https://bsky.app/");
+        for opens in [Opens::Here, Opens::NewWindow] {
+            let go = "https://go.bsky.app/redirect?u=https%3A%2F%2Fexample.com%2F";
+            assert_eq!(classify(SiteId::Bluesky, at, go, opens), ext(go));
+            assert_eq!(
+                classify(SiteId::Bluesky, at, "https://bsky.app/profile/a", opens),
+                LinkTarget::InColumn
+            );
+        }
     }
 
     const CHIACT_HOME: Option<&str> = Some("https://chiact.net/home");

@@ -1,10 +1,13 @@
 package app.snacchi
 
+import app.snacchi.media.redirectTarget
+import app.snacchi.media.PostAction
 import app.snacchi.media.actionsFor
 import app.snacchi.site.*
 import app.snacchi.site.Scheduler.Action
 import app.snacchi.workspace.*
 import java.io.File
+import java.net.URL
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -41,7 +44,17 @@ class CoreTest {
         assertEquals(ws(), store.load())
         f.writeText("{broken")
         assertTrue(runCatching { store.load() }.isFailure)
+        f.writeText("""{"profiles":[{"id":"p1"},{"id":"p7","name":"p""")
+        // 番号を使い直すと、残っているログイン情報が別のプロファイルのものになる
+        store.setAside()
+        assertEquals(7, store.load().profileSeq)
+        f.writeText("""{"profile_seq": 7, "x": "p2147483647", """)
+        store.setAside()
+        assertTrue(File(f.path + ".broken1").delete())
+        assertEquals("p8", store.load().apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
+        assertTrue(store.hasSetAside)
         f.delete()
+        File(f.path + ".broken").delete()
     }
 
     @Test fun links() {
@@ -57,8 +70,19 @@ class CoreTest {
         assertEquals(LinkTarget.InColumn, chiact("https://accounts.clip-studio.com/login", home))
         assertEquals(LinkTarget.InColumn, chiact("https://x.com/i/oauth2/authorize?x=1", home))
         assertEquals(LinkTarget.External, chiact("https://x.com/someone", home))
+        // Bluesky の投稿の中のリンクは、サブドメインの転送を通って外へ出る
+        fun bluesky(uri: String) = classify(SiteId.Bluesky, "https://bsky.app/", uri, true)
+        assertEquals(LinkTarget.InColumn, bluesky("https://bsky.app/profile/a"))
+        assertEquals(LinkTarget.External, bluesky("https://go.bsky.app/redirect?u=https%3A%2F%2Fexample.com%2F"))
         // ログインの途中は、どこへでもカラムの中で移る
         assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
+    }
+
+    @Test fun mediaRedirects() {
+        fun to(location: String?) = redirectTarget(URL("https://bsky.social/xrpc/a"), location, SiteId.Bluesky.mediaRedirectHosts)?.toString()
+        for (u in listOf("https://a.us-east.host.bsky.network/x", "https://a.b.r2.cloudflarestorage.com/x?s=1")) assertEquals(u, to(u))
+        for (u in listOf(null, "http://a.host.bsky.network/x", "https://evilhost.bsky.network/x", "https://host.bsky.network.evil.example/x", "/x", "file:///x")) assertNull(u, to(u))
+        assertNull(redirectTarget(URL("https://pbs.twimg.com/a"), "https://a.host.bsky.network/x", SiteId.X.mediaRedirectHosts))
     }
 
     @Test fun webColumnLinks() {
@@ -79,10 +103,10 @@ class CoreTest {
 
     @Test fun webColumnKeepsItsAddress() {
         val w = Workspace().apply(Command.CreateProfile(SiteId.Web, "a")).apply(Command.CreateProfile(SiteId.X, "a"))
-        val c = w.apply(Command.AddWebColumn("bsky.app", "p1")).checked().columns.single()
-        assertEquals("https://bsky.app/", c.homeUrl)
-        assertEquals("https://bsky.app/", c.url)
-        rejected { w.apply(Command.AddWebColumn("https://bsky.app/", "p2")) }
+        val c = w.apply(Command.AddWebColumn("example.org", "p1")).checked().columns.single()
+        assertEquals("https://example.org/", c.homeUrl)
+        assertEquals("https://example.org/", c.url)
+        rejected { w.apply(Command.AddWebColumn("https://example.org/", "p2")) }
         rejected { w.apply(Command.AddWebColumn("https://x.com/home", "p1")) }
         rejected { w.apply(Command.AddWebColumn("javascript:alert(1)", "p1")) }
         rejected { w.apply(Command.AddColumn(SiteId.Web, "p1")) }
@@ -98,7 +122,8 @@ class CoreTest {
             "https://ch.dlsite.com/pommu/posts/12", "https://ch.dlsite.com/pommu/posts/12/images/1",
             "https://chiact.net/posts/0d56fa02", "https://chiact.net/home?post=0d56fa02", "https://chiact.net/home?tab=a&post=0d56fa02",
         )
-        val feeds = listOf("https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1")
+        assertTrue(isPostPage("https://bsky.app/profile/a.bsky.social/post/3n5j4wsbv622a"))
+        val feeds = listOf("https://bsky.app/", "https://bsky.app/profile/a.bsky.social", "https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1")
         assertEquals(posts, (posts + feeds).filter(::isPostPage))
     }
 
@@ -107,9 +132,12 @@ class CoreTest {
         fun notifies(site: SiteId, refresh: Int?, on: Boolean) = Column("c1", site, "p1", site.home.orEmpty(), autoRefreshSecs = refresh, notify = on).notifies
         assertTrue(notifies(SiteId.X, null, true))
         assertTrue(notifies(SiteId.Pommu, 60, true))
+        assertTrue(notifies(SiteId.Bluesky, null, true))
         assertFalse(notifies(SiteId.Pommu, null, true))
         assertFalse(notifies(SiteId.Pommu, 60, false))
         assertFalse(notifies(SiteId.Web, 60, true))
+        assertFalse(notifies(SiteId.Mixi2, 60, true))
+        assertTrue(notifies(SiteId.Crepu, null, true))
     }
 
     @Test fun refreshAndCheck() {
@@ -179,6 +207,14 @@ class CoreTest {
         assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
         val post = PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", emptyList())
         assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選んでコピー"), actionsFor(post, null, "本文").map { it.label })
+        val mixi2 = PostRef(SiteId.Mixi2, "1", "a", "https://mixi.social/@a/posts/1", emptyList())
+        assertTrue(actionsFor(mixi2, null, null).last() is PostAction.Unavailable)
+        val two = mixi2.copy(media = List(2) { MediaRef(MediaKind.Image, it, "m$it", "https://media.mixi.social/$it", "webp") })
+        assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存（mixi2 では使えません）"), actionsFor(two, 1, null).map { it.label })
+        val crepu = PostRef(SiteId.Crepu, "unknown", "a", null, emptyList())
+        assertEquals(listOf("本文をコピー", "本文を選んでコピー"), actionsFor(crepu, null, "本文").map { it.label })
+        val movie = mixi2.copy(media = listOf(MediaRef(MediaKind.Video, 0, "m", "https://media.mixi.social/playlist.m3u8", "mp4")))
+        assertTrue("動画を保存" in actionsFor(movie, 0, null).map { it.label })
     }
 
     @Test fun pressedText() {

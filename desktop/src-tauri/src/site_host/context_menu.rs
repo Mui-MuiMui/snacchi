@@ -2,7 +2,7 @@
 
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
-    core::{w, Interface, HSTRING},
+    core::{w, Interface, HSTRING, PWSTR},
     Win32::{Foundation::POINT, System::Com::IStream},
 };
 
@@ -39,6 +39,10 @@ pub(super) unsafe fn on_requested(
             return Ok(());
         };
 
+        if site.blocks_image_saving() {
+            remove_image_items(args)?;
+        }
+
         let deferral = args.GetDeferral()?;
         let on_start_failure = deferral.clone();
         let args = args.clone();
@@ -53,7 +57,9 @@ pub(super) unsafe fn on_requested(
                     match parse_resolve(site, &json) {
                         Ok(Resolved::Found { post, hit }) => {
                             let items = items_for(&post, hit);
-                            if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
+                            if items.is_empty() {
+                                // 足すものがなければ、区切り線も入れない
+                            } else if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
                                 notice(
                                     Some(id.clone()),
                                     format!("メニューに項目を足せませんでした（{e}）"),
@@ -82,6 +88,26 @@ pub(super) unsafe fn on_requested(
     Ok(())
 }
 
+/// 標準メニューから、画像を持ち出す項目を外す
+unsafe fn remove_image_items(
+    args: &ICoreWebView2ContextMenuRequestedEventArgs,
+) -> windows::core::Result<()> {
+    const NAMES: [&str; 3] = ["saveImageAs", "copyImage", "copyImageLocation"];
+    unsafe {
+        let menu = args.MenuItems()?;
+        let mut count = 0;
+        menu.Count(&mut count)?;
+        for at in (0..count).rev() {
+            let mut name = PWSTR::null();
+            menu.GetValueAtIndex(at)?.Name(&mut name)?;
+            if NAMES.contains(&take_pwstr(name).as_str()) {
+                menu.RemoveValueAtIndex(at)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 標準メニューの先頭に、snacchi の項目と区切り線を足す
 unsafe fn insert(
     wv: &ICoreWebView2,
@@ -101,6 +127,9 @@ unsafe fn insert(
                 None::<&IStream>,
                 COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
             )?;
+            if action == MenuAction::Unavailable {
+                item.SetIsEnabled(false)?;
+            }
             let (id, post) = (id.clone(), post.clone());
             let mut token = 0i64;
             item.add_CustomItemSelected(
@@ -135,6 +164,7 @@ fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
             };
             notice(Some(id.clone()), message.into());
         }
+        MenuAction::Unavailable => {}
         MenuAction::Save(selection) => request_save(
             &app,
             SaveRequest {
