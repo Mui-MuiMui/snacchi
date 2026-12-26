@@ -89,7 +89,20 @@ jobs:
           export SNACCHI_KEYSTORE="$RUNNER_TEMP/snacchi.jks"
           trap 'rm -f "$SNACCHI_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$SNACCHI_KEYSTORE"
-          ./gradlew --no-daemon --console=plain :app:assembleRelease
+          # 部品の配布元から取得できずに失敗することがあるので、そのときだけ、間を置いて 3 回まで試す
+          log="$RUNNER_TEMP/gradle.log"
+          refresh=()
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --console=plain "${refresh[@]}" :app:assembleRelease 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" = 3 ] || ! grep -qiE 'could not (resolve|get|head|download)|was not found in any of the following sources' "$log"; then
+              exit 1
+            fi
+            echo "::warning::部品を取得できませんでした（$attempt 回目）。やり直します"
+            sleep $((attempt * 30))
+            refresh=(--refresh-dependencies) # 「見つからない」という結果を使い回さない
+          done
       - name: 専用の鍵で署名されているか確かめる
         run: |
           mv android/app/build/outputs/apk/release/app-release.apk snacchi.apk
