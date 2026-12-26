@@ -1,6 +1,7 @@
 package app.snacchi.site
 
 import app.snacchi.workspace.Column
+import kotlin.random.Random
 
 private const val UNREAD_SETTLES_IN_MS = 5 * 60_000L
 
@@ -24,11 +25,18 @@ class Announcements {
     }
 }
 
-/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数える */
-class Scheduler(private val clears: Boolean = false) {
+/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数える。`phase`：更新のズレ（間隔に対する千分率） */
+class Scheduler(private val clears: Boolean = false, private val phase: Int = 0) {
     enum class Action { Refresh, CheckNewItems }
 
+    /** 前に更新を試した時刻 */
     private var lastRefresh: Long? = null
+
+    /** 次に更新する時刻と、それを決めたときの間隔（秒） */
+    private var nextRefresh: Pair<Int, Long>? = null
+
+    /** 前に、更新できる状態で呼ばれた時刻 */
+    private var lastReady: Long? = null
     private var lastCheck: Long? = null
     private var postponed = false
     private var recount = false
@@ -37,20 +45,25 @@ class Scheduler(private val clears: Boolean = false) {
     private val base = if (clears) 0 else null
     private var count: Int? = base
 
-    /** いま何をするか。`ready` でない間は時計を進めない */
-    fun due(refreshSecs: Int?, notify: Boolean, ready: Boolean, now: Long): Action? {
+    /** いま何をするか。`ready` でない間は時計を進めない。`catchUpMs`：止まっている間に番が過ぎたとき、動き出してからどれだけの中に散らすか */
+    fun due(refreshSecs: Int?, notify: Boolean, ready: Boolean, now: Long, catchUpMs: Int = CATCH_UP_MS): Action? {
         if (refreshSecs == null && !notify && !clears) {
-            lastRefresh = null; lastCheck = null; postponed = false; recount = false; count = base
+            lastRefresh = null; nextRefresh = null; lastReady = null; lastCheck = null; postponed = false; recount = false; count = base
             return null
         }
         if (!ready) return null
-        val refreshedAt = if (refreshSecs == null) now.also { lastRefresh = null } else lastRefresh ?: now.also { lastRefresh = it }
+        val paused = lastReady?.let { now - it > PAUSED_MS } ?: false
+        lastReady = now
         val checkedAt = lastCheck ?: now.also { lastCheck = it }
         val checkDue = recount || now - checkedAt >= CHECK_EVERY_MS
         // 見送りが続いている間は、確認と更新を交互にする。数えられないページでは確認の番が続くので、確認ばかりを先にすると更新が止まる
-        val checkFirst = postponed && checkDue && checkedAt <= refreshedAt
-        if (refreshSecs != null && (postponed || now - refreshedAt >= refreshSecs * 1000L) && !checkFirst) {
+        val checkFirst = postponed && checkDue && lastRefresh?.let { checkedAt <= it } ?: false
+        if (refreshSecs == null) {
+            nextRefresh = null
+            postponed = false
+        } else if (refreshDue(refreshSecs, paused, now, catchUpMs) && !checkFirst) {
             lastRefresh = now
+            nextRefresh = refreshSecs to now + refreshSecs * 1000L
             postponed = false
             return Action.Refresh
         }
@@ -59,6 +72,18 @@ class Scheduler(private val clears: Boolean = false) {
             return Action.CheckNewItems
         }
         return null
+    }
+
+    private fun refreshDue(secs: Int, paused: Boolean, now: Long, catchUpMs: Int): Boolean {
+        // オンにして最初に見たときから、間隔＋ズレのあとに始める。選んだ間隔より早くは更新しない
+        var next = nextRefresh?.takeIf { it.first == secs }?.second ?: (now + secs * 1000L + secs.toLong() * phase)
+        // 止まっている間に番が過ぎたカラムは、一斉に更新せずに散らす
+        if (paused && (postponed || next <= now)) {
+            next = now + catchUpMs.toLong() * phase / 1000
+            postponed = false
+        }
+        nextRefresh = secs to next
+        return postponed || next <= now
     }
 
     /** 読んでいる途中や書きかけなので見送った。次の呼び出しでまた試す */
@@ -80,5 +105,18 @@ class Scheduler(private val clears: Boolean = false) {
 
     companion object {
         const val CHECK_EVERY_MS = 10_000L
+
+        /** 更新の番をこれだけ見ていなければ、止まっていたとみなす（ほかのセットを出していた、端末が眠っていたなど） */
+        private const val PAUSED_MS = 30_000L
+        private const val CATCH_UP_MS = 60_000
+
+        /** 眠っている端末は 40 秒だけ起きる（`WakeReceiver`）。その間に、読み込んで数え終わるようにする */
+        const val CATCH_UP_ASLEEP_MS = 20_000
+
+        private val start = Random.nextInt(1000)
+        private var count = 0
+
+        /** カラムごとの更新のズレ。起動するたびに乱数で決めた所から、黄金比で進める。理由は `scheduler.rs` と同じ */
+        fun nextPhase(): Int = (start + count++ % 1000 * 618) % 1000
     }
 }

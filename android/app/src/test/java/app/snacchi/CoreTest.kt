@@ -168,10 +168,43 @@ class CoreTest {
         assertNull(due(600, ready = false))
         assertEquals(Action.Refresh, due(601))
         s.postpone()
-        assertEquals(Action.CheckNewItems, due(640))
-        assertEquals(Action.Refresh, due(641))
+        assertEquals(Action.CheckNewItems, due(625))
+        assertEquals(Action.Refresh, due(626))
         assertNull(due(700, refresh = null))
         assertNull(due(701)) // オフにしたら基準から取り直す
+    }
+
+    @Test fun columnsWithTheSameIntervalTakeTurns() {
+        val all = List(5) { Scheduler(phase = Scheduler.nextPhase()) }
+        fun refreshes(from: Int, to: Int, catchUpMs: Int = 60_000) = (from..to step 5).flatMap { k ->
+            all.indices.filter { all[it].due(60, false, true, k * 1000L, catchUpMs) == Action.Refresh }.map { it to k }
+        }
+        val found = refreshes(0, 600)
+        assertEquals("$found", found.size, found.distinctBy { it.second }.size) // どの回も重ならない
+        for (i in all.indices) {
+            val mine = found.filter { it.first == i }.map { it.second }
+            assertTrue("$mine", mine[0] in 60..120)
+            assertTrue("$mine", mine.zipWithNext().all { (a, b) -> b - a == 60 }) // 間隔は選んだとおり
+        }
+        // ほかのセットを出していて、全部の番が過ぎてから戻った
+        val back = refreshes(6000, 6060).distinctBy { it.first }
+        assertEquals("$back", 5, back.distinctBy { it.second }.size)
+        // 眠っている端末は 40 秒だけ起きる。どのカラムも、その前半に更新する
+        val woken = refreshes(9000, 9040, Scheduler.CATCH_UP_ASLEEP_MS)
+        assertEquals("$woken", all.indices.toSet(), woken.map { it.first }.toSet())
+        assertTrue("$woken", woken.all { it.second <= 9020 })
+    }
+
+    @Test fun manyFrequentRefreshesOfXAreWarnedAbout() {
+        fun x(id: String, secs: Int?, site: SiteId = SiteId.X, set: String = "s1", notify: Boolean = false) = Column(id, site, "p1", "", autoRefreshSecs = secs, set = set, notify = notify)
+        fun warned(vararg c: Column) = c.first().refreshesXOften(c.toList())
+        assertTrue(warned(x("c1", 60)))
+        assertFalse(warned(x("c1", 300), x("c2", 300)))
+        assertTrue(warned(x("c1", 900), x("c2", 300), x("c3", 300)))
+        assertFalse(warned(x("c1", null), x("c2", 60), x("c3", 60), x("c4", 60)))
+        assertFalse(warned(x("c1", 60, SiteId.Bluesky)))
+        assertFalse(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2"))) // ほかのセットを出している間は止まる
+        assertTrue(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2", notify = true)))
     }
 
     @Test fun aPostponedRefreshIsRetriedEvenWhenThePageCannotBeCounted() {

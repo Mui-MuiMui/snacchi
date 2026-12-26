@@ -6,7 +6,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countLabel, displayUrl, notifyLabel, refreshLabel, startPageHint, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countLabel, displayUrl, notifyLabel, refreshLabel, startPageHint, X_REFRESH_WARNING, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -18,6 +18,8 @@ type Props = {
   onActivate?: () => void;
   /** このカラムを移動・コピーできるセット */
   otherSets?: ColumnSet[];
+  /** X のカラムをたくさん更新している（注意を出す） */
+  refreshesOften?: boolean;
   status: ColumnStatus | undefined;
   notice?: Notice;
   onCloseNotice?: () => void;
@@ -41,7 +43,7 @@ const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "未ログイン" };
 
-export function ColumnFrame({ column, profileName, active, onActivate, otherSets = [], status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
+export function ColumnFrame({ column, profileName, active, onActivate, otherSets = [], refreshesOften = false, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(column.site, status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   const url = status?.url || column.url;
@@ -88,7 +90,7 @@ export function ColumnFrame({ column, profileName, active, onActivate, otherSets
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label="読み込み中" />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} url={url} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} url={url} refreshesOften={refreshesOften} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -134,7 +136,7 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, url, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+function ColumnMenu({ column, url, refreshesOften, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; refreshesOften: boolean; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
   const { start_url: start } = column;
   const home = start ?? column.home;
   const startsHere = start !== undefined && displayUrl(start) === displayUrl(url);
@@ -167,6 +169,7 @@ function ColumnMenu({ column, url, canStartHere, otherSets, onApply, onNavigate,
           <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
         ))}
       </div>
+      {refreshesOften && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{X_REFRESH_WARNING}</span></div>}
       {notifyLabel(column.site) && (
         <label className="menu-check">
           <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />{notifyLabel(column.site)}

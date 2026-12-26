@@ -69,7 +69,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
     private var zoom: PageZoom? = null
-    private val scheduler = Scheduler(clears = column.site.countsOwnUnread)
+    private val scheduler = Scheduler(clears = column.site.countsOwnUnread, phase = Scheduler.nextPhase())
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
@@ -171,7 +171,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             backToFeed(w)
             return
         }
-        when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
+        val due = if (foreground) scheduler.due(column.autoRefreshSecs, column.notifies, ready, now) else scheduler.due(column.autoRefreshSecs, column.notifies, ready, now, Scheduler.CATCH_UP_ASLEEP_MS)
+        when (due) {
             Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit

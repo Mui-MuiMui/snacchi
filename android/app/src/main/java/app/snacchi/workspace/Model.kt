@@ -122,6 +122,15 @@ data class Column(
     /** 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う */
     fun hasSameNews(other: Column): Boolean = site == other.site && profile == other.profile && (site.countsOwnUnread || url == other.url)
 
+    /**
+     * X のカラムを、たくさん更新しているか。1 分ごとか、一緒に動く X のカラムが 3 つ以上のとき。決まりは `columnView.ts` と同じ。
+     * 別のセットの自動更新だけのカラムは、止まっているので数えない
+     */
+    fun refreshesXOften(all: List<Column>): Boolean {
+        val secs = autoRefreshSecs ?: return false
+        return site == SiteId.X && (secs <= 60 || all.count { it.site == SiteId.X && it.autoRefreshSecs != null && (it.set == set || it.notify) } >= 3)
+    }
+
     /** アプリが表にある間、見えていなくても動かし続けるカラム */
     val pinned: Boolean get() = autoRefreshSecs != null || notify
 }
