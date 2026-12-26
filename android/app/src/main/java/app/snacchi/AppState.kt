@@ -425,7 +425,7 @@ class AppState(private val app: Application) : HostEvents {
 
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
-        val looking = !column.site.countsOwnUnread && foreground && inCurrentSet(column) && (wide || currentId == column.id)
+        val looking = !column.site.countsOwnUnread && foreground && workspace.shown.any { it.hasSameNews(column) && (wide || currentId == it.id) }
         if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 
