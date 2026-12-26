@@ -6,12 +6,6 @@ const wide = (e: Element, scroll = 800, client = 400) => {
   Object.defineProperty(e, "scrollWidth", { configurable: true, value: scroll });
   Object.defineProperty(e, "clientWidth", { configurable: true, value: client });
 };
-// jsdom は touch-action を知らないので、style 属性から読んで足す
-const realStyle = window.getComputedStyle.bind(window);
-window.getComputedStyle = ((e: Element) => {
-  const touchAction = /touch-action:\s*([^;"]+)/.exec(e.getAttribute("style") ?? "")?.[1] ?? "auto";
-  return Object.assign(realStyle(e), { touchAction });
-}) as typeof window.getComputedStyle;
 const at = (html: string, setup?: (root: Element) => void, viewing = false): boolean => {
   document.body.innerHTML = html;
   const root = document.body.firstElementChild!;
