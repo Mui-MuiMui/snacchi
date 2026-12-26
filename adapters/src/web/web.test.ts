@@ -102,6 +102,7 @@ describe("URL を指定したカラムのアダプタ", () => {
   });
 
   it("ページ全体を固定して置く作りなら更新する。その上に開いた画像は見分ける", () => {
+    window.dispatchEvent(new Event("pointerdown"));
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
     const root = show(`<div id="t" style="position: fixed">一覧</div>`);
     expect(api.refresh()).toBe("reload");
@@ -136,7 +137,11 @@ describe("URL を指定したカラムのアダプタ", () => {
     expect(api.refresh()).toBe("reload");
   });
 
-  it("ダイアログを開いている間は見送る", () => {
+  it("ダイアログを開いている間は見送る。触る前から出ているお知らせなら更新する", () => {
+    show(`<div role="dialog" id="t">お知らせ</div>`);
+    expect(api.refresh()).toBe("reload");
+    show("<p>本文</p>");
+    window.dispatchEvent(new Event("pointerdown"));
     show(`<div role="dialog" id="t">画像</div>`);
     expect(api.refresh()).toBe("busy");
     expect(api.swipeFree(1, 1)).toBe(false);
