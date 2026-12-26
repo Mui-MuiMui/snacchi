@@ -69,7 +69,7 @@ fn same_host(current: Option<&str>, host: &str) -> bool {
 }
 
 /// 今いる URL が、サイトのホストの外の http(s) ページか
-fn in_login_flow(site: SiteId, current: Option<&str>) -> bool {
+pub(super) fn in_login_flow(site: SiteId, current: Option<&str>) -> bool {
     current
         .and_then(|c| Url::parse(c).ok())
         .filter(|u| matches!(u.scheme(), "http" | "https"))
