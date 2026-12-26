@@ -327,6 +327,28 @@ mod tests {
     }
 
     #[test]
+    fn a_postponed_refresh_is_retried_even_when_the_page_cannot_be_counted() {
+        use Action::{CheckNewItems, Refresh};
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(60), false, true, t0);
+        t.refreshed(); // 読み込み終えたが、`newItems()` は `null` のまま
+        let mut actions = vec![];
+        for k in 12..=16 {
+            // 60 秒から、5 秒ごとの呼び出し。ずっと見送る
+            let now = due(&mut t, Some(60), false, true, at(t0, 5 * k));
+            if now.contains(&Refresh) {
+                t.postpone();
+            }
+            actions.extend(now);
+        }
+        assert_eq!(
+            actions,
+            [Refresh, CheckNewItems, Refresh, CheckNewItems, Refresh]
+        );
+    }
+
+    #[test]
     fn notify_only_columns_check_but_never_refresh() {
         let t0 = Instant::now();
         let mut t = Timer::default();

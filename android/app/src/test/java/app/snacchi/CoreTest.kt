@@ -132,6 +132,14 @@ class CoreTest {
         assertNull(due(701)) // オフにしたら基準から取り直す
     }
 
+    @Test fun aPostponedRefreshIsRetriedEvenWhenThePageCannotBeCounted() {
+        val s = Scheduler()
+        s.due(60, false, true, 0)
+        s.refreshed() // 読み込み終えたが、newItems() は null のまま
+        val actions = (12..16).map { k -> s.due(60, false, true, k * 5_000L).also { if (it == Action.Refresh) s.postpone() } }
+        assertEquals(listOf(Action.Refresh, Action.CheckNewItems, Action.Refresh, Action.CheckNewItems, Action.Refresh), actions)
+    }
+
     @Test fun unreadCountIsReadWithEverythingOffAndSoonAfterALoad() {
         val s = Scheduler(clears = true)
         s.refreshed()
