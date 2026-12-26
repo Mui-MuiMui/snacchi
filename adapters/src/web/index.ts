@@ -21,7 +21,7 @@ export function install(win: Window & typeof globalThis): void {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: () => ({ ok: false, reason: "unsupported_page" }),
-    newItems: () => 0, // null だと「まだ数えられない」になり、アプリが聞き続けて、見送った更新がやり直されない
+    newItems: () => 0, // null だと「まだ数えられない」になり、アプリが聞き続ける
     refresh: () => (typed.mayHaveDraft() || covered() || isReading(win) ? "busy" : "reload"),
     hasDraft: () => typed.hasDraft(),
     swipeFree: (x, y) => swipeFree(doc, x, y, covered()),

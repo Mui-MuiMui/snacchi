@@ -23,8 +23,9 @@ class Scheduler(private val clears: Boolean = false) {
         val refreshedAt = if (refreshSecs == null) now.also { lastRefresh = null } else lastRefresh ?: now.also { lastRefresh = it }
         val checkedAt = lastCheck ?: now.also { lastCheck = it }
         val checkDue = recount || now - checkedAt >= CHECK_EVERY_MS
-        // 見送りが続いている間も、新着の確認は止めない
-        if (refreshSecs != null && (postponed || now - refreshedAt >= refreshSecs * 1000L) && !(postponed && checkDue)) {
+        // 見送りが続いている間は、確認と更新を交互にする。数えられないページでは確認の番が続くので、確認ばかりを先にすると更新が止まる
+        val checkFirst = postponed && checkDue && checkedAt <= refreshedAt
+        if (refreshSecs != null && (postponed || now - refreshedAt >= refreshSecs * 1000L) && !checkFirst) {
             lastRefresh = now
             postponed = false
             return Action.Refresh
