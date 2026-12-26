@@ -1,6 +1,6 @@
 # snacchi
 
-X・Bluesky・Pommu・Chiact をカラムで並べて見るブラウザアプリ。Windows 版は Tauri v2（Rust）＋ React、Android 版は Kotlin。サイトアダプタは TypeScript で両方に共通。
+X・Bluesky・Pommu・Chiact・mixi2 をカラムで並べて見るブラウザアプリ。Windows 版は Tauri v2（Rust）＋ React、Android 版は Kotlin。サイトアダプタは TypeScript で両方に共通。
 
 ## 進め方
 

@@ -19,6 +19,7 @@ fn site_from_name(name: &str) -> SiteId {
         "bluesky" => SiteId::Bluesky,
         "pommu" => SiteId::Pommu,
         "chiact" => SiteId::Chiact,
+        "mixi2" => SiteId::Mixi2,
         _ => SiteId::X,
     }
 }

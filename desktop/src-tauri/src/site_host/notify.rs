@@ -21,6 +21,7 @@ fn site_name(site: SiteId) -> &'static str {
         SiteId::Bluesky => "Bluesky",
         SiteId::Pommu => "Pommu",
         SiteId::Chiact => "Chiact",
+        SiteId::Mixi2 => "mixi2",
         SiteId::Web => "Web",
     }
 }

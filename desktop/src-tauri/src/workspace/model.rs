@@ -14,6 +14,7 @@ pub enum SiteId {
     Bluesky,
     Pommu,
     Chiact,
+    Mixi2,
     /// 利用者が URL を指定したカラム。サイト専用の機能は使わない
     Web,
 }

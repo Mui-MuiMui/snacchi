@@ -1,6 +1,7 @@
 package app.snacchi
 
 import app.snacchi.media.redirectTarget
+import app.snacchi.media.PostAction
 import app.snacchi.media.actionsFor
 import app.snacchi.site.*
 import app.snacchi.site.Scheduler.Action
@@ -135,6 +136,7 @@ class CoreTest {
         assertFalse(notifies(SiteId.Pommu, null, true))
         assertFalse(notifies(SiteId.Pommu, 60, false))
         assertFalse(notifies(SiteId.Web, 60, true))
+        assertFalse(notifies(SiteId.Mixi2, 60, true))
     }
 
     @Test fun refreshAndCheck() {
@@ -204,6 +206,8 @@ class CoreTest {
         assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
         val post = PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", emptyList())
         assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選んでコピー"), actionsFor(post, null, "本文").map { it.label })
+        val mixi2 = PostRef(SiteId.Mixi2, "1", "a", "https://mixi.social/@a/posts/1", emptyList())
+        assertTrue(actionsFor(mixi2, null, null).last() is PostAction.Unavailable)
     }
 
     @Test fun pressedText() {

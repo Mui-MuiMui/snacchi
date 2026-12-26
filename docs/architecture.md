@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/web/
+│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/web/
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / web.js
+│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string }
@@ -188,6 +188,13 @@ export interface AdapterApi {
 - **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う（`adapters/src/common/bell.ts`、`counts_own_unread`）。Bluesky はページが隠れていると数えに行かないので、アダプタが「見えている」と伝える
 - **投稿の中のリンク**：`go.bsky.app` の転送を通って外へ出る。サブドメインだが、既定のブラウザで開く（`outside_hosts`）
 - アカウント名はドメインの形なので、Bluesky だけ `.` を許す。空の部分（`..` など）は通さない
+
+### mixi2
+
+- 通信の応答は読まない。投稿は、利用者が触れた場所の、画面に出ているものだけから読む。投稿の中のフォームにある `postId` と、投稿者のアイコンのリンクを使う
+- ログインが要る一覧の作りは確かめていない。形が違って読めなければ「情報を取れませんでした」と知らせる。書きかけ、読み進めている途中、上に開いたものの見分けは、`web` と同じものを使う（`common/typed.ts`、`common/any-page.ts`）
+- 新着は数えない。画像と動画は保存しない。アダプタは `media` をいつも空で返し、`media_hosts` も空なので、どこかで間違えても検査で止まる
+- ログインは MIXI ID（`mixi.com` のサブドメイン）を通るものとして、ログインの入口に入れてある
 
 ### アプリ側での検査（境界）
 

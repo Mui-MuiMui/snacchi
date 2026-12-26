@@ -1,11 +1,11 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { drawn } from "../common/drawn";
+import { hasPageBehind, isReading } from "../common/any-page";
 import { isCovered, watchCover } from "../common/opened";
-import { isShown } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { handOverWheel } from "../common/wheel";
-import { Typed } from "./typed";
+import { Typed } from "../common/typed";
 
 export const site: SiteId = "web";
 
@@ -30,28 +30,6 @@ export function install(win: Window & typeof globalThis): void {
     columnsMoving,
     drawn: () => drawn(win),
   };
-}
-
-// 画面を覆うものの後ろに、別の中身があるか。なければ、覆っているのではなく、ページ全体を固定して置く作り
-function hasPageBehind(cover: Element): boolean {
-  const { innerWidth: w, innerHeight: h } = cover.ownerDocument.defaultView!;
-  for (let e = cover; e.parentElement; e = e.parentElement) {
-    for (const s of Array.from(e.parentElement.children)) {
-      if (s === e || !(s instanceof HTMLElement) || !isShown(s) || !s.textContent?.trim()) continue;
-      const r = s.getBoundingClientRect();
-      if (r.width * r.height >= (w * h) / 2) return true;
-    }
-  }
-  return false;
-}
-
-// 下へ読み進めているか。ページ全体ではなく、中の箱を送る作りのサイトもある
-export function isReading(win: Window): boolean {
-  const far = win.innerHeight / 2;
-  if (win.scrollY > far) return true;
-  let e = win.document.elementFromPoint(win.innerWidth / 2, win.innerHeight / 2);
-  for (; e; e = e.parentElement) if (e.scrollTop > far) return true;
-  return false;
 }
 
 if (typeof window !== "undefined") install(window);

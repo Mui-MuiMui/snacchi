@@ -3,4 +3,4 @@
 /**
  * Duration は秒（`u32`）、PathBuf は文字列で持つ。TypeScript にそのまま渡せる形にするため。
  */
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "web";

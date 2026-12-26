@@ -274,6 +274,7 @@ class AppState(private val app: Application) : HostEvents {
             is PostAction.CopyUrl -> copy(host, action.url, "URL をコピーしました")
             is PostAction.CopyText -> copy(host, action.text, "本文をコピーしました")
             is PostAction.SelectText -> selecting = action.text
+            is PostAction.Unavailable -> Unit
             is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
         }
     }
