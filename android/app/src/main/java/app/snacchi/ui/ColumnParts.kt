@@ -53,6 +53,11 @@ fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Bool
     }
 }
 
+/** 横に払うと閉じる知らせ。`notice` が別のものに変わったら、位置を戻す。横並びのカラムのスクロールには渡さない */
+@Composable
+fun SwipeAway(notice: Any, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    key(notice) { SwipeToDismissBox(rememberSwipeToDismissBoxState(), backgroundContent = {}, modifier, onDismiss = { onDismiss() }, content = content) }
+
 /** 保存の進み具合と、結果や失敗の知らせ。サイトの上に少しだけ重ねる */
 @Composable
 fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
@@ -79,8 +84,8 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
             }
         }
     } else if (notice != null) {
-        Row(
-            modifier.fillMaxWidth().background(if (notice.failed) p.surface else p.successBg).padding(start = 16.dp, end = 4.dp)
+        SwipeAway(notice, { host.state.notice = null }, modifier) { Row(
+            Modifier.fillMaxWidth().background(if (notice.failed) p.surface else p.successBg).padding(start = 16.dp, end = 4.dp)
                 .heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
         ) {
@@ -88,7 +93,7 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
             GlyphIcon(if (notice.failed) Glyph.Warn else Glyph.Check, null, Modifier.size(18.dp), tint)
             Text(notice.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, fontSize = 13.sp)
             if (notice.failed) IconButton({ host.state.notice = null }) { GlyphIcon(Glyph.Close, "閉じる", Modifier.size(18.dp)) }
-        }
+        } }
     }
 }
 
