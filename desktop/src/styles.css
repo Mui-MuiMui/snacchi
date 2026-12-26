@@ -243,11 +243,14 @@ fieldset { border: 0; min-width: 0; }
 .segmented button { padding: 6px 14px; border: 0; background: var(--color-surface); }
 .segmented button + button { border-left: 1px solid var(--color-border-strong); }
 .segmented button[aria-checked="true"] { background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
-.profile-list, .auto-list { display: flex; flex-direction: column; gap: var(--space-6); }
-.profile-row, .auto-list li { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
-.profile-row .profile-name, .auto-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: var(--space-8); }
+.profile-list, .setting-columns { display: flex; flex-direction: column; gap: var(--space-6); }
+.profile-row, .setting-columns li { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
+.profile-row .profile-name, .setting-column-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: var(--space-8); }
 .profile-row .text-input { flex: 1; }
 .profile-mono { width: 22px; height: 22px; border-radius: 50%; background: var(--color-chip); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font: var(--font-badge); }
+.width-input { display: inline-flex; align-items: center; gap: var(--space-6); }
+.width-input .text-input { width: 88px; }
+.all-width { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-8); }
 .check { display: inline-flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
 
 /* ---- 開発用ギャラリー ---- */

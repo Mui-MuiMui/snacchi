@@ -1,3 +1,4 @@
+import tokens from "../../design/tokens.json";
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { Profile } from "./bindings/Profile";
@@ -29,6 +30,10 @@ function isLoginUrl(url: string): boolean {
     return false;
   }
 }
+
+const width = tokens.size["column-width"];
+export const COLUMN_WIDTH_DEFAULT = width.default;
+export const clampColumnWidth = (px: number): number => Math.round(Math.min(width.max, Math.max(width.min, px)));
 
 /** 暗号化されていない http は、気づけるように残す */
 export function displayUrl(url: string): string {
