@@ -34,6 +34,79 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!--
+                ほかのアプリで押したリンクを受け取る。利用者が端末の「デフォルトで開く」で選んだドメインだけが届く。
+                ログインの途中の URL やメールのリンクを横取りしないように、投稿、プロフィール、検索などの URL だけを挙げる（docs/architecture.md §6）
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="x.com" />
+                <data android:host="www.x.com" />
+                <data android:host="mobile.x.com" />
+                <data android:host="twitter.com" />
+                <data android:host="www.twitter.com" />
+                <data android:host="mobile.twitter.com" />
+                <data android:pathAdvancedPattern="/[A-Za-z0-9_]+" />
+                <data android:pathAdvancedPattern="/[A-Za-z0-9_]+/status/.+" />
+                <data android:pathPrefix="/i/web/status/" />
+                <data android:pathPrefix="/i/lists/" />
+                <data android:pathPrefix="/hashtag/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="bsky.app" />
+                <data android:host="www.bsky.app" />
+                <data android:pathPrefix="/profile/" />
+                <data android:pathPrefix="/hashtag/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="ch.dlsite.com" />
+                <data android:pathPrefix="/pommu/posts/" />
+                <data android:pathPrefix="/pommu/profile/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="chiact.net" />
+                <data android:host="www.chiact.net" />
+                <data android:pathPrefix="/posts/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="mixi.social" />
+                <data android:host="www.mixi.social" />
+                <data android:pathPrefix="/@" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="crepu.net" />
+                <data android:host="www.crepu.net" />
+                <data android:pathPrefix="/post/" />
+            </intent-filter>
         </activity>
         <service
             android:name=".WatchService"

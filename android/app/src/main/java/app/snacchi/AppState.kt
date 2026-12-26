@@ -3,6 +3,7 @@ package app.snacchi
 import android.animation.ValueAnimator
 import android.app.Application
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
+import androidx.core.net.toUri
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import app.snacchi.media.PostAction
@@ -82,7 +84,7 @@ val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 /** 長押しで開いたシート */
 data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
 
-/** コピーや共有で渡された URL を開く前に、利用者に決めてもらうこと */
+/** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
     val link: PostLink
 
@@ -135,6 +137,9 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
     var pendingImport by mutableStateOf<PendingImport?>(null)
+
+    /** 設定の画面を出しているか */
+    var settingsOpen by mutableStateOf(false)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -236,6 +241,23 @@ class AppState(private val app: Application) : HostEvents {
             message = "対応サイトの URL が見つかりません"
             return
         }
+        open(link)
+    }
+
+    /** ほかのアプリで押されたリンクを開く。ログインの画面と、カラムのないサイトは、ブラウザに渡す */
+    fun openPressed(url: Uri) {
+        PostLink.pressed(url.toString())?.takeIf { columnsOf(it.site).isNotEmpty() }?.let { return open(it) }
+        if (url.scheme != "https" && url.scheme != "http") return
+        // `https:` だけを開けるアプリ、つまり既定のブラウザを名指しする。ふつうに渡すと、また snacchi に届く
+        val browser = Intent(Intent.ACTION_VIEW, "https:".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { selector = browser })
+        } catch (_: ActivityNotFoundException) {
+            message = "開けるアプリがありません"
+        }
+    }
+
+    private fun open(link: PostLink) {
         val mine = columnsOf(link.site)
         when (mine.size) {
             0 -> pendingOpen = PendingOpen.NoColumn(link)
@@ -269,6 +291,7 @@ class AppState(private val app: Application) : HostEvents {
 
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
+        settingsOpen = false // 開いたままだと、リンクの行き先が見えない
         show(columnId)
         workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
@@ -353,6 +376,8 @@ class AppState(private val app: Application) : HostEvents {
         resolver.persistedUriPermissions.filter { it.uri != folder }.forEach { resolver.releasePersistableUriPermission(it.uri, flags) }
         dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
     }
+
+    fun pickLinks() = screen?.pickLinks()
 
     fun pickExport() = screen?.pickExport()
 

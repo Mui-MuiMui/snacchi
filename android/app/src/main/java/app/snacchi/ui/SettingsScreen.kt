@@ -105,6 +105,10 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Section("外観") {
                 Choices(listOf(Theme.Light to "ライト", Theme.Dark to "ダーク", Theme.System to "OS に合わせる"), s.theme) { update(s.copy(theme = it)) }
             }
+            Section("ほかのアプリのリンク") {
+                Text("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", color = p.textMuted, fontSize = 13.sp)
+                OutlinedButton({ app.pickLinks() }) { Text("スマホの設定を開く") }
+            }
             Section("カラムと設定のファイル") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ app.pickExport() }) { Text("書き出す") }
