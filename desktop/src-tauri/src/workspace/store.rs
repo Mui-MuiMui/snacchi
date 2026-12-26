@@ -123,6 +123,12 @@ pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
             }
         }
     }
+    // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
+    if !ws.settings.close_to_tray {
+        if let Some(settings) = value["settings"].as_object_mut() {
+            settings.remove("close_to_tray");
+        }
+    }
     for (key, kept) in [
         ("columns", &ws.kept.columns),
         ("profiles", &ws.kept.profiles),
@@ -238,6 +244,17 @@ mod tests {
         })
         .unwrap();
         ws
+    }
+
+    /// 0.2.0 までの版は、知らない項目があると全体を読めない
+    #[test]
+    fn settings_added_later_are_saved_only_when_used() {
+        let mut ws = sample();
+        assert!(to_json(&ws).unwrap()["settings"]
+            .get("close_to_tray")
+            .is_none());
+        ws.settings.close_to_tray = true;
+        assert_eq!(from_json(to_json(&ws).unwrap()).unwrap(), ws);
     }
 
     #[test]

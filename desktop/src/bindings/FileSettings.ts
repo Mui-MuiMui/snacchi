@@ -5,4 +5,8 @@ export type FileSettings = {
 /**
  * Windows 版だけが書き、Windows 版だけが使う。Android の保存先は、入れ直すと許可が消えるので書き出さない
  */
-windows_save_root?: string, filename_template: string, suspend_after_secs: number, discard_after_secs: number, theme: Theme, };
+windows_save_root?: string, 
+/**
+ * Windows 版だけが書き、Windows 版だけが使う
+ */
+windows_close_to_tray?: boolean, filename_template: string, suspend_after_secs: number, discard_after_secs: number, theme: Theme, };

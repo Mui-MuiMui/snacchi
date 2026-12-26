@@ -730,14 +730,23 @@ pub(super) fn poll_page_status(id: &ColumnId) {
 
 /// 自動更新と新着確認。`tick` から呼ばれる。何をいつするかは `scheduler::due` が決める
 pub(super) fn run_scheduler(id: &ColumnId) {
+    let opened = with(|h| {
+        let away = h.is_away(id);
+        let e = h.entry(id)?;
+        (away && !e.page.loading && e.page.can_go_back && policy::is_post_page(&e.column.url))
+            .then(|| e.view().cloned())?
+    });
+    if let Some(v) = opened {
+        return back_to_feed(id, v);
+    }
     let job = with(|h| {
         let now = std::time::Instant::now();
-        let in_current_set = h.in_current_set(id);
+        let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
         let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
-            && (in_current_set || notify)
+            && (in_open_set || notify)
             && !e.suspended
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
@@ -759,6 +768,18 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     }
 }
 
+/// 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない
+fn back_to_feed(id: &ColumnId, v: View) {
+    let (id, wv) = (id.clone(), v.wv.clone());
+    check_draft(&v.wv, move |draft| {
+        if !draft && with(|h| h.is_away(&id)) {
+            unsafe {
+                let _ = wv.GoBack();
+            }
+        }
+    });
+}
+
 fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
     let id = id.clone();
     let target = wv.clone();
@@ -770,7 +791,8 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     Ok(()) => scheduler::parse_refreshed(&result),
                     Err(_) => Refreshed::Reload,
                 };
-                let current = with(|h| {
+                let reload = with(|h| {
+                    let away = h.is_away(&id);
                     let Some(e) = h.entry_mut(&id) else {
                         return false;
                     };
@@ -778,13 +800,16 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return false;
                     }
                     match refreshed {
+                        Refreshed::Busy if away => return true,
                         Refreshed::Busy => e.timer.postpone(),
                         // 新着の数は、更新したページで数え直すまでそのまま見せる
                         Refreshed::Done | Refreshed::Reload => e.timer.refreshed(),
                     }
-                    true
+                    refreshed == Refreshed::Reload
                 });
-                if current && refreshed == Refreshed::Reload {
+                if reload && refreshed == Refreshed::Busy {
+                    reload_unless_draft(&id, generation, &target);
+                } else if reload {
                     cover::reload(&id, generation, &target);
                 }
                 emit_status(&id);
@@ -792,6 +817,26 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
             })),
         );
     }
+}
+
+fn reload_unless_draft(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    let (id, target) = (id.clone(), wv.clone());
+    check_draft(wv, move |draft| {
+        let reload = with(|h| {
+            let reload = !draft && h.is_away(&id);
+            if let Some(e) = h.entry_mut(&id) {
+                if reload {
+                    e.timer.refreshed();
+                } else {
+                    e.timer.postpone();
+                }
+            }
+            reload
+        });
+        if reload {
+            cover::reload(&id, generation, &target);
+        }
+    });
 }
 
 /// バッジが出ているカラムだけ、新着を数え直す

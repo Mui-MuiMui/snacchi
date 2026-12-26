@@ -8,6 +8,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::ipc::event;
 use crate::state::AppState;
+use crate::tray;
 use crate::workspace::{ColumnId, SiteId};
 
 /// 押されたときに開くカラムを覚えておく通知の数
@@ -71,12 +72,12 @@ pub(crate) fn listen_for_clicks(app: &AppHandle) {
         let Some(column) = performed.notification().and_then(|n| recall(n.id())) else {
             return;
         };
-        if let Some(w) = handle.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_focus();
-        }
-        let _ = handle.emit(event::FOCUS_COLUMN, column);
+        // ここは通知ごとのスレッド。`site_host` はメインスレッドだけで動く
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            tray::open_window(&app);
+            let _ = app.emit(event::FOCUS_COLUMN, column);
+        });
     });
 }
 

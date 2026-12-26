@@ -17,6 +17,12 @@ fn override_root() -> Option<PathBuf> {
     None
 }
 
+/// 同じデータを使う snacchi を見分ける名前（`single_instance`）
+pub fn instance_name() -> String {
+    let root = override_root().map(|r| r.to_string_lossy().replace('\\', "/").to_lowercase());
+    format!("app.snacchi:{}", root.unwrap_or_default())
+}
+
 /// 枠の UI の WebView2 のフォルダ。`None` なら Tauri の既定（普段のデータの中）
 pub fn shell_data_dir() -> Option<PathBuf> {
     override_root().map(|root| root.join("local"))

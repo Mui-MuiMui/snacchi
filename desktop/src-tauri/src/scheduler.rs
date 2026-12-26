@@ -14,9 +14,9 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(10);
 
 /// 動かし続けるので、休止も破棄もしないカラム（`lifecycle::step` の `pinned`）。
 /// 通知がオンのカラムは、別のセットを出していても続ける。気づかないうちに通知が止まらないように。
-/// 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
-pub fn pinned(c: &Column, in_current_set: bool) -> bool {
-    c.notify || (c.auto_refresh_secs.is_some() && in_current_set)
+/// 自動更新だけのカラムは、別のセットを出している間と、ウィンドウを閉じている間は止める。誰も見ていないページのために通信しない
+pub fn pinned(c: &Column, in_open_set: bool) -> bool {
+    c.notify || (c.auto_refresh_secs.is_some() && in_open_set)
 }
 
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける

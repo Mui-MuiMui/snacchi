@@ -86,6 +86,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
             </div>
             <div className="example">例：{fileExample(template)}</div>
           </section>
+          <StartAndCloseSection settings={s} onChange={update} />
           <section aria-labelledby="s-mem">
             <h2 id="s-mem">メモリ</h2>
             <Select label="見ていないカラムを休止するまで" value={s.suspend_after_secs} options={SUSPEND} onChange={(v) => update({ suspend_after_secs: v })} />
@@ -153,6 +154,18 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
       </div>
       {version !== null && <div className="hint">snacchi {version}</div>}
     </main>
+  );
+}
+
+function StartAndCloseSection({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  useEffect(() => void getBackend().then((b) => b.getAutostart()).then(setAutostart), []);
+  return (
+    <section aria-labelledby="s-start">
+      <h2 id="s-start">起動と終了</h2>
+      <label className="check"><input type="checkbox" checked={autostart ?? false} disabled={autostart === null} onChange={(e) => { const on = e.target.checked; void getBackend().then((b) => b.setAutostart(on)).then(setAutostart); }} />PC の起動時に開く</label>
+      <label className="check"><input type="checkbox" checked={settings.close_to_tray} onChange={(e) => onChange({ close_to_tray: e.target.checked })} />ウィンドウを閉じてもタスクトレイに残す</label>
+    </section>
   );
 }
 
