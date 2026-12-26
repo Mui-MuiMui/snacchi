@@ -22,6 +22,7 @@ export function install(win: Window & typeof globalThis): void {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: () => ({ ok: false, reason: "unsupported_page" }),
+    textAt: () => null,
     newItems: () => 0, // null だと「まだ数えられない」になり、アプリが聞き続ける
     refresh: () => (typed.mayHaveDraft() || opened() || isReading(win) ? "busy" : "reload"),
     hasDraft: () => typed.hasDraft(),

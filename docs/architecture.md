@@ -138,6 +138,7 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文。いまは Android だけが使う
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
@@ -461,6 +462,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - 再読み込みの間は、前の画面の写しを WebView の上に重ねる（`ReloadCover`）。写しは `PixelCopy` で撮る。外す決まりは Windows 版と同じ（§2.4）。触れた指は、そのまま下のサイトに渡る
 - サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。動画は、シークバーなどが重なっていても分かるように、位置で見分ける。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で短く起こす。OS は頼んだ時間の最大 75% まで遅らせるので、間隔の 4/7 で頼み、いちばん遅れても間隔に収める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
+- 投稿の本文：長押しのとき、`resolveAt` と一緒に `textAt` を呼ぶ。サイトが受け取ったデータの全文を優先し（X と Chiact は、一覧では長い本文を途中までしか見せない）、なければ画面の文字を読む。長すぎる文字（10 万字超）は、クリップボードに渡すとアプリが落ちるので捨てる
 - 保存先は `Destination` が受け持つ。選んだフォルダ（`ACTION_OPEN_DOCUMENT_TREE` の URI を `save_root` に入れ、許可を持ち続ける）か、空なら `Pictures/snacchi`（MediaStore）。MediaStore では、同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
 - 新着の通知がオンのカラムがある間だけ、常駐サービスを動かす。自動更新だけのカラムは、アプリが裏に回ったら止める。常駐中は通知が 1 つ出る（OS の決まり）。払えば消え、サービスが動いている間は出し直さない。押すと snacchi が開く。端末の設定で通知の種類「新着チェック中の表示」をオフにすれば、ずっと出ない（アプリからはオフにできない）。どちらでもサービスは動き続ける
 - 通知がオンのカラムは、見えなくなって「休止するまで」の時間（既定は 5 分）が過ぎたら、読んでいる途中でも読み込み直し、投稿を開いていれば一覧に戻る。そうしないと、更新が見送られ続けて新着を数えられない。書きかけの文がある間は、どちらもしない

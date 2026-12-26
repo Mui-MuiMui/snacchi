@@ -1,4 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
+import { textOf } from "../common/post-text";
 import { photoFromUrl, type PostStore, type StoredMedia } from "./store";
 
 const ACCOUNT = /^[A-Za-z0-9_]{1,50}$/;
@@ -63,13 +64,32 @@ function hitIndex(el: Element, article: Element, media: MediaRef[]): number | nu
   return media.find((m) => m.kind === "image" && m.mediaId === id)?.index ?? null;
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
-  if (!/(^|\.)x\.com$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
+function postAt(doc: Document, x: number, y: number): { el: Element; article: Element; link: Link } | null {
   const el = doc.elementFromPoint(x, y);
   const article = el?.closest("article");
-  if (!el || !article) return { ok: false, reason: "no_post" };
-  const link = postLinkOf(article);
-  if (!link) return { ok: false, reason: "no_post" };
+  const link = article ? postLinkOf(article) : null;
+  return el && article && link ? { el, article, link } : null;
+}
+
+// 引用された投稿は、article の中の role="link" の箱か、入れ子の article に入る。ログイン前の画面には data-testid がない
+function shownText(article: Element): string | null {
+  const own = (selector: string): Element | undefined =>
+    Array.from(article.querySelectorAll(selector)).find((e) => e.parentElement?.closest('article, [role="link"]') === article);
+  return textOf(own('[data-testid="tweetText"]') ?? own('div[dir="auto"][lang]'));
+}
+
+export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const at = postAt(doc, x, y);
+  if (!at) return null;
+  // 長い投稿は、一覧では途中までしか画面に出ない。応答には全文がある
+  return store.text(at.link.postId) ?? shownText(at.article);
+}
+
+export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+  if (!/(^|\.)x\.com$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
+  const at = postAt(doc, x, y);
+  if (!at) return { ok: false, reason: "no_post" };
+  const { el, article, link } = at;
 
   const stored = store.get(link.postId) ?? imagesFromDom(article);
   // 動画の要素があるのに URL を取れていないときは、取れなかったと伝える（投稿 URL だけを返さない）
