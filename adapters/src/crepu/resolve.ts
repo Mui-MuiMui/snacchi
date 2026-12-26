@@ -6,7 +6,7 @@ import { textOf } from "../common/post-text";
 // - 一覧の 1 件は <div data-item-index item="[object Object]">。広告も同じ箱に入る
 // - 本文は #main_text（同じ id が投稿ごとにある）。題名があれば、すぐ前の p。名前の下の p に「@ID」
 // - 投稿を開いた画面のコメントは #comment-block
-// - 一覧には、投稿へのリンクも番号も書かれていない。投稿のページは https://crepu.net/post/<数字>
+// - 一覧の画面には、投稿へのリンクも番号も書かれていない（dataOf）。投稿のページは https://crepu.net/post/<数字>
 // - 「通知」のボタンは、下のナビと左のメニューの 2 つ。どちらもいつもページにあり、幅で片方が隠れる。
 //   名前もリンクもないので、アイコンの形で見分ける。未読があると、アイコンの隣に数字の付いた丸が増える
 // 画像は読まない。くるっぷは、ブラウザからの画像の保存をできなくしている
@@ -16,7 +16,6 @@ const ACCOUNT = /^@\s*([A-Za-z0-9_-]{1,64})$/;
 const ITEM = "[data-item-index]";
 const BODY = "#main_text";
 const COMMENTS = "#comment-block";
-const MAX_DEPTH = 4;
 
 const BELL = 'button svg path[d^="M24.7616 28.47"]';
 
@@ -42,25 +41,12 @@ function boxOf(el: Element): Element | null {
   return found;
 }
 
-// 一覧の 1 件を描くのに使われたデータ。ページの部品（React）が、要素に付けて持っている
-function dataOf(item: Element): unknown {
+// 一覧の 1 件を描くのに使われたデータ。ページの部品（React）が、要素に付けて持っている。
+// 投稿の番号は post_id、題名は post_title、本文は post_main_text。リポストなら repost_id が 0 ではない
+function dataOf(item: Element): Rec | null {
   const key = Object.keys(item).find((k) => k.startsWith("__reactProps$"));
   const props = key ? (item as unknown as Rec)[key] : null;
-  return isRecord(props) ? props.item : null;
-}
-
-// データの中の、画面の本文と同じ文を持つ記録の番号。形は決めつけず、文が合うものだけを信じる
-function idFor(node: unknown, shown: string, depth = 0): string | null {
-  if (typeof node !== "object" || node === null || depth > MAX_DEPTH) return null;
-  if (isRecord(node) && Number.isSafeInteger(node.id) && (node.id as number) > 0) {
-    const same = Object.values(node).some((v) => typeof v === "string" && squeeze(v).startsWith(shown));
-    if (same) return String(node.id);
-  }
-  for (const v of Object.values(node)) {
-    const id = idFor(v, shown, depth + 1);
-    if (id) return id;
-  }
-  return null;
+  return isRecord(props) && isRecord(props.item) ? props.item : null;
 }
 
 const titleOf = (body: Element | null | undefined): Element | null => (body?.previousElementSibling?.tagName === "P" ? body.previousElementSibling : null);
@@ -73,11 +59,20 @@ function plainStart(body: Element | null | undefined): string {
   return (cut >= 0 ? all.slice(0, cut) : all).replace(/(?:…|\.{3})$/, "");
 }
 
+// 番号は、同じデータの題名と本文が、画面に出ているものと合うときだけ信じる
 function postIdOf(box: Element): string | null {
   if (!box.matches(ITEM)) return pagePost(box.ownerDocument.location);
+  const data = dataOf(box);
+  const id = data?.post_id;
+  if (!data || !Number.isSafeInteger(id) || (id as number) <= 0) return null;
   const body = box.querySelector(BODY);
-  const shown = plainStart(body) || plainStart(titleOf(body));
-  return shown ? idFor(dataOf(box), shown) : null;
+  const shown = [
+    [plainStart(titleOf(body)), data.post_title],
+    [plainStart(body), data.post_main_text],
+  ].filter(([text]) => text);
+  if (!shown.every(([text, v]) => typeof v === "string" && squeeze(v).startsWith(text as string))) return null;
+  // 比べる文のないリポストは、どちらの投稿の番号か確かめられない
+  return shown.length === 0 && data.repost_id ? null : String(id);
 }
 
 const accountOf = (box: Element): string | null => {
