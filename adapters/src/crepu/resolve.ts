@@ -1,4 +1,4 @@
-import type { MediaRef, ResolveResult } from "../protocol";
+import type { ResolveResult } from "../protocol";
 import { OVERLAY } from "../common/opened";
 import { textOf } from "../common/post-text";
 
@@ -6,15 +6,12 @@ import { textOf } from "../common/post-text";
 // - 一覧の 1 件は <div data-item-index item="[object Object]">。広告も同じ箱に入る
 // - 本文は #main_text（同じ id が投稿ごとにある）。題名があれば、すぐ前の p。名前の下の p に「@ID」
 // - 投稿を開いた画面のコメントは #comment-block
-// - 画像は https://cdn.crepu.net/files/<数字>/<uuid>.<拡張子>。アイコンも同じ形で、丸い（rounded-full）
 // - 一覧には、投稿へのリンクも番号も書かれていない。投稿のページは https://crepu.net/post/<数字>
 // - 「通知」のボタンは、下のナビと左のメニューの 2 つ。どちらもいつもページにあり、幅で片方が隠れる。
 //   名前もリンクもないので、アイコンの形で見分ける。未読があると、アイコンの隣に数字の付いた丸が増える
-// - 一覧と投稿の画面の画像は、長辺 600 px まで。大きく開くと、同じ URL の終わりに .origin が付く。
-//   大きく開いた画面を囲む箱の作りは分からないので、.origin の画像があるかで見分ける
+// 画像は読まない。くるっぷは、ブラウザからの画像の保存をできなくしている
 export const HOST = "crepu.net";
 const POST_PATH = /^\/post\/(\d{1,20})(?:\/|$)/;
-const IMAGE = /^(https:\/\/cdn\.crepu\.net\/files\/\d+\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(jpg|jpeg|png|gif|webp|avif))(?:\.origin)?$/i;
 const ACCOUNT = /^@\s*([A-Za-z0-9_-]{1,64})$/;
 const ITEM = "[data-item-index]";
 const BODY = "#main_text";
@@ -30,31 +27,6 @@ export const pagePost = (loc: Location): string | null => POST_PATH.exec(loc.pat
 type Rec = Record<string, unknown>;
 const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const squeeze = (s: string): string => s.replace(/\s+/g, "");
-
-interface Image {
-  mediaId: string;
-  url: string;
-  ext: string;
-  fallbackUrl: string;
-}
-
-// 元の大きさの画像。取れなければ、画面に出ている大きさのもの
-function imageOf(img: Element): Image | null {
-  const m = img.classList.contains("rounded-full") ? null : IMAGE.exec(img.getAttribute("src") ?? "");
-  return m?.[1] && m[2] && m[3] ? { mediaId: m[2], url: `${m[1]}.origin`, ext: m[3].toLowerCase(), fallbackUrl: m[1] } : null;
-}
-
-const imagesIn = (box: Element): Element[] => Array.from(box.querySelectorAll("img")).filter((i) => imageOf(i) !== null);
-
-// 触れた場所の画像。重なった箱の上でも、画像が 1 枚だけ入る箱まで外へたどる
-function imageUnder(el: Element, root: Element | null): Element | null {
-  if (imageOf(el)) return el;
-  for (let box: Element | null = el; box; box = box === root ? null : box.parentElement) {
-    const found = imagesIn(box);
-    if (found.length > 0) return found.length === 1 ? found[0]! : null;
-  }
-  return null;
-}
 
 // 投稿の箱。一覧の 1 件か、投稿のページで本文が入る箱
 function boxOf(el: Element): Element | null {
@@ -116,33 +88,16 @@ const accountOf = (box: Element): string | null => {
   return null;
 };
 
-interface Touched {
-  el: Element;
-  box: Element | null; // 大きく開いた画像の、後ろの投稿が見つからなければ null
-  image: Image | null;
-}
-
-const isLarge = (img: Element): boolean => /\.origin$/i.test(img.getAttribute("src") ?? "");
-
-// 触れた投稿の箱と画像。大きく開いた画像の上なら、投稿は、後ろにある同じ画像から決める
-function touched(doc: Document, x: number, y: number): Touched | null {
+// 触れた投稿の箱。上に開いたもの（大きく開いた画像など）の上では、投稿なし
+function touched(doc: Document, x: number, y: number): { el: Element; box: Element } | null {
   const el = doc.elementFromPoint(x, y);
-  if (!el) return null;
-  const item = el.closest(ITEM);
-  const img = imageUnder(el, item ?? el.closest(OVERLAY));
-  const image = img && imageOf(img);
-  if (image && (isLarge(img) || el.closest(OVERLAY))) {
-    const same = imagesIn(doc.body).find((i) => i !== img && !isLarge(i) && imageOf(i)?.mediaId === image.mediaId);
-    const behind = same ?? (pagePost(doc.location) ? doc.querySelector(BODY) : null);
-    return { el, box: behind && boxOf(behind), image };
-  }
-  const box = el.closest(OVERLAY) ? null : boxOf(el);
-  return box && { el, box, image };
+  const box = el && !el.closest(OVERLAY) ? boxOf(el) : null;
+  return el && box && { el, box };
 }
 
 export function textAt(doc: Document, x: number, y: number): string | null {
   const at = touched(doc, x, y);
-  const body = at?.box?.querySelector(BODY);
+  const body = at?.box.querySelector(BODY);
   if (!body || at?.el.closest(COMMENTS)) return null;
   // 本文の中の、アイコンの付いた部品は文字として残す。ほかのボタン（続きを読むなど）は本文ではない
   const copy = body.cloneNode(true) as Element;
@@ -152,21 +107,13 @@ export function textAt(doc: Document, x: number, y: number): string | null {
 
 export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
-  const at = touched(doc, x, y);
-  if (!at) return { ok: false, reason: "no_post" };
-  const { box, image } = at;
-  // 触れた画像が後ろの投稿に出ていなくても（枚数が多いときなど）、その画像は保存できる
-  const shown = (box ? imagesIn(box) : []).flatMap((i) => imageOf(i) ?? []);
-  const media: MediaRef[] = [];
-  for (const i of image ? [...shown, image] : shown) {
-    if (!media.some((m) => m.mediaId === i.mediaId)) media.push({ kind: "image", index: media.length, ...i });
-  }
-  const id = box ? postIdOf(box) : pagePost(doc.location);
-  if (!id && media.length === 0 && !box?.querySelector(BODY)) return { ok: false, reason: "no_post" }; // 広告など
+  const box = touched(doc, x, y)?.box;
+  const id = box && postIdOf(box);
+  if (!box || (!id && !textOf(box.querySelector(BODY)))) return { ok: false, reason: "no_post" }; // 広告など
   return {
     ok: true,
-    // 番号が分からなくても、画像と本文は使える
-    post: { site: "crepu", postId: id ?? "unknown", account: (box && accountOf(box)) ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media },
-    hit: media.find((m) => m.mediaId === image?.mediaId)?.index ?? null,
+    // 番号が分からなくても、本文は使える
+    post: { site: "crepu", postId: id ?? "unknown", account: accountOf(box) ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media: [] },
+    hit: null,
   };
 }
