@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +41,8 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
     fun update(next: Settings) = app.dispatch(Command.UpdateSettings(next))
     var editing by remember { mutableStateOf<Profile?>(null) }
 
-    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
+    // 何もしない入力の受け口。ないと、余白を触ったときに、後ろにあるセットの切り替えなどが押される
+    Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) {}.safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose) { GlyphIcon(Glyph.Back, "戻る") }
             Text("設定", fontWeight = FontWeight.Bold, fontSize = 20.sp)

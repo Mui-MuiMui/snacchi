@@ -76,7 +76,7 @@ pub enum WorkspaceError {
     DuplicateProfileId,
     #[error("セットが見つかりません")]
     SetNotFound,
-    #[error("セットの名前が空か長すぎます")]
+    #[error("セット名が空か長すぎます")]
     InvalidSetName,
     #[error("同じ名前のセットがあります")]
     DuplicateSetName,

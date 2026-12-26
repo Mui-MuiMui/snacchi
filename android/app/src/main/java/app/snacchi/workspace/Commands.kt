@@ -296,7 +296,7 @@ private const val BAD_PROFILE_NAME = "プロファイル名が空か長すぎま
 private fun trimmedName(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_NAME }
 
 private fun Workspace.checkedSetName(raw: String, except: String?): String {
-    val name = trimmedName(raw) ?: fail("セットの名前が空か長すぎます")
+    val name = trimmedName(raw) ?: fail("セット名が空か長すぎます")
     if (sets.any { it.id != except && it.name.equals(name, ignoreCase = true) }) fail("同じ名前のセットがあります")
     return name
 }

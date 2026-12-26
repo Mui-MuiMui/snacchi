@@ -208,7 +208,7 @@ private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit)
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(!app.barHidden || outsideHost(current.site, app.host(current).state.url) != null) {
             Column {
-                SetTabs(app)
+                SetTabs(app, Modifier.background(LocalPalette.current.surface))
                 PhoneBar(app, current) { onMenu(current.id) }
             }
         }

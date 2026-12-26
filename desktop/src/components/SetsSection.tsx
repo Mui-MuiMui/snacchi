@@ -46,7 +46,7 @@ export function SetsSection({ workspace, onApply }: { workspace: Workspace; onAp
       {editing !== "new" && <button type="button" className="secondary set-add" onClick={() => setEditing("new")}>セットを追加</button>}
       {deleting && (
         <ConfirmDialog
-          title={`「${deleting.name}」を削除しますか？`} text={closing ? `このセットの ${closing} カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。` : "このセットにカラムはありません。"} action="削除"
+          title={`「${deleting.name}」を削除しますか？`} text={closing ? `このセットの ${closing} カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。` : undefined} action="削除"
           onConfirm={() => { onApply({ type: "delete_set", id: deleting.id }); setDeleting(null); }} onClose={() => setDeleting(null)}
         />
       )}
@@ -59,7 +59,7 @@ function NameInput({ initial, onDone }: { initial: string; onDone: (name: string
   const [name, setName] = useState(initial);
   return (
     <input
-      className="text-input" autoFocus aria-label="セットの名前" maxLength={64} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onBlur={() => onDone(name.trim())}
+      className="text-input" autoFocus aria-label="セット名" maxLength={64} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} onBlur={() => onDone(name.trim())}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter") e.currentTarget.blur();

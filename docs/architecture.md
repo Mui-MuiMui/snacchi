@@ -255,7 +255,9 @@ WebView2 の COM オブジェクトは作ったスレッド（メインスレッ
 
 ```rust
 pub struct Workspace {
-    pub columns: Vec<Column>,   // 並び順そのまま
+    pub columns: Vec<Column>,   // 並び順そのまま。すべてのセットのカラムが入る
+    pub sets: Vec<ColumnSet>,   // 1 つ以上
+    pub current_set: SetId,     // 画面に出しているセット
     pub profiles: Vec<Profile>,
     pub settings: Settings,
 }
@@ -269,7 +271,10 @@ pub struct Column {
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
+    pub set: SetId,             // どのセットのカラムか
 }
+
+pub struct ColumnSet { pub id: SetId, pub name: String }
 
 pub struct Profile { pub id: ProfileId, pub name: String, pub site: SiteId }
 
@@ -290,6 +295,11 @@ pub enum WorkspaceCommand {
     SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
+    AddSet { name: String },             // 空のセットを足して切り替える
+    RenameSet { id: SetId, name: String },
+    MoveSet { id: SetId, to: usize },
+    DeleteSet { id: SetId },             // 中のカラムも閉じる。最後の 1 つは消せない
+    SwitchSet { id: SetId },
     CreateProfile { site: SiteId, name: String },
     RenameProfile { id: ProfileId, name: String },
     DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
@@ -307,6 +317,16 @@ impl Workspace {
 - 幅は px の数値（下限 240・上限 960・既定 380。`design/tokens.json` の `size.column-width` と同じ値で、テストで突き合わせる）。古い保存ファイルの `"width": "narrow" | "normal" | "wide"` は、読み込み時に 300 / 380 / 480 px の `width_px` に直す
 - 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
 - 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
+
+#### カラムのセット
+
+`columns` は 1 本のまま、カラムごとに `set` でセットを指す。セットごとに別の配列へ分けない。
+
+- **0.3.0 に戻したとき**：0.3.0 は `sets`・`current_set`・`set` を知らない項目として残し、すべてのセットのカラムを並べて出す。分けて持つと、見えないカラムのプロファイルを 0.3.0 で消せたり、カラム ID が重なったりして、次に読めなくなる。0.3.0 のコードで開いて保存したファイルを `adapters/fixtures/column-sets.json` に置き、テストで読む
+- **`set` のないカラム**：今のセットに入れる（0.3.0 で足したもの）。開いてすぐ見えるところに置く
+- **セットを使っていないとき**（最初の「セット 1」だけ）：保存ファイルと書き出すファイルに、セットのことを書かない
+- **ほかのセットのカラム**：WebView を閉じず、画面の外のカラムと同じ休止と破棄に任せる（§4.4）。通知がオンなら動かし続け、自動更新だけなら止める。通知を止めると気づけず、誰も見ていないページの更新は通信の無駄になるため
+- **知らないサイトのカラム**：セットを消しても残す。知っている版が読むときに、そのときのセットに入る
 
 #### 新しい版が書いた設定
 
@@ -379,7 +399,7 @@ pub enum LifecycleEvent { Shown, Hidden(Instant), Tick(Instant) }
 
 pub enum Effect { Suspend, Resume, Destroy, Recreate }
 
-// pinned: 自動更新か通知がオンのカラム。Live のまま止めない
+// pinned: 通知がオンか、今のセットで自動更新がオンのカラム。Live のまま止めない
 pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &LifecycleConfig)
     -> (Lifecycle, Vec<Effect>);
 ```
@@ -388,6 +408,7 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
 
 - 休止は `IsVisible = false` にしてから `TrySuspend` を呼ぶ（WebView2 の決まり）。休止中は `ExecuteScript` が古い値をすぐ返すので、休止中のカラムにはアダプタを呼ばない
 - メモリを大きく空けるのは破棄の方。試作では x.com（ログアウト状態）1 カラムがおよそ 100 MB で、8 カラムを全部休止しても 952 MB → 735 MB（23% 減）にしかならなかった。`MemoryUsageTargetLevel = Low` を足しても数 MB しか変わらない。そのため、破棄までの時間を設定の大事な項目として扱う
+- 書きかけの文があるページは、休止はしても破棄しない。休止中は聞けないので、`tick` のたびに聞いておいた答えを使う（Android は破棄する前に聞く）
 - プロファイルを分けても、増えるのはブラウザのプロセスの十数 MB だけで、プロセスの種類は増えない
 
 ### 4.5 投稿への操作の流れ（右クリック）

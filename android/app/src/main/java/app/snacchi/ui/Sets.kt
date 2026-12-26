@@ -28,7 +28,7 @@ fun SetTabs(app: AppState, modifier: Modifier = Modifier) {
     val ws = app.workspace
     if (ws.sets.size < 2) return
     val p = LocalPalette.current
-    Row(modifier.fillMaxWidth().background(p.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         ws.sets.forEach { s ->
             val here = s.id == ws.currentSet
             val unread = !here && ws.columns.any { it.set == s.id && app.host(it).state.newItems > 0 }
@@ -87,7 +87,7 @@ private fun SetDialog(app: AppState, set: ColumnSet, onClose: () -> Unit) {
     val closing = app.workspace.columns.count { it.set == set.id }
     AlertDialog(
         onClose, title = { Text("「${set.name}」を削除しますか？") },
-        text = { Text(if (closing > 0) "このセットの $closing カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。" else "このセットにカラムはありません。") },
+        text = if (closing > 0) ({ Text("このセットの $closing カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。") }) else null,
         confirmButton = { TextButton({ app.dispatch(Command.DeleteSet(set.id)); onClose() }) { Text("削除", color = danger) } },
         dismissButton = { TextButton(onClose) { Text("キャンセル") } },
     )
