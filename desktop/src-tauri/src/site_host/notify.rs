@@ -72,8 +72,12 @@ pub(crate) fn listen_for_clicks(app: &AppHandle) {
         let Some(column) = performed.notification().and_then(|n| recall(n.id())) else {
             return;
         };
-        tray::open_window(&handle);
-        let _ = handle.emit(event::FOCUS_COLUMN, column);
+        // ここは通知ごとのスレッド。`site_host` はメインスレッドだけで動く
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            tray::open_window(&app);
+            let _ = app.emit(event::FOCUS_COLUMN, column);
+        });
     });
 }
 

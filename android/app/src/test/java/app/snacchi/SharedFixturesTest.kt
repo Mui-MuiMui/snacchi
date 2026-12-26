@@ -110,15 +110,16 @@ class SharedFixturesTest {
         assertEquals(sample, WorkspaceJson.encodeToJsonElement(Workspace.serializer(), ws))
     }
 
-    @Test fun exportsTheSharedSampleWithoutTheWindowsFolder() {
+    @Test fun exportsTheSharedSampleWithoutTheWindowsSettings() {
         val ws = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), read("ipc/workspace.json"))
         val windows = read("settings-file/windows.json").jsonObject
-        val settings = JsonObject(windows["settings"]!!.jsonObject - "windows_save_root")
+        val settings = JsonObject(windows["settings"]!!.jsonObject.filterKeys { !it.startsWith("windows_") })
         assertEquals(JsonObject(windows + ("settings" to settings)), Json.parseToJsonElement(SettingsFile.of(ws).toJson()))
     }
 
     @Test fun settingsFileImports() {
-        val sample = read("ipc/workspace.json")
+        // Windows 版だけの項目は、Android の保存ファイルにはない
+        val sample = read("ipc/workspace.json").jsonObject.let { JsonObject(it + ("settings" to JsonObject(it["settings"]!!.jsonObject - "close_to_tray"))) }
         for (c in read("settings-file/import-cases.json").jsonArray.map { it.jsonObject }) {
             val base = workspaceFrom(c["base"] ?: sample)
             val got = runCatching { base.apply(Command.Import(SettingsFile.parse(c["input"].toString()))) }

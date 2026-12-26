@@ -69,6 +69,12 @@ android {
     sourceSets["main"].assets.directories.add(adapters.path)
 }
 
+// テストが読む、モジュールの外のファイル。書いておかないと、これだけを変えたときにテストが飛ばされる
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootDir.resolve("../adapters/fixtures"))
+    inputs.file(rootDir.resolve("../design/tokens.json"))
+}
+
 tasks.named("preBuild") {
     val dir = adapters
     doFirst {

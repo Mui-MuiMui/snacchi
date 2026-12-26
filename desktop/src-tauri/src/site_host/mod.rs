@@ -261,6 +261,17 @@ impl Host {
         self.entries.iter_mut().find(|e| &e.column.id == id)
     }
 
+    /// タスクトレイに残っていて、しばらく見ていない、一覧の新着を数えるカラムか。
+    /// 読んでいる途中でも一覧を読み込み直す。そうしないと、更新が見送られ続けて新着を数えられない
+    pub fn is_away(&self, id: &ColumnId) -> bool {
+        self.in_tray
+            && self.entry(id).is_some_and(|e| {
+                e.column.notify
+                    && !e.column.site.counts_own_unread()
+                    && matches!(e.life, Lifecycle::Hidden { since } if since.elapsed() >= self.cfg.suspend_after)
+            })
+    }
+
     /// 今のセットのカラムか。ウィンドウを閉じている間は、どのセットも出していないものとして扱う
     pub fn in_open_set(&self, id: &ColumnId) -> bool {
         !self.in_tray
