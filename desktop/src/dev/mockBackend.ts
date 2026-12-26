@@ -1,0 +1,133 @@
+// 開発時（vite dev）に、Tauri の外のブラウザで枠の UI を見るための見本データ。本番のビルドには入らない（ipc.ts を参照）。
+import "./mock.css";
+import fixture from "../../../adapters/fixtures/ipc/workspace.json";
+import type { Column } from "../bindings/Column";
+import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { UpdateState } from "../bindings/UpdateState";
+import type { Workspace } from "../bindings/Workspace";
+import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
+import type { Backend, ShellEvents } from "../ipc";
+
+type Handler = (p: never) => void;
+
+function sampleWorkspace(params: URLSearchParams): Workspace {
+  const base = fixture as Workspace;
+  if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
+  const columns: Column[] = [
+    ...base.columns,
+    { id: "c3", site: "x", profile: "p3", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+  ];
+  const profiles = [
+    ...base.profiles,
+    { id: "p3", name: "X 趣味アカ", site: "x" as const },
+    { id: "p4", name: "Chiact 新規", site: "chiact" as const },
+  ];
+  const theme = params.get("theme");
+  const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
+  return { columns, profiles, profile_seq: 4, settings };
+}
+
+function sampleStatuses(ws: Workspace): ColumnStatus[] {
+  const by: Record<string, Partial<ColumnStatus>> = {
+    c1: { new_items: 0, title: "ホーム / X" },
+    c2: { new_items: 12, title: "Pommu" },
+    c3: { new_items: 3, loading: true, title: "ホーム / X" },
+    c4: { title: "ログイン" },
+    c5: { lifecycle: "discarded", title: "Pommu" },
+  };
+  return ws.columns.map((c) => ({
+    column: c.id, url: c.url, title: "", can_go_back: true, can_go_forward: false,
+    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...by[c.id],
+  }));
+}
+
+export function createMockBackend(): Backend {
+  const params = new URLSearchParams(location.search);
+  document.documentElement.dataset.mock = ""; // 空き枠に「サイトが入る」目印を出す（styles.css）
+  let ws = sampleWorkspace(params);
+  const handlers = new Map<keyof ShellEvents, Set<Handler>>();
+  const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
+  let seq = 100;
+  // `?update=available`、`downloading`、`draft`、`failed`
+  const updates: Record<string, UpdateState> = {
+    available: { type: "available", version: "0.2.0" },
+    downloading: { type: "downloading", version: "0.2.0", percent: 42 },
+    draft: { type: "draft", version: "0.2.0" },
+    failed: { type: "failed", version: "0.2.0", message: "ダウンロードしたファイルが、リリースのものと一致しません" },
+  };
+
+  function reduce(cmd: WorkspaceCommand): Workspace {
+    const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
+    switch (cmd.type) {
+      case "add_column":
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+      case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
+      case "move_column": {
+        const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
+        const [m] = list.splice(i, 1); if (m) list.splice(cmd.to, 0, m);
+        return { ...ws, columns: list };
+      }
+      case "set_column_width": return { ...ws, columns: cols((c) => ({ ...c, width_px: cmd.width_px }), cmd.id) };
+      case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
+      case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
+      case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
+      case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
+      case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
+      case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
+      case "update_settings": return { ...ws, settings: cmd.settings };
+    }
+  }
+
+  return {
+    getWorkspace: async () => {
+      // 状態と知らせの見本は、画面が描かれたあとに流し込む
+      setTimeout(() => {
+        sampleStatuses(ws).forEach((s) => emit("column_status", s));
+        if (params.get("scenario") !== "empty") {
+          emit("notice", { column: "c1", message: "URL をコピーしました", failed: false });
+          emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
+        }
+        // 動画の保存が終わったところ（?scenario=saved）。進み具合の最後と結果の知らせは続けて届く
+        if (params.get("scenario") === "saved") {
+          setTimeout(() => {
+            emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 30_000_000, total_bytes: 30_000_000 });
+            emit("notice", { column: "c2", message: "保存しました：video.mp4", failed: false });
+          }, 1500);
+        }
+      }, 50);
+      return ws;
+    },
+    apply: async (cmd) => {
+      ws = reduce(cmd);
+      emit("workspace_changed", ws);
+      if (cmd.type === "add_column") {
+        const c = ws.columns[ws.columns.length - 1];
+        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null });
+      }
+    },
+    reportLayout: async (r) => { Object.assign(window, { __lastLayout: r }); },
+    navigate: async () => {},
+    setOverlay: async () => {},
+    shellClicked: async () => {},
+    openCopiedUrl: async () => {
+      const url = "https://x.com/sample/status/1";
+      const mine = ws.columns.filter((c) => c.site === "x");
+      if (mine.length > 1) return { type: "choose", site: "x", url };
+      if (!mine[0]) return { type: "no_column", site: "x", url };
+      emit("confirm_open", { column: mine[0].id, url });
+      return { type: "opening" };
+    },
+    openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
+    getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
+    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
+    listen: async (event, handler) => {
+      let set = handlers.get(event);
+      if (!set) handlers.set(event, (set = new Set()));
+      set.add(handler as Handler);
+      return () => void set.delete(handler as Handler);
+    },
+  };
+}

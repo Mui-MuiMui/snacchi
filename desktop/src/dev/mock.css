@@ -1,0 +1,7 @@
+/* 開発用の見本データで動かしているとき、サイトの WebView が入る空き枠に目印を出す */
+[data-mock] .column-body {
+  background: repeating-linear-gradient(135deg, transparent 0 10px, var(--color-chip) 10px 20px);
+}
+[data-mock] .column-body:empty::after, [data-mock] .column[data-kind="login"] .column-body::after {
+  content: "サイトのページがここに入る"; position: absolute; top: 12px; left: 12px; font: var(--font-small); color: var(--color-text-muted);
+}

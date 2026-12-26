@@ -1,0 +1,76 @@
+import type { ColumnId } from "./bindings/ColumnId";
+import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { ConfirmOpen } from "./bindings/ConfirmOpen";
+import type { CopiedUrl } from "./bindings/CopiedUrl";
+import type { DownloadProgress } from "./bindings/DownloadProgress";
+import type { LayoutReport } from "./bindings/LayoutReport";
+import type { NavigateAction } from "./bindings/NavigateAction";
+import type { Notice } from "./bindings/Notice";
+import type { UpdateState } from "./bindings/UpdateState";
+import type { Workspace } from "./bindings/Workspace";
+import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
+
+/** Rust → UI のイベント（architecture.md §4.3）。名前は `ipc.rs` の `event` と同じ */
+export type ShellEvents = {
+  workspace_changed: Workspace;
+  column_status: ColumnStatus;
+  notice: Notice;
+  focus_column: ColumnId;
+  confirm_open: ConfirmOpen;
+  /** サイトの上の横スクロール。カラムの列を動かす幅（px） */
+  scroll_columns: number;
+  download_progress: DownloadProgress;
+  update: UpdateState;
+};
+
+/** 枠の UI と Rust の境界。本番は Tauri、開発時のブラウザ表示では見本データ（`dev/mockBackend.ts`）が実装する */
+export interface Backend {
+  getWorkspace(): Promise<Workspace>;
+  apply(cmd: WorkspaceCommand): Promise<void>;
+  reportLayout(report: LayoutReport): Promise<void>;
+  navigate(column: ColumnId, action: NavigateAction): Promise<void>;
+  setOverlay(open: boolean): Promise<void>;
+  /** 枠の UI がクリックされたことを知らせる。最小化から戻したとき、サイトへ入力先を戻すかどうかの判断に使う */
+  shellClicked(): Promise<void>;
+  /** コピーしてある URL を、そのサイトのカラムで開く */
+  openCopiedUrl(): Promise<CopiedUrl>;
+  /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
+  openUrl(column: ColumnId, url: string): Promise<void>;
+  /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
+  pickFolder(): Promise<string | null>;
+  getUpdate(): Promise<UpdateState>;
+  /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
+  startUpdate(loseDrafts: boolean): Promise<void>;
+  listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
+}
+
+async function tauriBackend(): Promise<Backend> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  return {
+    getWorkspace: () => invoke<Workspace>("get_workspace"),
+    apply: (cmd) => invoke("apply", { cmd }),
+    reportLayout: ({ rects, viewport, cutouts }) => invoke("report_layout", { rects, viewport, cutouts }),
+    navigate: (column, action) => invoke("navigate", { column, action }),
+    setOverlay: (open) => invoke("set_overlay", { open }),
+    shellClicked: () => invoke("shell_clicked"),
+    openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
+    openUrl: (column, url) => invoke("open_url", { column, url }),
+    pickFolder: () => invoke<string | null>("pick_folder"),
+    getUpdate: () => invoke<UpdateState>("get_update"),
+    startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
+    listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
+  };
+}
+
+let backend: Promise<Backend> | undefined;
+
+export function getBackend(): Promise<Backend> {
+  backend ??= (async () => {
+    const inTauri = "__TAURI_INTERNALS__" in window;
+    // `import.meta.env.DEV` が偽の本番ビルドでは、この分岐ごと取り除かれて見本データは入らない
+    if (import.meta.env.DEV && !inTauri) return (await import("./dev/mockBackend")).createMockBackend();
+    return tauriBackend();
+  })();
+  return backend;
+}

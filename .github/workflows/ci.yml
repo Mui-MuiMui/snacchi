@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    # 既定の pwsh は、複数行の run の途中で失敗しても、最後のコマンドが通れば成功にしてしまう
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # adapters/dist は Rust が include_str! で埋め込むので、Rust より先に作る
+      - name: adapters（test・typecheck・build）
+        run: |
+          pnpm --filter @snacchi/adapters test
+          pnpm --filter @snacchi/adapters typecheck
+          pnpm --filter @snacchi/adapters build
+
+      # tauri::generate_context! が frontendDist（desktop/dist）を読むので、Rust より先に作る
+      - name: desktop の枠の UI（tsc・vite build）
+        run: pnpm --filter @snacchi/desktop build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Rust（fmt・clippy・test）
+        working-directory: desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      # cargo test が書き出した TypeScript の型が、コミットしたものとずれていないか
+      - name: IPC の型のずれを検出
+        run: git diff --exit-code -- desktop/src/bindings

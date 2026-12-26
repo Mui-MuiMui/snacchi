@@ -1,0 +1,165 @@
+//! 枠の UI との間で受け渡すデータの型（architecture.md §4.3）。
+//! コマンドの引数・戻り値と、Rust → UI のイベントの中身。
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::workspace::{ColumnId, SiteId};
+
+/// Rust → UI のイベント名
+pub mod event {
+    pub const WORKSPACE_CHANGED: &str = "workspace_changed";
+    pub const COLUMN_STATUS: &str = "column_status";
+    pub const FOCUS_COLUMN: &str = "focus_column";
+    pub const CONFIRM_OPEN: &str = "confirm_open";
+    /// 中身はカラムの列を横に動かす幅（枠の UI の CSS ピクセル）
+    pub const SCROLL_COLUMNS: &str = "scroll_columns";
+    pub const NOTICE: &str = "notice";
+    pub const DOWNLOAD_PROGRESS: &str = "download_progress";
+    pub const UPDATE: &str = "update";
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ColumnRect {
+    pub column: ColumnId,
+    pub rect: Rect,
+}
+
+/// 枠の UI がサイトの上に描くもの（カラムのメニュー）の場所。ここだけサイトの WebView を切り抜く
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Cutout {
+    pub rect: Rect,
+    /// 角丸の半径
+    pub radius: f64,
+}
+
+/// `report_layout(rects, viewport, cutouts)` の引数。各カラム本体の位置と、見える範囲
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LayoutReport {
+    pub rects: Vec<ColumnRect>,
+    pub viewport: Rect,
+    pub cutouts: Vec<Cutout>,
+}
+
+/// `navigate(column, action)` の action
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum NavigateAction {
+    Back,
+    Forward,
+    Reload,
+    Open { url: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LifecycleState {
+    Live,
+    Suspended,
+    Discarded,
+}
+
+/// `column_status` イベント
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ColumnStatus {
+    pub column: ColumnId,
+    pub url: String,
+    pub title: String,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub loading: bool,
+    pub lifecycle: LifecycleState,
+    pub new_items: u32,
+    /// アダプタが取れた、ページにログインしているアカウント名（ID）。取れなければ `None`
+    pub account: Option<String>,
+    /// ログインしているか。アダプタが判定できないときは `None`（UI は URL から推測する）
+    pub logged_in: Option<bool>,
+    /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
+    pub load_error: Option<String>,
+}
+
+/// `open_copied_url()` の結果
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum CopiedUrl {
+    /// 開けるものがなかった（知らせは出してある）
+    None,
+    /// そのサイトのカラムがない。カラムの追加に進む
+    NoColumn { site: SiteId, url: String },
+    /// そのサイトのカラムが複数ある。利用者が選んだカラムを `open_url` に渡す
+    Choose { site: SiteId, url: String },
+    /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
+    Opening,
+}
+
+/// `confirm_open` イベント。書きかけの文があるカラムで開いてよいかを、利用者に確かめる
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConfirmOpen {
+    pub column: ColumnId,
+    pub url: String,
+}
+
+/// `notice` イベント。トーストに出す文
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Notice {
+    pub column: Option<ColumnId>,
+    pub message: String,
+    /// 保存の失敗。読めるように、閉じるまで出す
+    pub failed: bool,
+}
+
+/// `download_progress` イベント
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DownloadProgress {
+    pub column: ColumnId,
+    pub file_name: String,
+    #[ts(type = "number")]
+    pub received_bytes: u64,
+    /// 全体の大きさが分からないときは `None`
+    #[ts(type = "number | null")]
+    pub total_bytes: Option<u64>,
+}
+
+/// `update` イベントと `get_update()` の結果。アプリの更新
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum UpdateState {
+    /// 新しい版はない（確かめられなかったときも）
+    #[default]
+    None,
+    Available {
+        version: String,
+    },
+    Downloading {
+        version: String,
+        percent: u32,
+    },
+    /// 入れ替える準備はできたが、書きかけの文がある。`start_update(true)` で続ける
+    Draft {
+        version: String,
+    },
+    Failed {
+        version: String,
+        message: String,
+    },
+}

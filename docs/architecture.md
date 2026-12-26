@@ -1,0 +1,472 @@
+# snacchi アーキテクチャ
+
+> 2026-12-20 版。要件は [requirements.md](requirements.md)。ここに書いた型や関数の形は設計のスケッチで、試作で変わったら、誰が認めた変更かを添えてこの文書を直す。
+
+## 1. 全体像
+
+| 部分 | 言語 | 役割 |
+|---|---|---|
+| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分。両 OS で同じものを使う |
+| `desktop/` | Rust（Tauri v2）＋ TypeScript（React） | Windows 版 |
+| `android/` | Kotlin（Jetpack Compose） | Android 版 |
+
+2 つの OS で共有するのは「アダプタ」と「アダプタとの約束（データの形）」と「テスト用の見本データ」だけ。アプリ本体は OS ごとに書く。
+
+```
+snacchi/
+├─ docs/
+├─ adapters/
+│   ├─ src/protocol.ts        … アダプタとの約束（型）
+│   ├─ src/x/  src/pommu/  src/chiact/
+│   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
+│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js
+├─ desktop/
+│   ├─ src/                   … 枠の UI（React + Vite）
+│   └─ src-tauri/             … Rust
+├─ android/
+├─ package.json
+└─ pnpm-workspace.yaml
+```
+
+## 2. 設計で選んだこと
+
+### 2.1 サイトのページとの通信：アプリから問い合わせる方式（pull）
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| push | アダプタが投稿の情報を IPC でアプリへ送る | 不採用 |
+| **pull** | アプリがアダプタの関数を呼び、結果の JSON を受け取る | **採用** |
+
+- WebView2 の `ExecuteScript` も Android の `evaluateJavascript` も、JS の戻り値を受け取れる。両 OS で同じ形にできる
+- サイトのページに IPC の入口を作らずに済む。push 方式だと、サイト側の JS（X のスクリプトなど）も同じ入口を呼べてしまう
+- 右クリックや長押しはアプリ側で受けて、その座標をアダプタに渡す。投稿の上にボタンを注入する方式は、push が必要になるので採らない
+- 制約：`ExecuteScript` は Promise を待たない。**アダプタの関数はすべて同期にする**。ネットワークが要る情報（X の動画の URL など）は、ページが読み込んだ API の応答をアダプタが横取りしてためておき、そこから返す
+- **例外（Windows の横スクロールだけ）**：サイトの上の横のホイールは、その場でページが受け取り、アプリには届かない。アプリから聞きに行く形では間に合わないので、アダプタが `chrome.webview.postMessage` で動かす幅を送る（#66）。サイトのスクリプトも同じ入口を呼べるので、アプリは `{ type: "scroll_columns", dx: 数値 }` だけを受け付け、幅にも上限を付ける（`adapter_bridge::parse_scroll`）。悪用されてもカラムの列が横に動くだけで、ほかの操作には使えない
+
+### 2.2 Windows のサイト用 WebView：webview2-com で直接作る
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| Tauri の子 WebView | `Window::add_child`（`unstable`）で作り、足りない機能は `with_webview` で生の API を呼ぶ | 不採用 |
+| **直接** | 枠の UI だけを Tauri の WebView にし、サイト用は webview2-com で自前で作る | **採用** |
+
+- 必要な機能のほとんどが Tauri の外にある：プロファイル（作成時に指定する）、休止、右クリックメニュー、戻り値付きの `ExecuteScript`、Cookie の取得、メモリの目標値
+- Tauri 経由で作ると、作成時にしか指定できないプロファイル名を渡せない可能性が高い
+- サイト用の WebView2 は 1 つの環境（`CoreWebView2Environment`）を共有し、プロファイルで Cookie を分ける。要件の「環境を 1 つにまとめる」をそのまま満たす
+- Windows 専用のコードになるが、デスクトップ版は Windows だけが対象なので問題ない
+- 費用：WebView2 の COM を扱うコードを数百行書く
+- 試作（§8）で、必要な API はすべて Tauri のウィンドウの中から使えることを確かめた
+
+### 2.2.1 サイト用 WebView の置き方：コンテナ方式
+
+> 2026-12-20：試作の結果を受けて追加。オーナーが承認。
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| 直接 | 各 WebView を Tauri のウィンドウに直接置き、スクロールのたびに全部の位置を変える | 不採用 |
+| **コンテナ方式** | Tauri のウィンドウの中に「見える範囲」の子ウィンドウを 1 枚置き、その中に全カラムを横に並べた「帯」の子ウィンドウを置く。WebView はすべて帯に載せ、スクロールでは帯だけを動かす | **採用** |
+
+- 8 カラムの横スクロールで、1 回の位置合わせにかかる時間は、直接が中央値 6.3 ms（p95 10.1 ms）、コンテナ方式が中央値 1.25 ms（p95 2.8 ms）だった
+- 直接だと、画面の端にかかったカラムの WebView が縮み、ページが組み直される。コンテナ方式では見える範囲で切り取るだけなので、組み直しが起きない
+- 見た目のずれは、コンテナ方式で最大 1 フレーム分（11px 以下）
+- **重なり順**：自前の WebView は、そのままだと Tauri（wry）の WebView の下に入って見えない。見える範囲の子ウィンドウを `HWND_TOP` で最前面に置く。wry の内部のウィンドウには触らない
+- **入力先の復元**：ウィンドウを最小化から戻すと、wry が入力先を枠の UI に移してしまう。最後に入力先になったカラムを覚えておき、Tauri の `Focused(true)` で `MoveFocus` を呼んでそこへ戻す。枠の UI を押したときは覚えたものを捨てる（UI が `shell_clicked` を送る）ので、枠の UI で作業していたのにサイトへ入力先が飛ぶことはない
+- **覆う範囲**：見える範囲の子ウィンドウは最前面にあるので、そのままだと WebView が載っていない場所（失敗・休止・破棄の表示を出しているカラム）でも下の枠の UI のクリックを奪う。ウィンドウ領域（`SetWindowRgn`）を、いま見えている WebView の矩形の和集合にして覆わない。`WM_NCHITTEST` で `HTTRANSPARENT` を返す方法は、枠の UI の WebView（別プロセス）まで届かず使えなかった。カラムのメニューを開いている間は、メニューの場所だけ領域から切り抜き、サイトを表示したまま下の枠の UI を見せる。ダイアログを開いている間は、見える範囲ごと隠す
+- **移動の種類**：`NavigationStarting` の `IsUserInitiated` は、再読み込み、戻る・進む、こちらが呼んだ `Navigate` でも真になる。サイトの外へのリンクを既定のブラウザへ回す判断は、`NavigationKind` が新しい文書で、こちらが開いたものでもない移動だけに使う
+- **リンクの振り分け（要件 F2-4）**：行き先は `policy::classify(site, 今いる URL, 行き先 URL)` で決める（純粋な関数）。サイトのホスト（`navigation_hosts`）と、サイトごとの「ログインの入口」（`login_entrances`。ホストとパスの先頭。Chiact は `accounts.clip-studio.com`、`accounts.google.com`、`x.com` の `/i/oauth2/`）への移動はカラムの中で開く。今いる URL がサイトのホストの外なら、ログインの途中とみなして、行き先がどこでもカラムの中で開く。サイトのホストに戻れば元の決まりに戻る。それ以外の外のリンクは既定のブラウザで開く（Chiact の投稿の中の x.com へのリンクはカラムで開かない）。今いる URL は `NavigationStarting` と `NewWindowRequested` の時点の `Source`。ポップアップで始まるログインは対象外（既定のブラウザへ回す）
+- Tauri の同期コマンドはメインスレッドで動くので、WebView2 の COM オブジェクトをそのまま使える
+
+### 2.3 状態の持ち主：Rust が持ち、枠の UI は表示するだけ
+
+| 案 | 内容 | 判断 |
+|---|---|---|
+| UI が持つ | カラム構成や設定を TS 側で持ち、Rust は WebView の操作だけ | 不採用 |
+| **Rust が持つ** | カラム構成・プロファイル・設定を Rust が持って保存する。UI は命令を送り、変更の通知を受けて描くだけ | **採用** |
+
+- 右クリック、ダウンロード、休止、自動更新はどれも Rust 側で起きる。どれも「このカラムはどのサイトの、どのプロファイルか」を知る必要がある。UI が状態を持つと、Rust がいちいち問い合わせるか、写しを持つことになる
+- 状態ごとの持ち主は次のとおり
+
+| 状態 | 持ち主 | 寿命 |
+|---|---|---|
+| ワークスペース（カラム構成・プロファイル・設定） | Rust `workspace` | ファイルに保存 |
+| カラムの実行状態（WebView、休止状態、URL、バッジ） | Rust `site_host` | アプリ起動中 |
+| カラム本体の画面上の位置と大きさ | UI が測って Rust に知らせる | 毎回計算する（保存しない） |
+
+- 拡大率はカラムの設定（`zoom_percent`）が持つ。Ctrl を押しながらの `ZoomFactorChanged` は利用者の操作として設定に覚え、それ以外（サイトを移ったときの戻りなど）は設定の値に直す。Windows 版は、100% 以外のときだけ、カラムのヘッダーの URL の右に今の値を出す（押すと 100% に戻る）
+
+### 2.4 画面の重なり（Windows の制約）
+
+サイト用の WebView は、枠の UI の WebView の上に乗る別のウィンドウになる。**枠の UI はサイトの WebView の上に何も描けない**（いわゆる airspace 問題）。そのためデザインには次の制約がある。
+
+- トーストはカラムの上に重ねず、カラムのヘッダーかサイドバーに出す
+- ダイアログ（カラムの追加、設定）を開いている間は、サイト用の WebView を隠す
+- カラムのメニューは、サイトの WebView に穴を開けて見せる（§2.2.1）。影は穴の外に出るので見えない
+- 右クリックメニューは WebView2 の標準メニュー（Chromium のもの）に snacchi の項目を足す。見た目は Chromium のまま
+- カラムの横スクロールは、ヘッダー上のホイール、サイトの上の横のホイール（Shift＋ホイール、タッチパッドも）、下部のスクロールバー、サイドバーで操作する。サイトの上の縦のホイールはサイト内のスクロールに使う
+- サイトの上の横のホイールを誰が使うかは、アダプタ（`adapters/src/common/wheel.ts`）が決める。横に送れる部品（X の複数画像など）の上と、画像やダイアログを開いている間はサイトのもの。端まで送ってあってもカラムは動かさない。それ以外はカラムを動かす。ひと続きの動きの途中では変えず、カラムが動いてポインタの下に来たほかのカラムにも `columnsMoving()` で知らせる
+- 例外として、再読み込みの間だけ、前の画面の写しをサイトの上に重ねる（`site_host/cover.rs`）。サイトは読み込み直すと、文や画像を描くまで真っ白か仮の灰色の箱だけになるため。枠の UI ではなく、帯の中の子ウィンドウ（`WS_EX_LAYERED`）に描く。この種類の子ウィンドウには、マニフェストの `supportedOS` が要る（`windows-app-manifest.xml`）
+  - 外すのは、新しいページにアダプタの `drawn()` が前の 7 割の中身を数えたとき、4 秒たったとき、カラムに触ったとき
+  - 写しが 0.7 秒ほどで撮れなければ、重ねずに再読み込みする。最初に開くときやリンクで移るときは重ねない
+
+Android は WebView も普通の View なので、この制約はない（長押しのボトムシートはサイトの上に重ねてよい）。
+
+## 3. アダプタとの約束（`adapters/src/protocol.ts`）
+
+```ts
+export const PROTOCOL_VERSION = 1;
+
+export type SiteId = "x" | "pommu" | "chiact";
+
+export type MediaRef =
+  | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
+  | { kind: "video"; index: number; mediaId: string | null; url: string; ext: "mp4" };
+
+export interface PostRef {
+  site: SiteId;
+  postId: string;
+  account: string;   // アカウント名（ID）。表示名ではない
+  url: string;       // 正規化した投稿 URL（追跡用パラメータなし）
+  media: MediaRef[]; // 投稿内のすべてのメディア。元のサイズの URL
+}
+
+export type ResolveResult =
+  | { ok: true; post: PostRef; hit: number | null } // hit: 座標の下にあったメディアの index
+  | { ok: false; reason: "no_post" | "unsupported_page" | "data_missing" };
+
+// アダプタが window.__snacchi に置くもの。すべて同期関数
+export interface AdapterApi {
+  protocol: typeof PROTOCOL_VERSION;
+  site: SiteId;
+  resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
+  hasDraft(): boolean;                            // 書きかけの文があるか
+  swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
+  columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
+  drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
+  refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
+}
+```
+
+- カラムのサイトは決まっているので、アダプタはサイトごとに別ファイル（`dist/x.js` など）にし、そのサイトのものだけを注入する
+- 注入はページの読み込み開始時（WebView2 の `AddScriptToExecuteOnDocumentCreated`、Android の `addDocumentStartJavaScript`）。API の応答を横取りするために必要
+- **右クリックの取り返し**：サイトが右クリックを横取りして自前のメニューを出すと、WebView2 は `ContextMenuRequested` を出さない（X は画像の上でこれをする）。その場合、アダプタは `window` に capture 段階のリスナーを置き、`contextmenu` と右ボタンの押下・解放で `stopImmediatePropagation()` を呼ぶ。アダプタはサイトのスクリプトより先に動くので、サイトの処理より先に止められる。サイト独自の右クリックメニュー（X の「写真をポスト」など）は出なくなる。2026-12-20 に試作の X で確かめた
+- アプリはアダプタを次の形で呼ぶ。アダプタがないときや約束のバージョンが違うときも、必ず JSON が返る
+
+```js
+(() => { const a = window.__snacchi;
+  if (!a || a.protocol !== 1) return JSON.stringify({ ok: false, reason: "adapter_missing" });
+  return JSON.stringify(a.resolveAt(X, Y)); })()
+```
+
+- アダプタは次の関数を任意で持てる（どちらも同期）。なければ UI は今までどおり URL から推測する
+  - `account(): string | null`：ページにログインしているアカウント名（ID。`[A-Za-z0-9_-]` だけ）。`column_status` の `account` になる
+  - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「ログイン前」を出す根拠にする
+  - アプリは読み込みが終わったときと、5 秒ごとの定期処理（休止中は除く）で聞く
+
+### アプリ側での検査（境界）
+
+アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取れませんでした」と表示する。
+
+- JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
+- 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）
+- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため
+
+## 4. Windows 版（`desktop/src-tauri`）
+
+### 4.1 モジュール
+
+```
+src/
+├─ main.rs / lib.rs   … Tauri の起動、プラグインの登録、コマンドの登録、ウィンドウイベントの配線
+├─ commands.rs        … 枠の UI との境界（Tauri コマンドとイベント）
+├─ state.rs           … 起動中のワークスペースの持ち主。命令はすぐ保存、ページの移動で変わる URL は定期的にまとめて保存
+├─ paths.rs           … データの置き場所（debug ビルドだけ環境変数 `SNACCHI_DATA_DIR` で移せる）
+├─ workspace/         … ワークスペースの型、命令の適用、保存（純粋な処理。テストしやすい）
+├─ site_host/         … サイト用 WebView2（メインスレッド専用）
+│   ├─ env.rs         … 環境の作成、プロファイルの置き場所
+│   ├─ container.rs   … 見える範囲と帯の子ウィンドウ（§2.2.1）、重なり順、覆う範囲
+│   ├─ layout.rs      … UI が測った位置から置き場所を計算する（純粋）
+│   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、移動・読み込みのイベント
+│   ├─ policy.rs      … リンクの行き先の振り分け（純粋）
+│   ├─ cover.rs       … 再読み込みの間、前の画面の写しを重ねておく（§2.4）
+│   ├─ context_menu.rs … 右クリックでアダプタを呼び、メニューに項目を足す
+│   ├─ menu.rs        … 足す項目の組み立て（純粋）
+│   ├─ status.rs      … WebView2 のエラーを UI に見せる名前にする（純粋）
+│   └─ adapters.rs    … `adapters/dist/<site>.js` を `include_str!` で埋め込む
+├─ update/            … アプリの更新（§4.8）
+│   ├─ release.rs     … リリースの読み方と版の比べ方（純粋）
+│   ├─ fetch.rs       … GitHub からの取得と、SHA-256 の照合
+│   └─ exe.rs         … exe の置き換えと、失敗したときの戻し方
+├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
+├─ adapter_bridge.rs  … アダプタの呼び出しと検査
+├─ media/
+│   ├─ filename.rs    … ファイル名の組み立て
+│   └─ download.rs    … ダウンロード
+└─ scheduler.rs       … 自動更新と新着確認のタイマー
+```
+
+WebView2 の COM オブジェクトは作ったスレッド（メインスレッド）でしか使えない。`site_host` はメインスレッドだけで動かし、ほかのモジュールは `AppHandle::run_on_main_thread` 経由で頼む。
+
+### 4.2 ワークスペース
+
+```rust
+pub struct Workspace {
+    pub columns: Vec<Column>,   // 並び順そのまま
+    pub profiles: Vec<Profile>,
+    pub settings: Settings,
+}
+
+pub struct Column {
+    pub id: ColumnId,
+    pub site: SiteId,
+    pub profile: ProfileId,
+    pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
+    pub width_px: u32,          // 240〜960。既定 380
+    pub auto_refresh: Option<Duration>,
+    pub notify: bool,
+}
+
+pub struct Profile { pub id: ProfileId, pub name: String, pub site: SiteId }
+
+pub struct Settings {
+    pub save_root: PathBuf,
+    pub filename_template: String,       // 既定 "{account}_{mediaId}"
+    pub suspend_after: Duration,
+    pub discard_after: Duration,
+    pub theme: Theme,
+}
+
+// 枠の UI からの命令。変更の手段はこれだけ
+pub enum WorkspaceCommand {
+    AddColumn { site: SiteId, profile: ProfileId },
+    RemoveColumn { id: ColumnId },
+    MoveColumn { id: ColumnId, to: usize },
+    SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
+    SetAutoRefresh { id: ColumnId, every: Option<Duration> },
+    SetNotify { id: ColumnId, on: bool },
+    CreateProfile { site: SiteId, name: String },
+    RenameProfile { id: ProfileId, name: String },
+    DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
+    UpdateSettings(Settings),
+}
+
+impl Workspace {
+    pub fn apply(&mut self, cmd: WorkspaceCommand) -> Result<Vec<Change>, WorkspaceError>;
+}
+```
+
+- `apply` は純粋な処理で、`Change`（カラムの追加・削除など）を返す。`site_host` は `Change` を見て WebView を作ったり消したりする
+- 保存は一時ファイルに書いてから置き換える。途中で落ちても壊れたファイルが残らない
+- 幅は px の数値（下限 240・上限 960・既定 380。`design/tokens.json` の `size.column-width` と同じ値で、テストで突き合わせる）。古い保存ファイルの `"width": "narrow" | "normal" | "wide"` は、読み込み時に 300 / 380 / 480 px の `width_px` に直す
+- 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
+- 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
+
+### 4.3 枠の UI との境界（`commands.rs`）
+
+| 方向 | 名前 | 内容 |
+|---|---|---|
+| UI → Rust | `get_workspace()` | 起動時に全体を取る |
+| UI → Rust | `apply(cmd)` | `WorkspaceCommand` を送る |
+| UI → Rust | `report_layout(rects, viewport, cutouts)` | 各カラム本体の位置と大きさと、メニューを見せるために切り抜く場所。ResizeObserver とスクロールのたびに送る |
+| UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
+| UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
+| UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。複数あれば `choose` を返し、UI が選んだカラムを `open_url(column, url)` に渡す。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
+| Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
+| UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
+| UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
+| UI → Rust | `get_update()` | アプリの更新の状態（`UpdateState`）を取る |
+| UI → Rust | `start_update(lose_drafts)` | 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まる |
+| Rust → UI | `update` | `UpdateState` が変わった |
+| Rust → UI | `workspace_changed` | ワークスペースが変わった |
+| Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数、アカウント名、ログイン中か、読み込みの失敗 |
+| Rust → UI | `scroll_columns` | サイトの上の横スクロールで、カラムの列を動かす幅（px） |
+| Rust → UI | `notice` | トーストに出す文（カラム ID 付き） |
+| Rust → UI | `download_progress` | 動画などの進み具合 |
+
+サイト用の WebView には Tauri の IPC を一切開けない（capabilities に remote を書かない）。サイト用の WebView は Tauri の WebView ではなく webview2-com で作るので、Tauri の初期化スクリプトも入らない。ホストオブジェクトも切ってある。ページから WebView2 へのメッセージは、横スクロールの幅だけを受け付ける（§2.1）。
+
+- `column_status` の `lifecycle`：まだ 1 度も開いていないカラムは、見えていれば `live`（読み込み中）、見えていなければ `suspended`（見える位置に来たら開く）で知らせる。`discarded` は開いたあとに破棄したものだけ
+- 読み込みに失敗している間（`load_error` が空でない間）は WebView を隠して、枠の UI の失敗の表示と再試行ボタンを見せる
+
+### 4.4 休止と破棄（`lifecycle.rs`）
+
+```rust
+pub enum Lifecycle {
+    Visible,
+    Hidden { since: Instant },         // WebView はあるが見えていない。since は見えなくなった時刻
+    Suspended { since: Instant },      // since は同じく見えなくなった時刻。破棄までの時間もここから数える
+    Discarded,                         // WebView はない。URL は Column に残っている
+}
+
+pub enum LifecycleEvent { Shown, Hidden(Instant), Tick(Instant) }
+
+pub enum Effect { Suspend, Resume, Destroy, Recreate }
+
+// pinned: 自動更新か通知がオンのカラム。Live のまま止めない
+pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &LifecycleConfig)
+    -> (Lifecycle, Vec<Effect>);
+```
+
+状態を `Live { visible, hidden_since }` ではなく `Visible` と `Hidden { since }` に分けた（#2。見えていないのに時刻がない状態を作れなくするため）。見えているかどうかは、`report_layout` の位置と表示領域が重なるかで Rust が判断する。
+
+- 休止は `IsVisible = false` にしてから `TrySuspend` を呼ぶ（WebView2 の決まり）。休止中は `ExecuteScript` が古い値をすぐ返すので、休止中のカラムにはアダプタを呼ばない
+- メモリを大きく空けるのは破棄の方。試作では x.com（ログアウト状態）1 カラムがおよそ 100 MB で、8 カラムを全部休止しても 952 MB → 735 MB（23% 減）にしかならなかった。`MemoryUsageTargetLevel = Low` を足しても数 MB しか変わらない。そのため、破棄までの時間を設定の大事な項目として扱う
+- プロファイルを分けても、増えるのはブラウザのプロセスの十数 MB だけで、プロセスの種類は増えない
+
+### 4.5 投稿への操作の流れ（右クリック）
+
+1. WebView2 の `ContextMenuRequested` で座標を受け取る。メニューの表示を待たせるため、イベントの延期（deferral）を取る
+2. `adapter_bridge` が `resolveAt(x, y)` を呼んで検査する。座標は `Location`（DIP）を `ZoomFactor` で割って CSS ピクセルにする。表示倍率（rasterization scale）では割らない。割ると倍率 150% で数十 px ずれる
+3. 成功したら、標準メニューの先頭に「URL をコピー」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
+4. 選ばれたら、コピーはクリップボード、保存は `media::download` へ
+
+### 4.6 保存（`media/`）
+
+```rust
+/// `/` 区切りの相対パスを返す。規則の `/` がフォルダの区切り（変数の値の区切り文字は `_` にする）
+pub fn render_filename(template: &str, vars: &FilenameVars) -> Result<String, TemplateError>;
+
+pub struct DownloadJob {
+    pub url: Url,
+    pub dest: PathBuf,              // save_root の下。フォルダは規則の `/` で決まる
+    pub webp_to_png: bool,          // 取得した WebP を PNG にして置く
+    // AVIF は、取得のあとにカラムのページへ頼んで PNG にする（下の説明）
+    pub cookies: Option<String>,    // そのカラムのプロファイルの Cookie
+    pub referer: Option<String>,
+}
+
+pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
+```
+
+- 保存先は `save_root` + 規則の出力。既定の規則ではサイトごとのフォルダを作らない。`plan()` は各部分が通常の名前であること（`..`・ドライブ名・区切りを含まない）と、`save_root` の下に収まることを確かめる。`validate_template` は仮の値で組み立てて、空の部分・`.`・`..`・先頭の `/` を設定の保存前に弾く
+- Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
+- Chiact の投稿者の ID は画面に出ないので、ページが受け取ったデータ（一覧の API の応答、投稿ページの埋め込み）から読む。分からないときは `chiact` にする。元のサイズの画像の URL は投稿ページのデータにだけあり、一覧から保存すると幅 960 px の縮小版になる
+- Chiact の画像は AVIF でしか取れない。AVIF を読む Rust の部品は C のライブラリが要るので、取得した中身をカラムのページに渡し、`createImageBitmap` と `OffscreenCanvas` で PNG にさせる（`site_host::run_in_page`）
+- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X は、X の「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/x/new-items.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、X で読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
+- Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
+- 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
+- 同じ名前のファイルがあれば保存しない（要件 F5-6）
+- `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
+- Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける
+
+### 4.7 データの保存先
+
+snacchi が持つデータは「設定」と「ログイン状態」の 2 種類。持ち主も置き場所も別にする。
+
+| データ | 中身 | 持ち主 | Windows の置き場所 | Android の置き場所 |
+|---|---|---|---|---|
+| 設定 | カラム構成、プロファイルの一覧（名前とサイト）、保存先フォルダ、ファイル名の規則、休止・破棄までの時間、外観 | snacchi（`workspace`） | `%APPDATA%\<識別子>\workspace.json` | アプリ専用の領域の `workspace.json` |
+| ログイン状態 | 各サイトの Cookie、localStorage など | WebView（サイトが書く） | `%LOCALAPPDATA%\<識別子>\sites\EBWebView\WV2Profile_<プロファイル ID>`（枠の UI の WebView2 のデータとは別のフォルダにする。環境の設定が違うと同じフォルダは使えない） | アプリ専用の領域の WebView のデータ（プロファイルごと） |
+
+`<識別子>` は Tauri の `identifier`（未定）。
+
+- **パスワードは snacchi が持たない**。ログインはサイト自身のログイン画面で行い、サイトが Cookie を書く。snacchi が知るのは「プロファイルの名前」と「どのサイトか」だけ
+- WebView のパスワード自動保存（`IsPasswordAutosaveEnabled`）は使わない（既定のオフのまま）。Cookie が残るので、ログインし直す機会は少ない
+- ログイン状態は Chromium の仕組みで暗号化して保存され、Windows のユーザーアカウントに結び付く（DPAPI）。別のユーザーや、ファイルを持ち出しただけの人には読めない。同じユーザーで動く悪意のあるソフトは防げない（ふつうのブラウザと同じ）
+- プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
+- 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
+- 設定はほかの端末と同期しない。Windows の設定は `%APPDATA%` に置くので、ファイルをコピーすればほかの PC に移せる。ログイン状態は移せない（暗号化がその PC に結び付くため）
+
+### 4.8 アプリの更新（`update/`）
+
+GitHub のリリースから新しい版を取ってくる。リリースの決まりは [release.md](release.md)。両 OS で同じ流れにする（Android だけの話は §6.1）。
+
+1. 起動時に `releases/latest` を 1 回見る。新しい版があれば、サイドバーに更新のボタンを出すだけ。ダイアログは出さない。確かめられなかったときは何も出さない
+2. ボタンを押すと、裏でダウンロードする。その間もふつうに使える
+3. 途中の保存が終わるのを待ち、書きかけの文があるかを全カラムに聞く。あれば、続けてよいかを利用者に確かめる
+4. exe を置き換えて、起動し直す
+
+Windows の置き換えは Capturecard_Viewer と同じ方式。新しい exe を `<exe>.new` に用意し、動いている exe を `<exe>.old` へ、`.new` を元の名前へ改名する。途中で失敗したら元に戻す。新しい exe は、設定を保存して終わる最後に起動する。`.old` は、新しい版が 60 秒動いてから消す（すぐ落ちたときに、手で名前を戻せるように）。
+
+**何が守られるか**
+
+| 起こりうること | 守り |
+|---|---|
+| 通信の途中でのすり替え | `https` だけを使う（移動先も）。取りに行く場所は、このリポジトリのリリースの URL をアプリが組み立てる。応答に書かれた URL は使わない |
+| ダウンロードの破損、ファイルの取り違え | `SHA256SUMS.txt` と合わなければ捨てる |
+| 古い版への巻き戻し | いまより新しい `x.y.z` だけを受け付ける |
+| **リポジトリや GitHub のアカウントの乗っ取り** | **Windows では守れない。** `SHA256SUMS.txt` も同じリリースにあるので、両方を差し替えられると見分けられない。防ぐには exe への署名が要る。Android は、署名鍵が別に守られていれば、OS が違う署名の APK を断る |
+
+## 5. 枠の UI（`desktop/src`）
+
+- React + Vite。Claude Design の試作は HTML/React で出るので、それを移しやすい
+- 状態は持たない。`workspace_changed` と `column_status` を受けて描くだけ。入力は `apply` などの命令にして送る
+- カラムのヘッダーと、中身の入る空き枠を描き、空き枠の位置を `report_layout` で知らせる
+
+## 6. Android 版（`android/`）
+
+Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の試作の後。
+
+| Windows（Rust） | Android（Kotlin） |
+|---|---|
+| `workspace` | `workspace`（ViewModel が持つ。同じ命令の形） |
+| `site_host` | `site`（WebView を Compose の `AndroidView` で置く。プロファイルは androidx.webkit の Profile API） |
+| `adapter_bridge` | `adapter`（`evaluateJavascript`） |
+| `lifecycle` | `lifecycle`（同じ状態遷移。`onPause` と破棄） |
+| `media` | `media`（保存先は MediaStore） |
+| 右クリック | 長押し（`HitTestResult` と座標をアダプタへ） |
+
+試作（2026-12-22、エミュレーターの Android 17、WebView 149）で確かめたこと：
+
+| 確認したこと | 結果 |
+|---|---|
+| 同じサイトの別アカウント | `ProfileStore` と `WebViewCompat.setProfile` で、Cookie と localStorage が分かれる |
+| アダプタの共有 | `adapters/dist/*.js` を assets に入れ、`addDocumentStartJavaScript` で注入する。Windows 版と同じものがそのまま動く。座標は「タッチした位置 ÷ `WebView.scale`」 |
+| 長押し | Chiact の画像で、投稿の URL、投稿者の ID、押した画像の番号が取れる。入力欄では OS の文字選択に任せる |
+| 裏に回したとき | 常駐サービス（`specialUse` の Foreground Service）があれば、Doze 中でも通信、再読み込み、`newItems()` が動く。なければ、数秒で通信が止まり、ほかのアプリを使って画面を消すとプロセスが凍結される |
+
+- WebView の持ち主は Activity ではなく `AppState`（アプリと同じ寿命）。折りたたみの開閉や画面の作り直しでも、ページを読み込み直さない
+- 幅 600dp 以上は横並び、未満は 1 カラム。横並びのカラムの幅は、1 本 300dp 以上で画面にちょうど収まる数に割る（Windows 版の `width_px` は使わない）。横並びで最後に触ったカラムを、閉じたときに見せる
+- 画面の作り直しでは、新しい Activity の `onStart` が古いほうの `onStop` より先に来ることがある。表に出ているかは数で数える
+- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact のカラムだけ `setAcceptThirdPartyCookies` をオンにする
+- パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
+- 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
+- 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
+- 再読み込みの間は、前の画面の写しを WebView の上に重ねる（`ReloadCover`）。写しは `PixelCopy` で撮る。外す決まりは Windows 版と同じ（§2.4）。触れた指は、そのまま下のサイトに渡る
+- サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
+- 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で短く起こす。OS は頼んだ時間の最大 75% まで遅らせるので、間隔の 4/7 で頼み、いちばん遅れても間隔に収める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
+- 保存先は `Destination` が受け持つ。選んだフォルダ（`ACTION_OPEN_DOCUMENT_TREE` の URI を `save_root` に入れ、許可を持ち続ける）か、空なら `Pictures/snacchi`（MediaStore）。MediaStore では、同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
+- 新着の通知がオンのカラムがある間だけ、常駐サービスを動かす。自動更新だけのカラムは、アプリが裏に回ったら止める。常駐中は通知が 1 つ出る（OS の決まり）。払えば消え、サービスが動いている間は出し直さない。押すと snacchi が開く。端末の設定で通知の種類「新着チェック中の表示」をオフにすれば、ずっと出ない（アプリからはオフにできない）。どちらでもサービスは動き続ける
+- 通知がオンのカラムは、見えなくなって「休止するまで」の時間（既定は 5 分）が過ぎたら、読んでいる途中でも読み込み直し、投稿を開いていれば一覧に戻る。そうしないと、更新が見送られ続けて新着を数えられない。書きかけの文がある間は、どちらもしない
+- 通知がオンのカラムのページには、裏でも「見えている」と伝える（`onWindowVisibilityChanged`）。隠れたと知ったページは、タイマーが間引かれ、描画も止まる
+- 通信の失敗でページを読み込めなかったら、1・2・4・8 秒おいて読み込み直し、それでもだめなときだけ失敗の画面を出す（`Reconnect`）。裏から戻った直後は、通信がまだ使えないことがある。裏で失敗したカラムは、見えたときにはじめから試し直す。裏で動き続けるカラムは、あきらめたあとも 1 分おきに試す。証明書の誤りなど、待っても直らない失敗はすぐに知らせる
+- 裏に回ったあとの電池の減り方と、メーカー独自の省電力の影響は、実機で確かめる
+- 日本語入力は、実機とエミュレーターで人が確かめる
+
+### 6.1 アプリの更新（`update/`）
+
+流れは §4.8 と同じ。違うのは次の点。
+
+- 新着の通知のための常駐があるとアプリが終わらないので、起動時だけでなく、画面を開いたときにも 6 時間以上あけて確かめる
+- APK は `PackageInstaller` のセッションに直接書き、hash が合ったものだけを OS に渡す。OS は、パッケージ名と署名が同じで、版が新しいものだけを入れる
+- OS の確認：`UPDATE_PACKAGES_WITHOUT_USER_ACTION` と `USER_ACTION_NOT_REQUIRED` を付けると、自分の更新では省ける（[公式の条件](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))）。最初の 1 回だけ「このアプリからのインストールを許可」と更新の確認が出る
+- **Google Play プロテクトは別に止めることがある。** Play ストア入りの Android 17 のエミュレーターでは、2 回目以降もそのたびに「この開発者のアプリは初めて見る」と出て、「詳細」から進む必要があった（2026-12-25、デバッグ用の鍵）。アプリからは省けない
+- 入れ替えると OS がアプリを終わらせ、画面を開いていれば開き直す（Android 17 で確認）。常駐は `MY_PACKAGE_REPLACED` で始め直す
+
+## 7. テスト
+
+- **アダプタ**：各サイトのページを保存した HTML と API の応答を見本にして、`resolveAt` などの結果を確かめる（vitest + jsdom）。サイトの仕様が変わったら、見本を撮り直してテストを直す
+- **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
+  - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
+  - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+  - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
+- **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
+
+## 8. 試作の結果
+
+Windows 版の試作は `proto/windows-webview` ブランチの `prototypes/windows-webview/`（使い捨て）。計測のログは同じ場所の `out/` にある。試作の環境は 60 Hz、表示倍率 100%、リリースビルド。
+
+| 確かめたこと | 結果 | 反映先 |
+|---|---|---|
+| Tauri のウィンドウに WebView2 を置く | 動く。重なり順と入力先の復元に手当てが要る | §2.2.1 |
+| 8 カラムの横スクロール | コンテナ方式なら位置合わせは中央値 1.25 ms、ずれは 1 フレーム以内 | §2.2.1 |
+| 1 つの環境の中のプロファイル | Cookie がプロファイルごとに分かれる | §2.2 |
+| 休止 | `TrySuspend` は成功する。メモリは 2 割ほどしか減らない | §4.4 |
+| 右クリックからアダプタへ | 動く。座標の変換式を直した | §4.5 |
+| 日本語入力（IME） | 動く（手動で確認） | — |
+| 実際の X | ログインした状態で動画の投稿を右クリックすると、最高画質の mp4 の URL が返る。その mp4 はログインなしで取得でき、映像（H.264）と音声（AAC）が入っていた。画像の `mediaId` は取れていなかったので、本実装では画像の URL から取り出す | §3 |
+
+まだ確かめていないこと：
+
+- 実際の表示倍率 125%・150% の画面（試作では倍率を強制して確かめただけ）
+- `<video controls>` の操作バーの上での右クリック（1 回の試行でイベントが来なかった）

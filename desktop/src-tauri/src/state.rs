@@ -1,0 +1,214 @@
+//! アプリが起動中に持つワークスペース（architecture.md §2.3）。持ち主は Rust で、UI は命令を送って通知を受けるだけ。
+//!
+//! 命令による変更はすぐ保存する。ページの移動で変わる URL は、書き込みの回数を減らすために
+//! 「変わった」印だけ付けておき、定期的に（`flush`）まとめて保存する。
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::workspace::{
+    self, Change, ColumnId, SaveError, Workspace, WorkspaceCommand, WorkspaceError,
+};
+
+pub struct AppState {
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    workspace: Workspace,
+    path: PathBuf,
+    dirty: bool,
+    /// 起動時に起きたことのうち、UI が聞き始めてから知らせるもの
+    startup_notice: Option<String>,
+}
+
+impl AppState {
+    /// `config_root` は `%APPDATA%`。設定ファイルが壊れていたら、中身を残すために別名へ移して空で始める
+    pub fn load(config_root: &Path) -> Self {
+        let path = workspace::workspace_path(config_root);
+        let (workspace, startup_notice) = match workspace::load(&path) {
+            Ok(ws) => (ws, None),
+            Err(e) => {
+                let moved = set_aside(&path);
+                let msg = match moved {
+                    Some(to) => format!("{e}。{} に移して、空の状態で始めます", to.display()),
+                    None => format!("{e}。空の状態で始めます"),
+                };
+                (Workspace::default(), Some(msg))
+            }
+        };
+        Self {
+            inner: Mutex::new(Inner {
+                workspace,
+                path,
+                dirty: false,
+                startup_notice,
+            }),
+        }
+    }
+
+    pub fn snapshot(&self) -> Workspace {
+        self.lock().workspace.clone()
+    }
+
+    pub fn take_startup_notice(&self) -> Option<String> {
+        self.lock().startup_notice.take()
+    }
+
+    /// 命令を適用して、変更後のワークスペースと起きた変更を返す。変わったものがあれば、すぐ保存する。
+    /// 保存に失敗しても適用は取り消さず、失敗は 2 つ目の値で返す
+    pub fn apply(
+        &self,
+        cmd: WorkspaceCommand,
+    ) -> Result<(Workspace, Vec<Change>, Option<SaveError>), WorkspaceError> {
+        let mut g = self.lock();
+        let changes = g.workspace.apply(cmd)?;
+        let mut save_error = None;
+        if !changes.is_empty() {
+            g.dirty = true;
+            save_error = g.save().err();
+        }
+        Ok((g.workspace.clone(), changes, save_error))
+    }
+
+    /// ページの移動で URL が変わったとき。値が変わったら true（保存は `flush` に任せる）
+    pub fn set_column_url(&self, id: &ColumnId, url: &str) -> bool {
+        let mut g = self.lock();
+        let changed = g.workspace.set_column_url(id, url);
+        g.dirty |= changed;
+        changed
+    }
+
+    /// 保存していない変更があれば保存する
+    pub fn flush(&self) -> Result<(), SaveError> {
+        let mut g = self.lock();
+        if g.dirty {
+            g.save()?;
+        }
+        Ok(())
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        // 別のスレッドが panic しても、中身は検査済みの値なのでそのまま使う
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Inner {
+    fn save(&mut self) -> Result<(), SaveError> {
+        workspace::save(&self.path, &self.workspace)?;
+        self.dirty = false;
+        Ok(())
+    }
+}
+
+/// 壊れた設定ファイルを `workspace.json.broken` などへ移す（上書きして中身を失わないため）
+fn set_aside(path: &Path) -> Option<PathBuf> {
+    for n in 0..100 {
+        let mut name = path.as_os_str().to_owned();
+        name.push(if n == 0 {
+            ".broken".to_string()
+        } else {
+            format!(".broken{n}")
+        });
+        let to = PathBuf::from(name);
+        if !to.exists() && std::fs::rename(path, &to).is_ok() {
+            return Some(to);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::{ProfileId, SiteId};
+
+    /// worktree の `target/` の中に置く（cargo clean で消える）
+    fn root(name: &str) -> PathBuf {
+        let d = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-state")
+            .join(name);
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    fn first_profile(state: &AppState) -> ProfileId {
+        state
+            .apply(WorkspaceCommand::CreateProfile {
+                site: SiteId::X,
+                name: "本アカ".into(),
+            })
+            .unwrap()
+            .0
+            .profiles[0]
+            .id
+            .clone()
+    }
+
+    #[test]
+    fn commands_are_saved_at_once_and_reloaded() {
+        let dir = root("saved");
+        let state = AppState::load(&dir);
+        let p = first_profile(&state);
+        state
+            .apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: p,
+            })
+            .unwrap();
+
+        let reloaded = AppState::load(&dir).snapshot();
+        assert_eq!(reloaded.columns.len(), 1);
+        assert_eq!(reloaded.profiles.len(), 1);
+    }
+
+    #[test]
+    fn url_changes_wait_for_flush() {
+        let dir = root("url");
+        let state = AppState::load(&dir);
+        let p = first_profile(&state);
+        let (ws, _, _) = state
+            .apply(WorkspaceCommand::AddColumn {
+                site: SiteId::X,
+                profile: p,
+            })
+            .unwrap();
+        let id = ws.columns[0].id.clone();
+
+        assert!(state.set_column_url(&id, "https://x.com/notifications"));
+        assert!(!state.set_column_url(&id, "https://x.com/notifications"));
+        assert_eq!(
+            AppState::load(&dir).snapshot().columns[0].url,
+            "https://x.com/home"
+        );
+        state.flush().unwrap();
+        assert_eq!(
+            AppState::load(&dir).snapshot().columns[0].url,
+            "https://x.com/notifications"
+        );
+    }
+
+    #[test]
+    fn a_broken_file_is_set_aside_not_overwritten() {
+        let dir = root("broken");
+        let path = workspace::workspace_path(&dir);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ not json").unwrap();
+
+        let state = AppState::load(&dir);
+        assert!(state.snapshot().columns.is_empty());
+        assert!(state.take_startup_notice().is_some());
+        assert!(state.take_startup_notice().is_none());
+        assert_eq!(
+            std::fs::read_to_string(path.with_extension("json.broken")).unwrap(),
+            "{ not json"
+        );
+
+        // 空で始めたあとの保存は、移した先を壊さない
+        first_profile(&state);
+        assert!(path.exists());
+        assert!(path.with_extension("json.broken").exists());
+    }
+}

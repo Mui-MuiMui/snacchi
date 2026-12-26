@@ -1,0 +1,147 @@
+// @vitest-environment-options {"url":"https://chiact.net/home"}
+import { readFileSync } from "node:fs";
+import { resolve as pathResolve } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ResolveResult } from "../protocol";
+import { install } from "./index";
+import { resolveAt } from "./resolve";
+import { PostStore } from "./store";
+
+const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
+const cdn = (post: number, media: number, kind: string) =>
+  `https://cdn.private.chiact.net/posts/${post}/media/${media}/${kind}/abc123?v=1&Expires=2&KeyName=k&Signature=s`;
+
+// Chiact の構造をまねた合成データ。画像の上に保護用の透明画像が重なる
+const guard = `<img data-testid="image-save-guard-overlay" aria-hidden="true" src="/images/protected_image.png">`;
+const imgBtn = (post: number, media: number, kind = "thumbnail_timeline_960") =>
+  `<button aria-label="画像を表示"><img src="${cdn(post, media, kind)}">${guard}</button>`;
+const article = (uuid: string, inner: string, author = "さんぷる") =>
+  `<article data-signed-image-post-uuid="${uuid}" data-post-id="1">${inner}
+   <div data-testid="feed-card-author"><button aria-label="${author}のプロフィールを表示"></button></div></article>`;
+
+function at(el: Element | null) {
+  document.elementFromPoint = () => el;
+}
+const fixture = (name: string): ResolveResult =>
+  JSON.parse(readFileSync(pathResolve(import.meta.dirname, `../../fixtures/resolve/${name}.json`), "utf8"));
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+  window.history.pushState({}, "", "/home");
+});
+
+describe("resolveAt", () => {
+  it("フィードの投稿の画像：投稿 URL と画像を返し、座標の下の画像を hit にする", () => {
+    document.body.innerHTML = article(UUID, imgBtn(10, 20) + imgBtn(10, 21));
+    const second = document.querySelectorAll("button img")[2]!; // 2 枚目の画像（0 は 1 枚目、1 は保護画像）
+    at(second);
+    const r = resolveAt(document, new PostStore(), 0, 0);
+    expect(r).toMatchObject({
+      ok: true,
+      hit: 1,
+      post: { site: "chiact", postId: UUID, account: "chiact", url: `https://chiact.net/posts/${UUID}` },
+    });
+    if (r.ok) expect(r.post.media.map((m) => m.mediaId)).toEqual(["20", "21"]);
+  });
+
+  it("保護用の透明画像の上でも画像を当てる", () => {
+    document.body.innerHTML = article(UUID, imgBtn(10, 20));
+    at(document.querySelector('[data-testid="image-save-guard-overlay"]'));
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, hit: 0 });
+  });
+
+  it("画像以外の場所では hit が null で、投稿 URL は返す", () => {
+    document.body.innerHTML = article(UUID, imgBtn(10, 20) + `<p id="t">text</p>`);
+    at(document.getElementById("t"));
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, hit: null });
+  });
+
+  it("詳細ページ /posts/<uuid> では URL から投稿を決める", () => {
+    window.history.pushState({}, "", `/posts/${UUID}`);
+    document.body.innerHTML = `<main><div id="v">${imgBtn(10, 20, "original")}</div></main>`;
+    at(document.getElementById("v"));
+    const r = resolveAt(document, new PostStore(), 0, 0);
+    expect(r).toMatchObject({ ok: true, post: { postId: UUID, account: "chiact" } });
+  });
+
+  it("モーダル /home?post=<uuid> でも投稿を決められる", () => {
+    window.history.pushState({}, "", `/home?post=${UUID}`);
+    document.body.innerHTML = `<div id="v">${imgBtn(10, 20, "original")}</div>`;
+    at(document.getElementById("v"));
+    expect(resolveAt(document, new PostStore(), 0, 0)).toMatchObject({ ok: true, post: { url: `https://chiact.net/posts/${UUID}` } });
+  });
+
+  it("投稿でない場所と、CDN 以外の画像は no_post / 画像なし", () => {
+    document.body.innerHTML = `<div id="a"></div>`;
+    at(document.getElementById("a"));
+    expect(resolveAt(document, new PostStore(), 0, 0)).toEqual({ ok: false, reason: "no_post" });
+    document.body.innerHTML = article(UUID, `<img src="https://a.storyblok.com/x.png">`);
+    at(document.querySelector("article"));
+    const r = resolveAt(document, new PostStore(), 0, 0);
+    expect(r.ok && r.post.media).toEqual([]);
+  });
+
+  it("見本データ chiact-image.json と同じ形を返す", () => {
+    const f = fixture("chiact-image");
+    expect(f.ok && f.post.site).toBe("chiact");
+  });
+});
+
+describe("PostStore", () => {
+  const original = cdn(10, 20, "original");
+  // 一覧の API と、投稿ページに埋め込まれた Next.js のデータの構造をまねたもの
+  const list = (user: unknown) => JSON.stringify({ data: [{ id: 10, uuid: UUID, user, medias: [{ url: cdn(10, 20, "thumbnail_timeline_960") }] }] });
+  const flight = '1:"$Sreact.fragment"\n2:I[1,[],"x"]\n' +
+    `9:["$","$L2f",null,{"post":{"postUuid":"${UUID}","author":{"id":1,"userName":"sample_01"},"images":[{"orderNo":0,"srcoriginal":"${original}"}]}}]\n`;
+
+  it("一覧の応答から投稿者の ID を読み、保存に使う", () => {
+    const s = new PostStore();
+    s.ingest(list({ id: 1, user_name: "sample_01", user_display_name: "さんぷる" }));
+    document.body.innerHTML = article(UUID, imgBtn(10, 20));
+    at(document.querySelector("button img"));
+    expect(resolveAt(document, s, 0, 0)).toMatchObject({ ok: true, post: { account: "sample_01", media: [{ mediaId: "20", url: cdn(10, 20, "thumbnail_timeline_960") }] } });
+  });
+
+  it("投稿ページの埋め込みから、ID と元のサイズの画像を読む", () => {
+    const s = new PostStore();
+    s.ingest(flight);
+    window.history.pushState({}, "", `/posts/${UUID}`);
+    document.body.innerHTML = `<div id="v">${imgBtn(10, 20)}</div>`;
+    at(document.getElementById("v"));
+    expect(resolveAt(document, s, 0, 0)).toMatchObject({ ok: true, post: { account: "sample_01", media: [{ mediaId: "20", url: original }] } });
+  });
+
+  it("使えない ID、別のホストの画像、壊れたデータは捨てる", () => {
+    const s = new PostStore();
+    for (const name of ["../x", "名前", "", 5, null]) s.ingest(list({ user_name: name }));
+    s.ingest(JSON.stringify({ srcoriginal: "https://evil.example/posts/10/media/20/original/a" }));
+    s.ingest("{broken");
+    expect(s.account(UUID)).toBeUndefined();
+    expect(s.original("20")).toBeUndefined();
+  });
+});
+
+describe("install", () => {
+  it("約束の形で置かれ、右クリックの取り返しが効く", () => {
+    window.history.pushState({}, "", "/home");
+    at(document.body);
+    install(window);
+    const api = (window as unknown as { __snacchi: { site: string; newItems(): number | null; refresh(): string } }).__snacchi;
+    expect(api.site).toBe("chiact");
+    expect(api.newItems()).toBeNull();
+    const posts = (...ids: number[]) => ids.map((id) => `<article data-post-id="${id}"></article>`).join("");
+    document.body.innerHTML = posts(5, 3, 9);
+    expect(api.newItems()).toBe(0); // 最初に見た一覧が基準
+    expect(api.refresh()).toBe("reload");
+    document.body.innerHTML = posts(4, 11, 9, 10); // 古い投稿（4）が混ざっても数えない
+    expect(api.newItems()).toBe(2);
+    window.history.pushState({}, "", `/home?post=${UUID}`); // 画像を開いている間は見送る
+    expect(api.refresh()).toBe("busy");
+    window.history.pushState({}, "", "/home");
+    expect(api.refresh()).toBe("reload");
+    let reached = false;
+    document.body.addEventListener("contextmenu", () => (reached = true));
+    document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(reached).toBe(false);
+  });
+});

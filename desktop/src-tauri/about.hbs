@@ -1,0 +1,87 @@
+================================================================================
+THIRD-PARTY SOFTWARE LICENSES
+================================================================================
+
+snacchi is distributed under the MIT License; see the LICENSE file at
+https://github.com/Mui-MuiMui/snacchi
+
+It includes the third-party software listed below:
+
+  1. Windows (snacchi.exe): Rust crates
+  2. Windows (snacchi.exe): npm packages
+  3. Android (snacchi.apk): libraries
+  4. License texts
+
+The source code of each crate, including those under the Mozilla Public
+License 2.0, is available from its repository or from https://crates.io/
+None of them has been modified.
+
+This file is generated. See docs/release.md for how to update it.
+
+================================================================================
+1. Windows (snacchi.exe): Rust crates
+================================================================================
+
+{{#each crates}}
+{{{package.name}}} {{{package.version}}}
+  License: {{{license}}}
+{{#if package.repository}}
+  Repository: {{{package.repository}}}
+{{/if}}
+
+{{/each}}
+================================================================================
+2. Windows (snacchi.exe): npm packages
+================================================================================
+
+react, react-dom, scheduler
+  License: MIT
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  Repository: https://github.com/facebook/react
+
+@tauri-apps/api
+  License: MIT
+  Copyright (c) 2017 - Present Tauri Apps Contributors
+  Repository: https://github.com/tauri-apps/tauri
+
+================================================================================
+3. Android (snacchi.apk): libraries
+================================================================================
+
+All of the following are used under the Apache License 2.0.
+
+AndroidX (androidx.*), including Jetpack Compose
+  Copyright The Android Open Source Project
+  Repository: https://github.com/androidx/androidx
+
+Kotlin standard library, JetBrains annotations
+  Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+  Repository: https://github.com/JetBrains/kotlin
+
+kotlinx.coroutines, kotlinx.serialization
+  Copyright JetBrains s.r.o. and contributors
+  Repository: https://github.com/Kotlin
+
+Guava ListenableFuture
+  Copyright The Guava Authors
+  Repository: https://github.com/google/guava
+
+JSpecify
+  Copyright The JSpecify Authors
+  Repository: https://github.com/jspecify/jspecify
+
+================================================================================
+4. License texts
+================================================================================
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}})
+--------------------------------------------------------------------------------
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

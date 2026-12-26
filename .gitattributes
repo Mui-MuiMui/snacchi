@@ -1,0 +1,8 @@
+# リポジトリの中のテキストは LF で持ち、作業フォルダでも LF で取り出す。
+# ts-rs などの生成物（LF）と、Windows の core.autocrlf による CRLF の取り出しがぶつかって差分に見えるのを防ぐ。
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary
+*.bat text eol=crlf

@@ -1,0 +1,45 @@
+import type { AdapterApi, SiteId } from "../protocol";
+import { PROTOCOL_VERSION } from "../protocol";
+import { drawn } from "../common/drawn";
+import { watchOpened } from "../common/opened";
+import { isWriting } from "../common/refresh";
+import { swipeFree } from "../common/swipe";
+import { takeBackRightClick } from "../common/take-back-right-click";
+import { handOverWheel } from "../common/wheel";
+import { hookNetwork } from "./hooks";
+import { Bell, refresh } from "./new-items";
+import { resolveAt } from "./resolve";
+import { PostStore } from "./store";
+
+export const site: SiteId = "x";
+
+// 画像・動画の表示。投稿の /<ID>/status/<番号>/photo/<何枚目> と、プロフィールの /<ID>/photo、/<ID>/header_photo
+const viewerOf = (loc: Location): string | null =>
+  /^\/[^/]+\/(?:status\/\d+\/(?:photo|video)\/\d+|(?:header_)?photo(?=\/|$))/.exec(loc.pathname)?.[0] ?? null;
+const postOf = (loc: Location): string | null =>
+  viewerOf(loc) ?? /^\/[^/]+\/status\/\d+/.exec(loc.pathname)?.[0] ?? null;
+
+export function install(win: Window & typeof globalThis): void {
+  const w = win as Window & { __snacchi?: AdapterApi };
+  if (w.__snacchi) return;
+  const store = new PostStore();
+  const opened = watchOpened(win, postOf);
+  const bell = new Bell(win);
+  takeBackRightClick(win);
+  const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
+  // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
+  if (/(^|\.)x\.com$/.test(win.location.hostname)) hookNetwork(win, store);
+  w.__snacchi = {
+    protocol: PROTOCOL_VERSION,
+    site,
+    resolveAt: (x, y) => resolveAt(win.document, store, x, y),
+    newItems: () => bell.count(),
+    refresh: () => refresh(win.document, opened()),
+    hasDraft: () => isWriting(win.document),
+    swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
+    columnsMoving,
+    drawn: () => drawn(win),
+  };
+}
+
+if (typeof window !== "undefined") install(window);

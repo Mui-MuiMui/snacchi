@@ -1,0 +1,58 @@
+name: 不具合の報告
+description: 動かない、表示がおかしいなど
+labels: ["area:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **この Issue は誰でも読めます。** スクリーンショットや文章に、アカウント名、DM、メールアドレスなどの個人情報が入っていないか、送る前に確かめてください。
+
+        セキュリティの問題（脆弱性）は、ここには書かず、[非公開の報告フォーム](https://github.com/Mui-MuiMui/snacchi/security/advisories/new)から送ってください。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 使っているアプリ
+      multiple: true
+      options:
+        - Windows 版
+        - Android 版
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: バージョン
+      description: Android 版は設定画面の一番下、Windows 版は snacchi.exe を右クリックして「プロパティ」→「詳細」で見られます。
+      placeholder: "例：0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: site
+    attributes:
+      label: サイト
+      multiple: true
+      options:
+        - X
+        - Pommu
+        - Chiact
+        - サイトに関係ない
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 何が起きたか
+      description: スクリーンショットを貼るときは、アカウント名などが写っていたら隠してください。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      description: 毎回は起きないときや、手順が分からないときは、そう書いてください。
+      placeholder: |
+        1. X のカラムを開く
+        2. 画像を右クリックする
+        3. 「保存」を押す
+    validations:
+      required: true

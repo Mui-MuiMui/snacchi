@@ -1,0 +1,79 @@
+pub mod adapter_bridge;
+mod commands;
+pub mod ipc;
+pub mod lifecycle;
+pub mod media;
+mod paths;
+pub mod post_link;
+pub mod scheduler;
+mod site_host;
+pub mod state;
+mod update;
+pub mod workspace;
+
+use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
+use windows::Win32::Foundation::HWND;
+
+use state::AppState;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            // 設定は `%APPDATA%\<識別子>\workspace.json`（architecture.md §4.7）
+            let state = AppState::load(&paths::config_root(app.handle())?);
+            let workspace = state.snapshot();
+            app.manage(state);
+            app.manage(update::Updater::default());
+            update::init(app.handle());
+
+            let config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("main ウィンドウの設定がありません")?;
+            let mut builder = WebviewWindowBuilder::from_config(app.handle(), config)?;
+            if let Some(dir) = paths::shell_data_dir() {
+                builder = builder.data_directory(dir);
+            }
+            let window = builder.build()?;
+            let main = HWND(window.hwnd()?.0);
+            site_host::init(app.handle(), main, &workspace);
+            site_host::listen_for_notification_clicks(app.handle());
+
+            let handle = app.handle().clone();
+            window.on_window_event(move |event| match event {
+                WindowEvent::Focused(true) => site_host::window_focused(),
+                WindowEvent::Moved(_) => site_host::window_moved(),
+                // 終わる前に、保存していない URL を書き出す
+                WindowEvent::CloseRequested { .. } => {
+                    let _ = handle.state::<AppState>().flush();
+                }
+                _ => {}
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_workspace,
+            commands::apply,
+            commands::report_layout,
+            commands::navigate,
+            commands::set_overlay,
+            commands::shell_clicked,
+            commands::open_copied_url,
+            commands::open_url,
+            commands::pick_folder,
+            commands::get_update,
+            commands::start_update,
+        ])
+        .build(tauri::generate_context!())
+        .expect("snacchi の起動に失敗しました")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                update::relaunch(app);
+            }
+        });
+}

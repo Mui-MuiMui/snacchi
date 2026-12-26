@@ -1,0 +1,458 @@
+package app.snacchi.site
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.SystemClock
+import android.util.Log
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewStructure
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.core.net.toUri
+import androidx.webkit.WebViewCompat
+import app.snacchi.workspace.Column
+import app.snacchi.workspace.SiteId
+
+/** `ColumnHost` が外に頼むこと */
+interface HostEvents {
+    /** いまの画面。裏で動いているだけなら null */
+    fun screen(): Context?
+
+    /** いま使っているカラムか */
+    fun inUse(column: Column): Boolean
+    fun urlChanged(column: Column, url: String)
+    fun resolved(column: Column, result: Result<Resolved>)
+    fun newItems(column: Column, count: Int)
+
+    /** 未読がないと分かった（X）。数えられなかったときは呼ばない */
+    fun allRead(column: Column)
+    fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
+    fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
+    fun scrolled(column: Column, dy: Int)
+    fun touched(column: Column)
+
+    /** 横スワイプでカラムを動かせるか */
+    fun canSwipe(): Boolean
+    fun swiping(dx: Float)
+    fun swiped(to: Int)
+}
+
+/** 1 カラムの WebView の持ち主。作成、休止、破棄、自動更新、新着の確認をする。メインスレッドで使う */
+class ColumnHost(private val app: Context, column: Column, private val events: HostEvents) {
+    var column = column
+        private set
+    val state = ColumnState().apply { url = column.url }
+    var web: WebView? = null
+        private set
+    private var context: MutableContextWrapper? = null
+
+    /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
+    private var builtFor: Context? = null
+    private var zoom: PageZoom? = null
+    private val scheduler = Scheduler(clears = column.site == SiteId.X)
+    private var hiddenSince: Long? = SystemClock.elapsedRealtime()
+    private var paused = false
+    private val cover = ReloadCover { events.screen() as? Activity }
+    private val main = Handler(Looper.getMainLooper())
+    private val reconnect = Reconnect()
+    private val retry = Runnable { web?.reload() }
+
+    fun update(column: Column) {
+        this.column = column
+        zoom?.set(column.zoomPercent)
+        if (column.pinned) open()
+    }
+
+    /** 見えているかどうか。見えたら、破棄していても開き直す */
+    fun setVisible(visible: Boolean) {
+        if (visible) {
+            val back = hiddenSince != null
+            hiddenSince = null
+            open()
+            resume()
+            if (back && (state.reconnecting || reconnect.gaveUp)) reconnectNow()
+        } else if (hiddenSince == null) {
+            hiddenSince = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** 選択肢やダイアログを出せるように、いまの Activity を渡す */
+    fun attach(activity: Context?) {
+        context?.baseContext = activity ?: app
+    }
+
+    fun open() {
+        if (web == null) create()
+    }
+
+    fun navigate(url: String) {
+        state.error = null
+        stopReconnecting()
+        web?.loadUrl(url) ?: open()
+    }
+
+    /** 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む */
+    fun checkDraft(done: (Boolean) -> Unit) {
+        web?.evaluateJavascript(Adapter.HAS_DRAFT) { done(it == "true") } ?: done(false)
+    }
+
+    fun reload() {
+        state.error = null
+        stopReconnecting()
+        // 裏で作ったページなどは、いまの画面で作り直す（入力補助が効くように）
+        if (web != null && builtFor !== events.screen()) destroy()
+        web?.let(cover::reload) ?: open()
+    }
+
+    /** 画面が作り直された。動かし続けるカラムは、新着の記録が消えるので作り直さない */
+    fun screenReplaced() {
+        if (web != null && !column.pinned && builtFor !== events.screen()) destroy()
+    }
+
+    fun back() { web?.goBack() }
+    fun forward() { web?.goForward() }
+
+    fun destroy() {
+        val w = web ?: return
+        web = null
+        zoom = null
+        cover.lift()
+        stopReconnecting()
+        (w.parent as? ViewGroup)?.removeView(w)
+        w.destroy()
+        state.generation++
+        state.loading = false
+        state.newItems = 0
+    }
+
+    /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
+    fun tick(now: Long, foreground: Boolean, suspendAfterSecs: Int, discardAfterSecs: Int) {
+        val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
+        if (column.notifies || (column.pinned && foreground)) {
+            open()
+            resume()
+        } else {
+            if (column.site != SiteId.X) state.newItems = 0
+            if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
+        }
+        val w = web ?: return
+        if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
+        val ready = !state.loading && state.error == null && !state.reconnecting && !paused
+        val away = column.notifies && hidden >= suspendAfterSecs
+        if (away && ready && w.canGoBack() && isPostPage(state.url)) {
+            backToFeed(w)
+            return
+        }
+        when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
+            Scheduler.Action.Refresh -> refresh(w, away)
+            Scheduler.Action.CheckNewItems -> checkNewItems()
+            null -> Unit
+        }
+    }
+
+    /** 新着を数え直す。バッジが出ている間は 1 秒ごとに呼ばれ、触ったらすぐに消える */
+    fun checkNewItems() {
+        val w = web ?: return
+        w.evaluateJavascript(Adapter.NEW_ITEMS) { raw ->
+            val n = raw?.toIntOrNull()
+            if (n == null || n < 0 || w !== web) return@evaluateJavascript
+            val before = state.newItems
+            state.newItems = n
+            if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
+            if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
+            if (n == 0 && column.site == SiteId.X) events.allRead(column)
+        }
+    }
+
+    /** アプリが裏に回ったとき。新着を通知しないカラムは止める */
+    fun appHidden() {
+        if (!column.notifies) pause()
+    }
+
+    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
+    private fun backToFeed(w: WebView) = checkDraft { draft -> if (!draft && w === web && hiddenSince != null) w.goBack() }
+
+    /** `away`：しばらく見ていない。読んでいる途中でも、書きかけの文がなければ読み込み直す */
+    private fun refresh(w: WebView, away: Boolean) {
+        w.evaluateJavascript(Adapter.REFRESH) { raw ->
+            if (raw != "\"busy\"") Log.i("snacchi", "${column.site.id} refresh=$raw")
+            if (w !== web) return@evaluateJavascript
+            when (raw) {
+                "\"done\"" -> scheduler.refreshed()
+                "\"busy\"" -> if (!away) scheduler.postpone() else checkDraft { draft ->
+                    if (draft || w !== web || hiddenSince == null) scheduler.postpone() else reloadToCount(w)
+                }
+                else -> reloadToCount(w)
+            }
+        }
+    }
+
+    private fun reloadToCount(w: WebView) {
+        scheduler.refreshed()
+        cover.reload(w)
+    }
+
+    /** はじめから試し直す */
+    private fun reconnectNow() {
+        stopReconnecting()
+        state.error = null
+        state.reconnecting = true
+        retry.run()
+    }
+
+    /** 読み込めたか、もう試さなくてよい */
+    private fun stopReconnecting() {
+        main.removeCallbacks(retry)
+        reconnect.reset()
+        state.reconnecting = false
+    }
+
+    private fun pause() {
+        if (!paused) web?.onPause()
+        paused = true
+    }
+
+    private fun resume() {
+        if (paused) web?.onResume()
+        paused = false
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create() {
+        builtFor = events.screen()
+        val ctx = MutableContextWrapper(builtFor ?: app).also { context = it }
+        val w = SiteWebView(ctx)
+        WebViewCompat.setProfile(w, column.profile) // 設定や読み込みより先に決める決まり
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない
+        if (column.site == SiteId.Chiact) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
+        val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
+        WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf("https://${column.site.postHost}"))
+        zoom = PageZoom(w).also { it.set(column.zoomPercent) }
+        w.webViewClient = Client()
+        w.webChromeClient = Chrome()
+        w.setOnLongClickListener { longPressed(w) }
+        web = w
+        paused = false
+        state.generation++
+        state.error = null
+        w.loadUrl(column.url)
+    }
+
+    private fun longPressed(w: SiteWebView): Boolean {
+        // 入力欄では、文字の選択と貼り付けのメニューを残す
+        if (w.hitTestResult.type == WebView.HitTestResult.EDIT_TEXT_TYPE) return false
+        val (x, y) = w.touchedCss()
+        w.evaluateJavascript(Adapter.resolveScript(x, y)) { raw ->
+            events.resolved(column, runCatching { Adapter.parseResolve(column.site, unquote(raw)) })
+        }
+        return true
+    }
+
+    private fun openOutside(url: String) {
+        try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: ActivityNotFoundException) {
+            state.notice = Notice("開けるアプリがありません", failed = true)
+        }
+    }
+
+    /** true なら、カラムの中では開かない */
+    private fun divert(url: String, byUser: Boolean): Boolean = when (classify(column.site, web?.url, url)) {
+        LinkTarget.InColumn -> false
+        LinkTarget.Block -> true
+        LinkTarget.External -> byUser.also { if (it) openOutside(url) }
+    }
+
+    private inner class SiteWebView(context: Context) : WebView(context) {
+        private var touch = 0f to 0f
+        private val swipe = SwipeTracker()
+        private var velocity: VelocityTracker? = null
+        private var gesture = 0
+        private var originX = 0f
+
+        fun touchedCss(): Pair<Float, Float> {
+            @Suppress("DEPRECATION")
+            val s = scale.takeIf { it > 0f } ?: 1f
+            return touch.first / s to touch.second / s
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            touch = event.x to event.y
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
+            return trackSwipe(event) || super.onTouchEvent(event)
+        }
+
+        /** 横スワイプとして引き取ったら true。引き取ったときは、サイトには「取り消し」を渡す */
+        @SuppressLint("ClickableViewAccessibility")
+        private fun trackSwipe(event: MotionEvent): Boolean {
+            val dp = resources.displayMetrics.density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    originX = event.rawX - event.x
+                    swipe.down(event.x / dp, event.y / dp, width / dp)
+                    velocity?.recycle()
+                    velocity = VelocityTracker.obtain()
+                    val mine = ++gesture
+                    val (x, y) = touchedCss()
+                    if (events.canSwipe()) evaluateJavascript(Adapter.swipeFreeScript(x, y)) { if (mine == gesture) swipe.free = it == "true" }
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> swipe.secondFinger()
+            }
+            // 指に付いて画面が動くので、画面の上の位置で速さを測る
+            velocity?.addMovement(MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) })
+            when (event.actionMasked) {
+                MotionEvent.ACTION_MOVE -> when (swipe.move(event.rawX / dp - originX / dp, event.y / dp)) {
+                    SwipeTracker.Step.Site -> return false
+                    SwipeTracker.Step.Claim -> {
+                        val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.onTouchEvent(cancel)
+                        cancel.recycle()
+                        return true
+                    }
+                    SwipeTracker.Step.Drag -> {
+                        events.swiping(swipe.dx * dp)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocity?.computeCurrentVelocity(1000)
+                    val v = if (event.actionMasked == MotionEvent.ACTION_UP) (velocity?.xVelocity ?: 0f) / dp else 0f
+                    val to = swipe.up(width / dp, v) ?: return false
+                    events.swiped(if (event.actionMasked == MotionEvent.ACTION_UP) to else 0)
+                    return true
+                }
+            }
+            return false
+        }
+
+        /**
+         * パスワードの入力補助は、画面にあるページを全部読む。ほかのカラムのログイン欄や、別のサイトの ID が混ざらないように、
+         * いま使っているカラムだけを見せる（`importantForAutofill` は、新しい Android では無視される）
+         */
+        override fun onProvideAutofillVirtualStructure(structure: ViewStructure, flags: Int) {
+            if (events.inUse(column)) super.onProvideAutofillVirtualStructure(structure, flags)
+        }
+
+        /** 隠れたと知ったページは、タイマーを間引かれ、描画も新着の取得も止まる。通知するカラムは、見えていることにする */
+        override fun onWindowVisibilityChanged(visibility: Int) =
+            super.onWindowVisibilityChanged(if (column.notifies) View.VISIBLE else visibility)
+
+        override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+            super.onSizeChanged(w, h, ow, oh)
+            if (w != ow) zoom?.resized(w / resources.displayMetrics.density)
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            events.scrolled(column, if (t <= 0) Int.MIN_VALUE else t - oldt)
+        }
+    }
+
+    private inner class Client : WebViewClient() {
+        /** いまの読み込みが失敗したか。失敗したときも、WebView はエラーのページを「読み込み終えた」と知らせる */
+        private var failed = false
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            request.isForMainFrame && divert(request.url.toString(), request.hasGesture())
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            state.loading = true
+            state.error = null
+            failed = false
+            main.removeCallbacks(retry)
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String) {
+            if (!failed) stopReconnecting()
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            state.loading = false
+            if (!failed) stopReconnecting()
+            scheduler.refreshed() // 起動したときと手動の再読み込みのあとも、間隔を待たずに数える
+        }
+
+        /** 画面の中だけで URL が変わるサイトでも呼ばれる */
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            state.canGoBack = view.canGoBack()
+            state.canGoForward = view.canGoForward()
+            state.url = url
+            if (url.startsWith("https://") && classify(column.site, null, url) == LinkTarget.InColumn) events.urlChanged(column, url)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            failed = true
+            state.loading = false
+            val wait = if (Reconnect.canRecover(error.errorCode)) reconnect.failed(SystemClock.elapsedRealtime()) else null
+            Log.i("snacchi", "${column.site.id} load failed: ${error.description} (${error.errorCode}) retry=$wait")
+            main.removeCallbacks(retry)
+            state.reconnecting = wait != null
+            if (wait != null) main.postDelayed(retry, wait) else state.error = error.description.toString()
+        }
+
+        /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            destroy()
+            if (hiddenSince == null || column.pinned) state.error = "ページが止まりました"
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams) =
+            events.chooseFiles(params, done)
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) = events.fullscreen(view, callback)
+
+        override fun onHideCustomView() = events.fullscreen(null, null)
+
+        /** 新しい窓で開くリンク。行き先だけを受け取って、同じカラムか既定のブラウザで開く */
+        override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+            if (!isUserGesture) return false
+            val catcher = WebView(app)
+            catcher.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    if (!divert(url, byUser = true)) navigate(url)
+                    v.post { v.destroy() }
+                    return true
+                }
+            }
+            (resultMsg.obj as WebView.WebViewTransport).webView = catcher
+            resultMsg.sendToTarget()
+            return true
+        }
+    }
+}
+
+/** `evaluateJavascript` が返す JSON の文字列リテラルを、中身の文字列に戻す */
+fun unquote(raw: String?): String =
+    runCatching { kotlinx.serialization.json.Json.decodeFromString<String?>(raw ?: "null") }.getOrNull() ?: ""

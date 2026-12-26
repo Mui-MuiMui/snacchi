@@ -1,0 +1,140 @@
+package app.snacchi
+
+import app.snacchi.media.actionsFor
+import app.snacchi.site.*
+import app.snacchi.site.Scheduler.Action
+import app.snacchi.workspace.*
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreTest {
+    private fun ws() = Workspace().apply(Command.CreateProfile(SiteId.X, " 本アカ ")).apply(Command.AddColumn(SiteId.X, "p1"))
+    private fun rejected(block: () -> Unit) = assertThrows(WorkspaceException::class.java, block)
+
+    @Test fun columnsAndProfiles() {
+        var w = ws().apply(Command.AddColumn(SiteId.X, "p1"))
+        assertEquals(listOf("c1", "c2"), w.columns.map { it.id })
+        assertEquals("本アカ", w.profiles.single().name)
+        w = w.apply(Command.MoveColumn("c1", 1))
+        assertEquals(listOf("c2", "c1"), w.columns.map { it.id })
+        rejected { w.apply(Command.MoveColumn("c1", 2)) }
+        rejected { w.apply(Command.AddColumn(SiteId.Pommu, "p1")) }
+        rejected { w.apply(Command.CreateProfile(SiteId.X, "本アカ")) }
+        w = w.apply(Command.DeleteProfile("p1"))
+        assertTrue(w.columns.isEmpty())
+        // 消した番号は使い回さない。前の人のログインが残っていても混ざらない
+        assertEquals("p2", w.apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
+    }
+
+    @Test fun badSettingsAreRejected() {
+        rejected { ws().apply(Command.UpdateSettings(Settings(filenameTemplate = "{nope}"))) }
+        rejected { ws().apply(Command.UpdateSettings(Settings(suspendAfterSecs = 60, discardAfterSecs = 30))) }
+        rejected { ws().apply(Command.SetAutoRefresh("c1", 0)) }
+    }
+
+    @Test fun storeSurvivesARoundTrip() {
+        val f = File.createTempFile("workspace", ".json").apply { delete() }
+        val store = Store(f)
+        assertEquals(Workspace(), store.load())
+        store.save(ws())
+        assertEquals(ws(), store.load())
+        f.writeText("{broken")
+        assertTrue(runCatching { store.load() }.isFailure)
+        f.delete()
+    }
+
+    @Test fun links() {
+        fun x(uri: String, current: String? = "https://x.com/home") = classify(SiteId.X, current, uri)
+        assertEquals(LinkTarget.InColumn, x("https://x.com/a/status/1?s=20"))
+        assertEquals(LinkTarget.InColumn, x("https://mobile.twitter.com/a"))
+        assertEquals(LinkTarget.External, x("https://evilx.com/"))
+        assertEquals(LinkTarget.External, x("https://example.com/a b|c?q=[1]".replace(" ", "%20").replace("|", "%7C")))
+        assertEquals(LinkTarget.Block, x("javascript:alert(1)"))
+        assertEquals(LinkTarget.Block, x("intent://x#Intent;end"))
+        fun chiact(uri: String, current: String) = classify(SiteId.Chiact, current, uri)
+        val home = "https://chiact.net/home"
+        assertEquals(LinkTarget.InColumn, chiact("https://accounts.clip-studio.com/login", home))
+        assertEquals(LinkTarget.InColumn, chiact("https://x.com/i/oauth2/authorize?x=1", home))
+        assertEquals(LinkTarget.External, chiact("https://x.com/someone", home))
+        // ログインの途中は、どこへでもカラムの中で移る
+        assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
+    }
+
+    @Test fun postPages() {
+        val posts = listOf(
+            "https://x.com/a/status/1", "https://x.com/a/status/1/photo/2",
+            "https://ch.dlsite.com/pommu/posts/12", "https://ch.dlsite.com/pommu/posts/12/images/1",
+            "https://chiact.net/posts/0d56fa02", "https://chiact.net/home?post=0d56fa02", "https://chiact.net/home?tab=a&post=0d56fa02",
+        )
+        val feeds = listOf("https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1")
+        assertEquals(posts, (posts + feeds).filter(::isPostPage))
+    }
+
+    /** Pommu と Chiact は、自動更新がオフなら新着が分からないので、通知のための常駐もしない */
+    @Test fun notifiesOnlyWhenNewItemsCanBeCounted() {
+        fun notifies(site: SiteId, refresh: Int?, on: Boolean) = Column("c1", site, "p1", site.home, autoRefreshSecs = refresh, notify = on).notifies
+        assertTrue(notifies(SiteId.X, null, true))
+        assertTrue(notifies(SiteId.Pommu, 60, true))
+        assertFalse(notifies(SiteId.Pommu, null, true))
+        assertFalse(notifies(SiteId.Pommu, 60, false))
+    }
+
+    @Test fun refreshAndCheck() {
+        val s = Scheduler()
+        fun due(sec: Int, refresh: Int? = 60, ready: Boolean = true) = s.due(refresh, false, ready, sec * 1000L)
+        assertNull(due(0))
+        assertEquals(Action.CheckNewItems, due(30))
+        assertEquals(Action.Refresh, due(60))
+        s.refreshed()
+        assertEquals(Action.CheckNewItems, due(65))
+        assertEquals(Action.CheckNewItems, due(70)) // 数えられるまで聞き直す
+        s.observe(2, false)
+        assertNull(due(75))
+        assertNull(due(600, ready = false))
+        assertEquals(Action.Refresh, due(601))
+        s.postpone()
+        assertEquals(Action.CheckNewItems, due(640))
+        assertEquals(Action.Refresh, due(641))
+        assertNull(due(700, refresh = null))
+        assertNull(due(701)) // オフにしたら基準から取り直す
+    }
+
+    @Test fun unreadCountIsReadWithEverythingOffAndSoonAfterALoad() {
+        val s = Scheduler(clears = true)
+        s.refreshed()
+        assertEquals(Action.CheckNewItems, s.due(null, false, true, 0))
+        assertEquals(Action.CheckNewItems, s.due(null, false, true, 5_000)) // 数えられるまで聞き直す
+        s.observe(2, false)
+        assertNull(s.due(null, false, true, 9_000))
+        assertEquals(Action.CheckNewItems, s.due(60, false, true, 600_000)) // オンにしても、すぐには更新しない
+    }
+
+    @Test fun notifiesOnlyWhenTheCountGoesUp() {
+        val s = Scheduler()
+        assertEquals(listOf(false, true, false, false, true), listOf(5, 7, 7, 0, 1).map { s.observe(it, true) })
+        assertFalse(s.observe(9, false))
+        // 読むと 0 に戻る未読の数は、最初からある分も知らせる。減って残った分は、読んだあとに増えた分
+        val x = Scheduler(clears = true)
+        assertEquals(listOf(true, false, true, true, false), listOf(2, 2, 3, 1, 0).map { x.observe(it, true) })
+    }
+
+    @Test fun outside_host_is_shown_only_off_the_site() {
+        assertNull(outsideHost(SiteId.X, "https://mobile.x.com/home"))
+        assertNull(outsideHost(SiteId.X, "about:blank"))
+        assertNull(outsideHost(SiteId.X, ""))
+        assertEquals("accounts.google.com", outsideHost(SiteId.Chiact, "https://accounts.google.com/signin?x=1"))
+        assertEquals("x.com.evil.example", outsideHost(SiteId.X, "https://x.com.evil.example/login"))
+        assertEquals("x.com_login.evil.example", outsideHost(SiteId.X, "https://x.com_login.evil.example/"))
+    }
+
+    @Test fun actions() {
+        fun media(vararg k: MediaKind) = k.mapIndexed { i, kind -> MediaRef(kind, i, "m$i", "https://pbs.twimg.com/$i", "jpg") }
+        fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit).map { it.label }
+        assertEquals(listOf("URL をコピー"), labels(null))
+        assertEquals(listOf("URL をコピー", "この画像を保存"), labels(null, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "すべての画像を保存"), labels(null, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
+    }
+}

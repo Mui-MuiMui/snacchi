@@ -1,0 +1,36 @@
+{
+  "columns": [
+    {
+      "id": "c1",
+      "site": "x",
+      "profile": "p1",
+      "url": "https://x.com/home",
+      "width_px": 380,
+      "zoom_percent": 100,
+      "auto_refresh_secs": 300,
+      "notify": true
+    },
+    {
+      "id": "c2",
+      "site": "pommu",
+      "profile": "p2",
+      "url": "https://pommu.example/",
+      "width_px": 480,
+      "zoom_percent": 125,
+      "auto_refresh_secs": null,
+      "notify": false
+    }
+  ],
+  "profiles": [
+    { "id": "p1", "name": "X 本アカ", "site": "x" },
+    { "id": "p2", "name": "Pommu", "site": "pommu" }
+  ],
+  "profile_seq": 2,
+  "settings": {
+    "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+    "filename_template": "{account}_{mediaId}",
+    "suspend_after_secs": 300,
+    "discard_after_secs": 1800,
+    "theme": "system"
+  }
+}

@@ -1,0 +1,453 @@
+package app.snacchi
+
+import android.animation.ValueAnimator
+import android.app.Application
+import android.app.UiModeManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.animation.doOnEnd
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
+import app.snacchi.media.PostAction
+import app.snacchi.media.Saver
+import app.snacchi.media.actionsFor
+import app.snacchi.site.ColumnHost
+import app.snacchi.site.FailReason
+import app.snacchi.site.HostEvents
+import app.snacchi.site.Notice
+import app.snacchi.site.PostLink
+import app.snacchi.site.PostRef
+import app.snacchi.site.Resolved
+import app.snacchi.update.Updater
+import app.snacchi.workspace.Column
+import app.snacchi.workspace.Command
+import app.snacchi.workspace.SiteId
+import app.snacchi.workspace.Store
+import app.snacchi.workspace.Theme
+import app.snacchi.workspace.Workspace
+import app.snacchi.workspace.WorkspaceException
+import app.snacchi.workspace.apply
+import java.io.File
+import java.util.concurrent.Executors
+
+class SnacchiApp : Application() {
+    lateinit var state: AppState
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        state = AppState(this)
+    }
+}
+
+val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
+
+/** 長押しで開いたシート */
+data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
+
+/** コピーや共有で渡された URL を開く前に、利用者に決めてもらうこと */
+sealed interface PendingOpen {
+    val link: PostLink
+
+    /** 書きかけの文がある */
+    data class Draft(val columnId: String, override val link: PostLink) : PendingOpen
+
+    /** そのサイトのカラムが複数ある。勝手に選ぶと、見せたくないアカウントのおすすめに影響する */
+    data class Choose(override val link: PostLink) : PendingOpen
+
+    /** そのサイトのカラムがない */
+    data class NoColumn(override val link: PostLink) : PendingOpen
+}
+
+/** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
+class AppState(private val app: Application) : HostEvents {
+    private val store = Store(File(app.filesDir, "workspace.json"))
+    private val writer = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val saver = Saver(app)
+    private val hosts = mutableMapOf<String, ColumnHost>()
+    val updater = Updater(app, ::anyDraft, saver::whenDone)
+
+    /** カラムに結び付かない知らせ。`load` が使うので先に置く */
+    var message by mutableStateOf<String?>(null)
+    var workspace by mutableStateOf(load())
+        private set
+    var currentId by mutableStateOf(workspace.columns.firstOrNull()?.id)
+        private set
+
+    /** 横並びで出しているか。横並びの間は、すべてのカラムが見えているとみなす */
+    var wide by mutableStateOf(false)
+        private set
+    var sheet by mutableStateOf<PostSheet?>(null)
+    var fullscreen by mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
+        private set
+    var pendingOpen by mutableStateOf<PendingOpen?>(null)
+
+    var barHidden by mutableStateOf(false)
+        private set
+
+    /** 横並びのとき、選んだカラムまで動かす合図。触っただけのときは動かさない */
+    var reveal by mutableIntStateOf(0)
+        private set
+
+    /** 横スワイプで動かしている幅（px）。0 なら動かしていない */
+    var drag by mutableFloatStateOf(0f)
+        private set
+    private var settling: ValueAnimator? = null
+
+    /** 横並びで、隣のカラムへ動かす合図（向き） */
+    var nudge by mutableStateOf(0 to 0)
+        private set
+    var overflowing = false
+
+    /** いまの画面。ファイル選択を出すのに使う */
+    private var screen: MainActivity? = null
+    /** 表に出ている Activity の数。画面を作り直すとき、古いほうの終わりが新しいほうの始まりより後に来ることがある */
+    private var started = 0
+    private val foreground: Boolean get() = started > 0
+    private var ticks = 0
+
+    init {
+        applyTheme()
+        main.post { forgetDeletedProfiles() }
+        // 最初の 1 回は待つ。起動したばかりの画面より先に、裏のものとしてページを作らないため
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                tick()
+                main.postDelayed(this, 1000)
+            }
+        }, 1000)
+    }
+
+    private fun load(): Workspace = try {
+        store.load()
+    } catch (_: Exception) {
+        store.setAside()
+        message = "設定を読めなかったので、新しく始めます"
+        Workspace()
+    }
+
+    fun host(column: Column): ColumnHost = hosts.getOrPut(column.id) { ColumnHost(app, column, this) }
+
+    fun dispatch(cmd: Command): Boolean {
+        val next = try {
+            workspace.apply(cmd)
+        } catch (e: WorkspaceException) {
+            message = e.message
+            return false
+        }
+        commit(next)
+        if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.UpdateSettings) applyTheme()
+        return true
+    }
+
+    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る */
+    fun addColumn(site: SiteId, profileId: String?, newName: String?): Boolean {
+        if (newName != null && !dispatch(Command.CreateProfile(site, newName))) return false
+        val id = profileId ?: workspace.profiles.last().id
+        if (!dispatch(Command.AddColumn(site, id))) return false
+        show(workspace.columns.last().id)
+        return true
+    }
+
+    fun show(id: String) {
+        if (workspace.columns.none { it.id == id }) return
+        currentId = id
+        barHidden = false
+        reveal++
+        updateVisibility()
+    }
+
+    /** コピーしてある URL を開く。クリップボードは、これが呼ばれたときだけ読む */
+    fun openCopied() {
+        val clip = app.getSystemService(ClipboardManager::class.java).primaryClip
+        openText(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString().orEmpty())
+    }
+
+    /** 文の中の URL を、そのサイトのカラムで開く。複数あれば選んでもらう */
+    fun openText(text: String) {
+        val link = PostLink.find(text)
+        if (link == null) {
+            message = "X・Pommu・Chiact の URL が見つかりません"
+            return
+        }
+        val mine = workspace.columns.filter { it.site == link.site }
+        when (mine.size) {
+            0 -> pendingOpen = PendingOpen.NoColumn(link)
+            1 -> openChecked(mine[0], link)
+            else -> pendingOpen = PendingOpen.Choose(link)
+        }
+    }
+
+    /** 書きかけの文があれば、開く前に確かめる */
+    fun openChecked(column: Column, link: PostLink) {
+        pendingOpen = null
+        host(column).checkDraft { draft ->
+            if (draft) pendingOpen = PendingOpen.Draft(column.id, link) else openIn(column.id, link)
+        }
+    }
+
+    /** どれかのカラムに書きかけの文があるか。答えないページは待ち続けない */
+    private fun anyDraft(done: (Boolean) -> Unit) {
+        val open = hosts.values.filter { it.web != null }
+        var left = open.size
+        var answered = false
+        fun answer(draft: Boolean) {
+            if (answered) return
+            answered = true
+            done(draft)
+        }
+        if (open.isEmpty()) return answer(false)
+        open.forEach { it.checkDraft { draft -> if (draft || --left == 0) answer(draft) } }
+        main.postDelayed({ answer(false) }, 5000)
+    }
+
+    fun openIn(columnId: String, link: PostLink) {
+        pendingOpen = null
+        show(columnId)
+        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
+    }
+
+    fun step(by: Int) {
+        val i = workspace.columns.indexOfFirst { it.id == currentId }
+        workspace.columns.getOrNull(i + by)?.let { show(it.id) }
+    }
+
+    fun setLayout(wide: Boolean) {
+        if (this.wide == wide) return
+        this.wide = wide
+        updateVisibility()
+    }
+
+    fun run(action: PostAction) {
+        val s = sheet ?: return
+        sheet = null
+        val host = hosts[s.columnId] ?: return
+        when (action) {
+            is PostAction.CopyUrl -> {
+                app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("URL", action.url))
+                notice(host, Notice("URL をコピーしました"))
+            }
+            is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
+        }
+    }
+
+    fun activityStarted() {
+        started++
+        updateVisibility()
+        updater.check()
+    }
+
+    fun activityStopped() {
+        started--
+        if (!foreground) {
+            hosts.values.forEach { it.setVisible(false); it.appHidden() }
+            flush()
+        }
+    }
+
+    fun activityCreated(activity: MainActivity) {
+        screen = activity
+        hosts.values.forEach { it.screenReplaced() }
+    }
+
+    override fun screen(): Context? = screen
+
+    override fun inUse(column: Column): Boolean = currentId == column.id
+
+    /** 作り直しのときは、新しい画面がもう使っているので触らない */
+    fun activityDestroyed(activity: MainActivity) {
+        if (screen !== activity) return
+        screen = null
+        hosts.values.forEach { it.attach(null) }
+    }
+
+    fun pickSaveFolder() = screen?.pickFolder()
+
+    /** 保存先を決める。null なら最初の場所（`Pictures/snacchi`）に戻す */
+    fun setSaveFolder(folder: Uri?) {
+        val resolver = app.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        // 端末を再起動しても使えるように、許可を持ち続ける。前のフォルダの分は返す
+        if (folder != null) resolver.takePersistableUriPermission(folder, flags)
+        resolver.persistedUriPermissions.filter { it.uri != folder }.forEach { resolver.releasePersistableUriPermission(it.uri, flags) }
+        dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
+    }
+
+    fun closeFullscreen() {
+        fullscreen?.second?.onCustomViewHidden()
+        fullscreen = null
+    }
+
+    /** 新着を通知するカラムがあるか。あれば常駐サービスを動かす */
+    val watching: Boolean get() = workspace.columns.any { it.notifies }
+
+    /** 1 秒ごと。端末が眠っている間は止まるので、常駐サービスが起こして呼ぶ */
+    fun tick() {
+        val s = workspace.settings
+        if (ticks++ % 5 == 0) {
+            val now = SystemClock.elapsedRealtime()
+            for (c in workspace.columns) {
+                if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, foreground, s.suspendAfterSecs, s.discardAfterSecs)
+            }
+        } else {
+            hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
+        }
+    }
+
+    // ---- ColumnHost から
+
+    override fun urlChanged(column: Column, url: String) {
+        if (workspace.columns.none { it.id == column.id && it.url != url }) return
+        workspace = workspace.copy(columns = workspace.columns.map { if (it.id == column.id) it.copy(url = url) else it })
+        hosts[column.id]?.update(workspace.columns.first { it.id == column.id })
+        main.removeCallbacks(save)
+        main.postDelayed(save, 3000) // 移動のたびには書かない
+    }
+
+    override fun resolved(column: Column, result: Result<Resolved>) {
+        val host = hosts[column.id] ?: return
+        when (val r = result.getOrNull()) {
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit))
+            is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
+            null -> unreadable(host)
+        }
+    }
+
+    private fun unreadable(host: ColumnHost) =
+        notice(host, Notice("この投稿から情報を取れませんでした。サイトの仕様が変わった可能性があります", failed = true))
+
+    override fun newItems(column: Column, count: Int) {
+        // X の数字は一覧の中身ではなく、X での通知の数なので、一覧を見ていても知らせる
+        val looking = column.site != SiteId.X && foreground && (wide || currentId == column.id)
+        if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+    }
+
+    override fun allRead(column: Column) = Notifier.cancel(app, column.id)
+
+    override fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>) =
+        screen?.chooseFiles(params, done) ?: false
+
+    override fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?) {
+        fullscreen = if (view != null && close != null) view to close else null
+    }
+
+    override fun scrolled(column: Column, dy: Int) {
+        if (wide || column.id != currentId) return
+        val slop = 12 * app.resources.displayMetrics.density
+        if (dy == Int.MIN_VALUE || dy < -slop) barHidden = false else if (dy > slop) barHidden = true
+    }
+
+    /** 横並びで触ったカラムを覚える。折りたたみ端末を閉じたとき、続きをそのカラムで見せる */
+    override fun touched(column: Column) {
+        currentId = column.id
+    }
+
+    override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)
+
+    override fun swiping(dx: Float) {
+        if (wide) return
+        if (drag == 0f) neighbors().forEach { host(it).setVisible(true) }
+        // 隣がない向きは、少しだけ動かして「ここが端」と分かるようにする
+        drag = if (neighbor(if (dx < 0) 1 else -1) == null) dx * 0.25f else dx
+    }
+
+    override fun swiped(to: Int) {
+        if (wide) {
+            if (to != 0) nudge = nudge.first + 1 to to
+            return
+        }
+        val next = neighbor(to).takeIf { to != 0 }
+        val width = app.resources.displayMetrics.widthPixels.toFloat()
+        settling = ValueAnimator.ofFloat(drag, if (next == null) 0f else -to * width).apply {
+            duration = 180
+            addUpdateListener { drag = it.animatedValue as Float }
+            doOnEnd {
+                settling = null
+                drag = 0f
+                if (next != null) show(next.id) else updateVisibility()
+            }
+            start()
+        }
+    }
+
+    private fun neighbor(by: Int): Column? = workspace.columns.getOrNull(workspace.columns.indexOfFirst { it.id == currentId } + by)
+    private fun neighbors() = listOfNotNull(neighbor(-1), neighbor(1))
+
+    // ---- 内部
+
+    private val save = Runnable { flush() }
+
+    private fun flush() {
+        main.removeCallbacks(save)
+        val ws = workspace
+        writer.execute { store.save(ws) }
+    }
+
+    private fun commit(next: Workspace) {
+        workspace = next
+        val ids = next.columns.map { it.id }.toSet()
+        (hosts.keys - ids).forEach { hosts.remove(it)?.destroy() }
+        next.columns.forEach { hosts[it.id]?.update(it) }
+        if (currentId !in ids) currentId = next.columns.firstOrNull()?.id
+        updateVisibility()
+        flush()
+        if (foreground) WatchService.sync(app, watching)
+    }
+
+    private fun updateVisibility() {
+        if (!foreground) return
+        for (c in workspace.columns) {
+            val visible = wide || c.id == currentId
+            if (visible || hosts[c.id] != null) host(c).setVisible(visible)
+        }
+    }
+
+    private fun notice(host: ColumnHost, n: Notice) { host.state.notice = n }
+
+    /** ログイン情報を消す。使ったばかりのプロファイルは OS が消させてくれないので、次に起動したときに本体を消す */
+    private fun clearProfile(id: String) {
+        val p = ProfileStore.getInstance().getProfile(id) ?: return
+        p.cookieManager.removeAllCookies(null)
+        p.cookieManager.flush()
+        p.webStorage.deleteAllData()
+    }
+
+    private fun applyTheme() {
+        val mode = when (workspace.settings.theme) {
+            Theme.Light -> UiModeManager.MODE_NIGHT_NO
+            Theme.Dark -> UiModeManager.MODE_NIGHT_YES
+            Theme.System -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        app.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
+    }
+
+    private fun forgetDeletedProfiles() {
+        val keep = workspace.profiles.map { it.id }.toSet() + Profile.DEFAULT_PROFILE_NAME
+        val ps = ProfileStore.getInstance()
+        for (name in ps.allProfileNames - keep) {
+            try {
+                ps.deleteProfile(name)
+            } catch (_: IllegalStateException) {
+                // まだ使われている。次の起動でまた試す
+            }
+        }
+    }
+}
