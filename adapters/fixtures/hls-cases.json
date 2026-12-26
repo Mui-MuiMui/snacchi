@@ -1,0 +1,73 @@
+[
+  {
+    "name": "順に並んだ断片",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXTINF:3.000000,\n00000000.ts\n#EXTINF:1.000000,\n00000001.ts\n#EXT-X-ENDLIST\n",
+    "segments": [
+      "https://media.mixi.social/videos/a/v/b/00000000.ts",
+      "https://media.mixi.social/videos/a/v/b/00000001.ts"
+    ]
+  },
+  {
+    "name": "CRLF と空行、絶対 URL",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\r\n#EXTINF:3,\r\nhttps://media.mixi.social/videos/a/v/b/0.ts?x=1\r\n\r\n#EXT-X-ENDLIST\r\n",
+    "segments": [
+      "https://media.mixi.social/videos/a/v/b/0.ts?x=1"
+    ]
+  },
+  {
+    "name": "プレイリストではない",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "<html></html>",
+    "segments": null
+  },
+  {
+    "name": "まだ続いている配信",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXTINF:3,\n0.ts\n",
+    "segments": null
+  },
+  {
+    "name": "画質ごとのプレイリストの一覧",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "暗号化されたもの",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:3,\n0.ts\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "別のファイルの頭が要るもの",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:3,\n0.m4s\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "ファイルの一部だけを指すもの",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXTINF:3,\n#EXT-X-BYTERANGE:10@0\n0.ts\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "よそのホスト",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXTINF:3,\nhttps://evil.example/0.ts\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "http",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXTINF:3,\nhttp://media.mixi.social/0.ts\n#EXT-X-ENDLIST\n",
+    "segments": null
+  },
+  {
+    "name": "断片がない",
+    "url": "https://media.mixi.social/videos/a/v/b/playlist.m3u8",
+    "playlist": "#EXTM3U\n#EXT-X-ENDLIST\n",
+    "segments": null
+  }
+]

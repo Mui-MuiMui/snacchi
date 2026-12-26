@@ -47,14 +47,8 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
             action: MenuAction::Save(SaveSelection::One(i)),
         });
     }
-    if let Some(label) = post.site.unavailable_saving() {
-        items.push(MenuItem {
-            label,
-            action: MenuAction::Unavailable,
-        });
-        return items;
-    }
-    if images.len() >= 2 {
+    let unavailable = post.site.unavailable_saving();
+    if images.len() >= 2 && unavailable.is_none() {
         items.push(MenuItem {
             label: "snacchi: すべての画像を保存",
             action: MenuAction::Save(SaveSelection::AllImages),
@@ -67,6 +61,12 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
         items.push(MenuItem {
             label: "snacchi: 動画を保存",
             action: MenuAction::Save(SaveSelection::Video(v)),
+        });
+    }
+    if let Some(label) = unavailable {
+        items.push(MenuItem {
+            label,
+            action: MenuAction::Unavailable,
         });
     }
     items
@@ -138,7 +138,14 @@ mod tests {
         let copy = MenuAction::CopyUrl(post.url.to_string());
         let one = MenuAction::Save(SaveSelection::One(1));
         assert_eq!(actions(hit), [copy.clone(), one, MenuAction::Unavailable]);
-        assert_eq!(actions(None), [copy, MenuAction::Unavailable]);
+        assert_eq!(actions(None), [copy.clone(), MenuAction::Unavailable]);
+
+        let json = include_str!("../../../../adapters/fixtures/resolve/mixi2-video.json");
+        let Ok(Resolved::Found { post, hit }) = parse_resolve(SiteId::Mixi2, json) else {
+            panic!("fixture");
+        };
+        let video = MenuAction::Save(SaveSelection::Video(0));
+        assert!(items_for(&post, hit).iter().any(|i| i.action == video));
     }
 
     #[test]

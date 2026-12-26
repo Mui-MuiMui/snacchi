@@ -46,6 +46,8 @@ pub enum DownloadError {
     Io(String),
     #[error("途中で切れました")]
     Truncated,
+    #[error("動画を mp4 にできませんでした（{0}）")]
+    Remux(String),
     #[error("画像を PNG に変えられませんでした（{0}）")]
     Convert(String),
 }

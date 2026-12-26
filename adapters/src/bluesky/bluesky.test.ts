@@ -179,6 +179,11 @@ describe("install", () => {
     expect([document.visibilityState, document.hidden]).toEqual(["visible", false]);
   });
 
+  it("下のナビの、リンクではない通知のボタンの数字も数える", () => {
+    document.body.innerHTML = '<nav role="navigation"><div aria-label="Messages" role="link"><div>7</div></div><div aria-label="Notifications" role="link"><svg></svg><div aria-label="1 unread item"><div>1</div></div></div></nav>';
+    expect(api().newItems()).toBe(1);
+  });
+
   it("投稿を開いている間は更新しない", () => {
     at("none");
     const a = api();

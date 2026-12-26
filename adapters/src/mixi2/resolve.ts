@@ -7,6 +7,7 @@ import { textOf } from "../common/post-text";
 // - 投稿の中の「いいね」などのフォームに <input type="hidden" name="postId" value="<uuid>"> がある
 // - 投稿者のアイコンは、/@<ID> へのリンクの中の画像
 // - 画像は https://media.mixi.social/images/<uuid>/<大きさ>/<uuid>。一覧は s、大きく開くと l。どちらも WebP
+// - 動画は video の poster が https://media.mixi.social/videos/<uuid>/v/<uuid>/preview、src が同じ場所の playlist.m3u8（HLS）
 // - 大きく開いた画像はダイアログに出る。中に投稿を示すものはなく、後ろの投稿に同じ画像がある
 export const HOST = "mixi.social";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -14,6 +15,7 @@ const POST_PATH = new RegExp(`^/@([A-Za-z0-9_-]{1,64})/posts/(${UUID})/?$`);
 const AUTHOR_PATH = /^\/@([A-Za-z0-9_-]{1,64})$/;
 const POST_ID = new RegExp(`^${UUID}$`);
 const IMAGE = new RegExp(`^(https://media\\.mixi\\.social/images/${UUID})/[a-z]+/(${UUID})$`);
+const VIDEO = new RegExp(`^(https://media\\.mixi\\.social/videos/${UUID}/v/(${UUID}))/(?:preview|playlist\\.m3u8)$`);
 const LINKS = 'a[href*="/posts/"]';
 
 interface Found {
@@ -75,12 +77,23 @@ function wholeOf({ root, id }: Found): Element {
   return root;
 }
 
-function imageOf(img: Element): { mediaId: string; url: string } | null {
-  const m = IMAGE.exec(img.getAttribute("src") ?? "");
-  return m?.[1] && m[2] ? { mediaId: m[2], url: `${m[1]}/l/${m[2]}` } : null;
+type Media = { kind: "image"; mediaId: string; url: string; ext: "webp" } | { kind: "video"; mediaId: string; url: string; ext: "mp4" };
+
+// 動画はプレイリストを渡し、アプリが 1 本の mp4 にする
+function mediaOf(e: Element): Media | null {
+  for (const src of [e.getAttribute("src"), e.getAttribute("poster")]) {
+    const image = IMAGE.exec(src ?? "");
+    if (image?.[1] && image[2]) return { kind: "image", mediaId: image[2], url: `${image[1]}/l/${image[2]}`, ext: "webp" };
+    const video = VIDEO.exec(src ?? "");
+    if (video?.[1] && video[2]) return { kind: "video", mediaId: video[2], url: `${video[1]}/playlist.m3u8`, ext: "mp4" };
+  }
+  return null;
 }
 
-const imagesIn = (box: Element): Element[] => Array.from(box.querySelectorAll("img")).filter((i) => imageOf(i) !== null);
+const mediaIn = (box: Element): Element[] => Array.from(box.querySelectorAll("img, video")).filter((e) => mediaOf(e) !== null);
+
+// 同じ動画の、再生前の画像と video が並ぶこともあるので、ID で数える
+const onlyOne = (list: Element[]): Element | null => (new Set(list.map((e) => mediaOf(e)?.mediaId)).size === 1 ? list[0]! : null);
 
 // 引用された投稿の中ではないか
 function isOwn(e: Element, root: Element, id: string): boolean {
@@ -92,28 +105,25 @@ function isOwn(e: Element, root: Element, id: string): boolean {
   return true;
 }
 
-// 触れた場所の画像。画像に別の箱が重なっていることもあるので、画像が 1 枚だけ入る箱まで外へたどる
-function imageUnder(el: Element): Element | null {
+// 触れた場所の画像か動画。別の箱が重なっていることもあるので、1 つだけ入る箱まで外へたどる
+function mediaUnder(el: Element): Element | null {
   const viewer = el.closest(OVERLAY);
-  if (viewer) {
-    const shown = imagesIn(viewer).filter((i) => !i.closest('[aria-hidden="true"]'));
-    return shown.length === 1 ? shown[0]! : null;
-  }
-  if (imageOf(el)) return el;
+  if (viewer) return onlyOne(mediaIn(viewer).filter((i) => !i.closest('[aria-hidden="true"]')));
+  if (mediaOf(el)) return el;
   for (let box: Element | null = el; box; box = box.parentElement) {
-    const found = imagesIn(box);
-    if (found.length > 0) return found.length === 1 ? found[0]! : null;
+    const found = mediaIn(box);
+    if (found.length > 0) return onlyOne(found);
   }
   return null;
 }
 
-// 触れた場所と、その画像。大きく開いた画像の上なら、後ろの投稿の同じ画像に置き換える
+// 触れた場所と、その画像か動画。大きく開いた画像の上なら、後ろの投稿の同じ画像に置き換える
 function touched(doc: Document, x: number, y: number): { el: Element | null; mediaId: string | undefined } {
   const el = doc.elementFromPoint(x, y);
-  const img = el && imageUnder(el);
-  const mediaId = (img && imageOf(img)?.mediaId) ?? undefined;
+  const media = el && mediaUnder(el);
+  const mediaId = (media && mediaOf(media)?.mediaId) ?? undefined;
   if (!el?.closest(OVERLAY)) return { el, mediaId };
-  const behind = mediaId ? imagesIn(doc.body).find((i) => !i.closest(OVERLAY) && imageOf(i)?.mediaId === mediaId) : undefined;
+  const behind = mediaId ? mediaIn(doc.body).find((i) => !i.closest(OVERLAY) && mediaOf(i)?.mediaId === mediaId) : undefined;
   return { el: behind ?? el, mediaId };
 }
 
@@ -124,7 +134,6 @@ export function textAt(doc: Document, x: number, y: number): string | null {
   return textOf(Array.from(root.querySelectorAll("p")).find((p) => !p.closest(`${LINKS}, ${OVERLAY}`)));
 }
 
-// 動画は保存しないので、media は画像だけ
 export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
   const { el, mediaId } = touched(doc, x, y);
@@ -134,9 +143,9 @@ export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   const { account, id } = found;
   const root = wholeOf(found);
   const media: MediaRef[] = [];
-  for (const img of imagesIn(root).filter((i) => isOwn(i, root, id))) {
-    const image = imageOf(img)!;
-    if (!media.some((m) => m.mediaId === image.mediaId)) media.push({ kind: "image", index: media.length, ...image, ext: "webp" });
+  for (const e of mediaIn(root).filter((i) => isOwn(i, root, id))) {
+    const found = mediaOf(e)!;
+    if (!media.some((m) => m.mediaId === found.mediaId)) media.push({ index: media.length, ...found });
   }
   const hit = media.find((m) => m.mediaId === mediaId)?.index ?? null;
   return { ok: true, post: { site: "mixi2", postId: id, account, url: `https://${HOST}/@${account}/posts/${id}`, media }, hit };
