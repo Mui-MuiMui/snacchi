@@ -16,6 +16,7 @@ import app.snacchi.site.Progress
 import app.snacchi.site.unquote
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
@@ -109,14 +110,14 @@ class Saver(private val app: Context) {
             else -> null
         }
         val name = path.substringAfterLast('/')
+        val progress: (Long, Long?) -> Unit = { got, total -> if (video) main.post { host.state.progress = Progress(name, got, total) } }
+        if (video && Hls.isPlaylist(m.url)) return storeHls(to, profile, post, m, path) { progress(it, null) }
         val resolver = app.contentResolver
         val uri = to.create(path, video)
         try {
             (resolver.openOutputStream(uri) ?: throw SaveException("保存先に書けません")).use { out ->
                 when {
-                    bytes == null -> download(profile, post, m, out) { got, total ->
-                        if (video) main.post { host.state.progress = Progress(name, got, total) }
-                    }
+                    bytes == null -> download(profile, post, m, out, progress)
                     toPng -> writePng(bytes, out)
                     else -> out.write(bytes)
                 }
@@ -125,6 +126,35 @@ class Saver(private val app: Context) {
         } catch (e: Exception) {
             to.discard(uri)
             throw e
+        }
+        return true
+    }
+
+    /** 断片を順に取ってつなぎ、mp4 に詰め替える。全体の大きさは、取り終えるまで分からない */
+    private fun storeHls(to: Destination, profile: String, post: PostRef, m: MediaRef, path: String, onProgress: (Long) -> Unit): Boolean {
+        val list = java.io.ByteArrayOutputStream().also { download(profile, post, m, it) { _, _ -> } }.toString("UTF-8")
+        val segments = Hls.segments(m.url, list) ?: throw SaveException("知らない形の配信です")
+        val ts = File.createTempFile("video", ".ts", app.cacheDir)
+        try {
+            ts.outputStream().use { out ->
+                for (url in segments) {
+                    val done = out.channel.position()
+                    download(profile, post, m.copy(url = url), out) { got, _ -> onProgress(done + got) }
+                }
+            }
+            val uri = to.create(path, true)
+            try {
+                (app.contentResolver.openFileDescriptor(uri, "rw") ?: throw SaveException("保存先に書けません")).use { Hls.toMp4(ts, it.fileDescriptor) }
+                to.finish(uri)
+            } catch (e: IllegalStateException) {
+                to.discard(uri)
+                throw SaveException("動画を mp4 にできませんでした（${e.message}）")
+            } catch (e: Exception) {
+                to.discard(uri)
+                throw e
+            }
+        } finally {
+            ts.delete()
         }
         return true
     }

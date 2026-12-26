@@ -73,9 +73,9 @@ enum class SiteId(
         else -> null
     }
 
-    /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、画像の 1 枚ずつだけ */
+    /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、1 つずつだけ */
     val unavailableActions: List<String> get() = when (this) {
-        Mixi2 -> listOf("すべての画像・動画を保存（mixi2 では使えません）")
+        Mixi2 -> listOf("すべての画像を保存（mixi2 では使えません）")
         Crepu -> listOf("本文をコピー（くるっぷでは使えません）", "画像を保存（くるっぷでは使えません）")
         else -> emptyList()
     }

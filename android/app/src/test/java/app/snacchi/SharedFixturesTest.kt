@@ -1,6 +1,7 @@
 package app.snacchi
 
 import app.snacchi.media.FilenameVars
+import app.snacchi.media.Hls
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
 import app.snacchi.site.Adapter
@@ -69,6 +70,13 @@ class SharedFixturesTest {
             val url = c["url"]?.jsonPrimitive?.contentOrNull
             val expected = url?.let { PostLink(site(c["site"]!!.text), it) }
             assertEquals(c["name"]!!.text, expected, PostLink.find(c["text"]!!.text))
+        }
+    }
+
+    @Test fun hlsPlaylists() {
+        for (c in read("hls-cases.json").jsonArray.map { it.jsonObject }) {
+            val expected = (c["segments"] as? JsonArray)?.map { it.text }
+            assertEquals(c["name"]!!.text, expected, Hls.segments(c["url"]!!.text, c["playlist"]!!.text))
         }
     }
 

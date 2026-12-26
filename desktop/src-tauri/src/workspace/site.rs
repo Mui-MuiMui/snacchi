@@ -87,10 +87,10 @@ impl SiteId {
     }
 
     /// 右クリックのメニューに、使えないと灰色で出す保存の項目。なければ、保存はすべて使える。
-    /// この項目があるサイトで使える保存は、画像の 1 枚ずつだけ
+    /// この項目があるサイトで使える保存は、1 つずつだけ
     pub fn unavailable_saving(&self) -> Option<&'static str> {
         match self {
-            SiteId::Mixi2 => Some("snacchi: すべての画像・動画を保存（mixi2 では使えません）"),
+            SiteId::Mixi2 => Some("snacchi: すべての画像を保存（mixi2 では使えません）"),
             SiteId::Crepu => Some("snacchi: 画像を保存（くるっぷでは使えません）"),
             SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact | SiteId::Web => None,
         }

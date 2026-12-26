@@ -26,10 +26,8 @@ fun actionsFor(post: PostRef, hit: Int?, text: String?): List<PostAction> = buil
         add(PostAction.SelectText(text))
     }
     (images.find { it.index == hit } ?: images.singleOrNull())?.let { add(PostAction.Save("この画像を保存", listOf(it))) }
-    if (post.site.unavailableActions.isNotEmpty()) {
-        post.site.unavailableActions.forEach { add(PostAction.Unavailable(it)) }
-        return@buildList
-    }
-    if (images.size >= 2) add(PostAction.Save("すべての画像を保存", images))
+    val unavailable = post.site.unavailableActions
+    if (images.size >= 2 && unavailable.isEmpty()) add(PostAction.Save("すべての画像を保存", images))
     (videos.find { it.index == hit } ?: videos.firstOrNull())?.let { add(PostAction.Save("動画を保存", listOf(it))) }
+    unavailable.forEach { add(PostAction.Unavailable(it)) }
 }

@@ -1,10 +1,12 @@
 const COUNT = /\d[\d,]*/;
+// Bluesky の下のナビは、a ではなく href のない箱。名前は、表示の言語によらず英語
+const LINK = 'a[href="/notifications"], [role="navigation"] [role="link"][aria-label="Notifications"]';
 const SETTLE_MS = 20_000; // 読み込んだ直後は、数字が付く前のことがある
 
 // サイトの「通知」のリンクに付いている数字（いいねやフォローも含む）。リンクがなければ null、数字がなければ 0。
 // 一覧の新しい投稿は、更新のたびに並びが変わることがあるので数えない
 function bell(doc: Document): number | null {
-  const links = Array.from(doc.querySelectorAll('a[href="/notifications"]'));
+  const links = Array.from(doc.querySelectorAll(LINK));
   for (const link of links) {
     const n = COUNT.exec(link.textContent ?? "") ?? COUNT.exec(link.getAttribute("aria-label") ?? "");
     if (n) return Number(n[0].replace(/,/g, ""));

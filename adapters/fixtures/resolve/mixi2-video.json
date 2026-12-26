@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "post": {
+    "site": "mixi2",
+    "postId": "00000000-0000-4000-8000-00000000000a",
+    "account": "alice",
+    "url": "https://mixi.social/@alice/posts/00000000-0000-4000-8000-00000000000a",
+    "media": [
+      {
+        "kind": "video",
+        "index": 0,
+        "mediaId": "00000000-0000-4000-8000-000000000005",
+        "url": "https://media.mixi.social/videos/00000000-0000-4000-8000-0000000000ff/v/00000000-0000-4000-8000-000000000005/playlist.m3u8",
+        "ext": "mp4"
+      },
+      {
+        "kind": "image",
+        "index": 1,
+        "mediaId": "00000000-0000-4000-8000-000000000001",
+        "url": "https://media.mixi.social/images/00000000-0000-4000-8000-0000000000ff/l/00000000-0000-4000-8000-000000000001",
+        "ext": "webp"
+      }
+    ]
+  },
+  "hit": 0
+}

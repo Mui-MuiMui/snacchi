@@ -17,6 +17,8 @@ use crate::workspace::ColumnId;
 
 pub mod download;
 pub mod filename;
+mod hls;
+mod remux;
 
 use download::{fetch_into, store, DownloadError, DownloadJob, DownloadOutcome};
 use filename::{render_filename, FilenameVars, TemplateError};
@@ -267,6 +269,8 @@ fn run_all(
             if f.via_page {
                 let bytes = ask_page(app, column, PageJob::Fetch(f.url.clone()))?;
                 std::fs::write(part, bytes).map_err(io)?;
+            } else if hls::is_playlist(&job.url) {
+                hls::fetch_into(job, part, &mut on_progress)?;
             } else {
                 fetch_into(job, part, &mut on_progress)?;
             }

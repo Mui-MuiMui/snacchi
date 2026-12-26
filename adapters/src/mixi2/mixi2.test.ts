@@ -72,6 +72,15 @@ describe("resolveAt", () => {
     expect(resolveAt(document, 0, 0)).toEqual({ ok: false, reason: "no_post" });
   });
 
+  it("動画はプレイリストを渡す。再生前の画像と video は 1 つに数える", () => {
+    const base = "https://media.mixi.social/videos/00000000-0000-4000-8000-0000000000ff/v/00000000-0000-4000-8000-000000000005";
+    for (const src of [`src="${base}/playlist.m3u8"`, 'src="blob:https://mixi.social/1"']) {
+      document.body.innerHTML = post(A, "alice", `<div><img src="${base}/preview"><video id="movie" poster="${base}/preview" ${src}></video></div>${picture("01")}`);
+      at("movie");
+      expect(resolveAt(document, 0, 0)).toEqual(fixture("mixi2-video"));
+    }
+  });
+
   it("引用された投稿の画像は混ぜない", () => {
     document.body.innerHTML = post(A, "alice", `${picture("01")}<div><a href="/@bob/posts/${B}">引用</a>${picture("03")}</div>`);
     at("text-alice");
