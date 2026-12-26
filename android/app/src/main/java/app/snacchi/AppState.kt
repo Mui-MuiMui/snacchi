@@ -158,11 +158,11 @@ class AppState(private val app: Application) : HostEvents {
         return true
     }
 
-    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る */
-    fun addColumn(site: SiteId, profileId: String?, newName: String?): Boolean {
+    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL */
+    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null): Boolean {
         if (newName != null && !dispatch(Command.CreateProfile(site, newName))) return false
         val id = profileId ?: workspace.profiles.last().id
-        if (!dispatch(Command.AddColumn(site, id))) return false
+        if (!dispatch(if (address != null) Command.AddWebColumn(address, id) else Command.AddColumn(site, id))) return false
         show(workspace.columns.last().id)
         return true
     }

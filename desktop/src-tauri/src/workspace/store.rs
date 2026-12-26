@@ -102,6 +102,11 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
         if !column_ids.insert(&c.id) {
             return Err(LoadError::Inconsistent("カラム ID が重複しています"));
         }
+        if c.home.is_some() != c.site.home_url().is_none() {
+            return Err(LoadError::Inconsistent(
+                "カラムのサイトと最初の URL が合いません",
+            ));
+        }
         match ws.profiles.iter().find(|p| p.id == c.profile) {
             None => {
                 return Err(LoadError::Inconsistent(
@@ -232,6 +237,12 @@ mod tests {
     }
 
     #[test]
+    fn files_without_web_columns_stay_readable_by_older_versions() {
+        let value = serde_json::to_value(sample()).unwrap();
+        assert!(value["columns"][0].get("home").is_none());
+    }
+
+    #[test]
     fn missing_file_gives_an_empty_workspace() {
         let d = dir("missing");
         assert_eq!(
@@ -291,6 +302,10 @@ mod tests {
         assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
         let mut ws = sample();
         ws.columns.push(ws.columns[0].clone());
+        save(&path, &ws).unwrap();
+        assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
+        let mut ws = sample();
+        ws.columns[0].home = Some("https://example.com/".into());
         save(&path, &ws).unwrap();
         assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
     }

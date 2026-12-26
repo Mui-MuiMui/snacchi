@@ -7,6 +7,7 @@ import app.snacchi.site.Adapter
 import app.snacchi.site.BridgeException
 import app.snacchi.site.PostLink
 import app.snacchi.site.Resolved
+import app.snacchi.site.WebAddress
 import app.snacchi.update.Release
 import app.snacchi.update.Version
 import app.snacchi.workspace.Command
@@ -63,6 +64,17 @@ class SharedFixturesTest {
             val url = c["url"]?.jsonPrimitive?.contentOrNull
             val expected = url?.let { PostLink(site(c["site"]!!.text), it) }
             assertEquals(c["name"]!!.text, expected, PostLink.find(c["text"]!!.text))
+        }
+    }
+
+    @Test fun webAddresses() {
+        for (c in read("web-addresses.json").jsonArray.map { it.jsonObject }) {
+            val got = when (val a = WebAddress.parse(c["text"]!!.text)) {
+                is WebAddress.Web -> null to a.url
+                is WebAddress.Supported -> a.link.site.id to a.link.url
+                WebAddress.Invalid -> null to null
+            }
+            assertEquals(c["name"]!!.text, c["site"]?.text to c["url"]!!.jsonPrimitive.contentOrNull, got)
         }
     }
 

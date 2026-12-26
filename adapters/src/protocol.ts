@@ -1,6 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "pommu" | "chiact";
+// web：利用者が URL を指定したカラム。サイト専用の機能は使わない
+export type SiteId = "x" | "pommu" | "chiact" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }

@@ -1,5 +1,6 @@
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { Profile } from "./bindings/Profile";
 import type { SiteId } from "./bindings/SiteId";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
@@ -7,12 +8,12 @@ export type ColumnKind = "live" | "loading" | "suspended" | "discarded" | "login
 
 const LOGIN_PATH = /\/(login|signin|sign_in|i\/flow\/login)(\/|$|\?)/i;
 
-export function columnKind(status: ColumnStatus | undefined, failed = false): ColumnKind {
+export function columnKind(site: SiteId, status: ColumnStatus | undefined, failed = false): ColumnKind {
   if (failed || status?.load_error) return "failed";
   if (!status) return "loading";
   if (status.lifecycle === "discarded") return "discarded";
   if (status.lifecycle === "suspended") return "suspended";
-  if (isLoggedOut(status)) return "login";
+  if (site !== "web" && isLoggedOut(status)) return "login";
   return status.loading ? "loading" : "live";
 }
 
@@ -29,8 +30,9 @@ function isLoginUrl(url: string): boolean {
   }
 }
 
+/** 暗号化されていない http は、気づけるように残す */
 export function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return url.replace(/^https:\/\//, "").replace(/\/$/, "");
 }
 
 export function refreshLabel(secs: number | null): string | null {
@@ -46,8 +48,20 @@ export function columnLabel(c: Column, profileName: string): string {
   return `${c.site} ${profileName}`;
 }
 
+/** 新着を数えられるサイトか */
+export const countsNew = (site: SiteId): boolean => site !== "web";
+
 /** 通知を選べるか。X 以外は自分では一覧を更新しないので、自動更新がないと新着が分からない */
-export const canNotify = (c: Column): boolean => c.site === "x" || c.auto_refresh_secs !== null;
+export const canNotify = (c: Column): boolean => countsNew(c.site) && (c.site === "x" || c.auto_refresh_secs !== null);
+
+/** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
+export function freeName(base: string, taken: Profile[]): string {
+  const used = new Set(taken.map((p) => p.name.toLowerCase()));
+  const head = base.slice(0, 60); // 名前は 64 文字まで（`apply.rs`）。番号の分を残す
+  let name = head;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${head} ${n}`;
+  return name;
+}
 
 /** 数えているもの。X は、X の「通知」に付く数字をそのまま使う */
 export const countLabel = (site: SiteId): string => (site === "x" ? "通知" : "新着");

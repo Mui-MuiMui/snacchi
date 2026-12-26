@@ -5,7 +5,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countLabel, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countLabel, countsNew, displayUrl, refreshLabel, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -36,7 +36,7 @@ const ZOOM = { min: 50, max: 300, step: 10, default: 100 };
 const CHIP: Partial<Record<ColumnKind, string>> = { suspended: "休止中", discarded: "閉じています", failed: "オフライン", login: "ログイン前" };
 
 export function ColumnFrame({ column, profileName, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
-  const kind = columnKind(status, failed);
+  const kind = columnKind(column.site, status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   const url = status?.url || column.url;
   const auto = refreshLabel(column.auto_refresh_secs);
@@ -50,7 +50,7 @@ export function ColumnFrame({ column, profileName, status, notice, onCloseNotice
     >
       <header className="column-header">
         <div className="column-title" {...titleProps}>
-          <SiteMark site={column.site} size={22} />
+          <SiteMark site={column.site} home={column.home} size={22} />
           <span className="column-name">{profileName}</span>
           {status?.account && <span className="column-account" title="ページにログインしているアカウント">@{status.account}</span>}
           <span className="spacer" />
@@ -82,7 +82,7 @@ export function ColumnFrame({ column, profileName, status, notice, onCloseNotice
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label="読み込み中" />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} onApply={onApply} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -128,7 +128,8 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c: WorkspaceCommand) => void; onClose: () => void }) {
+function ColumnMenu({ column, onApply, onNavigate, onClose }: { column: Column; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+  const { home } = column;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: PointerEvent) => {
@@ -156,9 +157,11 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
           <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
         ))}
       </div>
-      <label className="menu-check">
-        <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
-      </label>
+      {countsNew(column.site) && (
+        <label className="menu-check">
+          <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />通知する
+        </label>
+      )}
       <div className="menu-zoom" role="group" aria-label="拡大率">
         <span>拡大率</span>
         <button type="button" aria-label="縮小" disabled={column.zoom_percent <= ZOOM.min} onClick={() => zoom(-ZOOM.step)}>−</button>
@@ -166,6 +169,7 @@ function ColumnMenu({ column, onApply, onClose }: { column: Column; onApply: (c:
         <button type="button" aria-label="拡大" disabled={column.zoom_percent >= ZOOM.max} onClick={() => zoom(ZOOM.step)}>＋</button>
       </div>
       <hr />
+      {home && <button className="menu-item" type="button" role="menuitem" onClick={() => { onClose(); onNavigate({ type: "open", url: home }); }}>ホーム</button>}
       <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}>このカラムを閉じる</button>
     </div>
   );

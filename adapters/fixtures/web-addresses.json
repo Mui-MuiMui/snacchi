@@ -1,0 +1,22 @@
+[
+  { "name": "そのまま", "text": "https://bsky.app/profile/a?tab=1#top", "url": "https://bsky.app/profile/a?tab=1#top" },
+  { "name": "https:// を省ける", "text": " bsky.app ", "url": "https://bsky.app/" },
+  { "name": "http は https にそろえる", "text": "http://example.com/a", "url": "https://example.com/a" },
+  { "name": "大文字", "text": "HTTPS://Example.COM/A", "url": "https://example.com/A" },
+  { "name": "ポート", "text": "example.com:8443/a", "url": "https://example.com:8443/a" },
+  { "name": "日本語のドメイン", "text": "日本語.jp", "url": "https://xn--wgv71a119e.jp/" },
+  { "name": "下線のあるホスト", "text": "my_site.example.com/a|b", "url": "https://my_site.example.com/a|b" },
+  { "name": "対応サイトは、そのサイトのカラムにする", "text": "x.com/sample?s=20", "site": "x", "url": "https://x.com/sample" },
+  { "name": "対応サイトと同じドメインの、別のページ", "text": "https://ch.dlsite.com/matome/1", "url": "https://ch.dlsite.com/matome/1" },
+  { "name": "似たドメインは対応サイトではない", "text": "https://x.com.example.com/a", "url": "https://x.com.example.com/a" },
+  { "name": "空", "text": "  ", "url": null },
+  { "name": "ただの言葉", "text": "bluesky", "url": null },
+  { "name": "文", "text": "見て https://bsky.app/", "url": null },
+  { "name": "javascript:", "text": "javascript:alert(1)", "url": null },
+  { "name": "file:", "text": "file:///C:/Windows/win.ini", "url": null },
+  { "name": "data:", "text": "data:text/html,hi", "url": null },
+  { "name": "アプリ独自のスキーム", "text": "intent://example.com/#Intent;end", "url": null },
+  { "name": "ユーザー名の付いた URL", "text": "https://bsky.app@evil.example/", "url": null },
+  { "name": "ホストに見える名前の付いた URL", "text": "bsky.app@evil.example/a", "url": null },
+  { "name": "メールアドレス", "text": "mailto:a@example.com", "url": null }
+]

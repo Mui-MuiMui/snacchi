@@ -9,6 +9,7 @@ pub mod scheduler;
 mod site_host;
 pub mod state;
 mod update;
+mod web_address;
 pub mod workspace;
 
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
@@ -65,6 +66,7 @@ pub fn run() {
             commands::shell_clicked,
             commands::open_copied_url,
             commands::open_url,
+            commands::parse_web_address,
             commands::pick_folder,
             commands::get_update,
             commands::start_update,

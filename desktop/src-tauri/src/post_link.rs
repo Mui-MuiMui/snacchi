@@ -29,7 +29,7 @@ pub fn find(text: &str) -> Option<(SiteId, String)> {
         .next()
 }
 
-fn normalize(raw: &str) -> Option<(SiteId, String)> {
+pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
     let url = Url::parse(raw).ok()?;
     if !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
         return None;

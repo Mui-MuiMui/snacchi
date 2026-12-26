@@ -13,13 +13,14 @@ export function watchOpened(win: Window, postOf: (loc: Location) => string | nul
 }
 
 // 画面の真ん中に、ページ全体を覆うものかダイアログが出ているか。URL を変えずに開く画像や投稿欄のため
-export function isCovered(win: Window): boolean {
+// counts: 覆っているものを、上に開いたものとみなすか
+export function isCovered(win: Window, counts: (cover: Element) => boolean = () => true): boolean {
   const hit = win.document.elementFromPoint(win.innerWidth / 2, win.innerHeight / 2);
   if (hit?.closest(OVERLAY)) return true;
   for (let e = hit; e && e !== win.document.body; e = e.parentElement) {
     if (win.getComputedStyle(e).position !== "fixed") continue;
     const r = e.getBoundingClientRect();
-    if (r.width >= win.innerWidth * 0.9 && r.height >= win.innerHeight * 0.9) return true;
+    if (r.width >= win.innerWidth * 0.9 && r.height >= win.innerHeight * 0.9 && counts(e)) return true;
   }
   return false;
 }

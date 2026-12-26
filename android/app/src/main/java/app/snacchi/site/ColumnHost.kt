@@ -249,10 +249,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             allowContentAccess = false
         }
         // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
-        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない
-        if (column.site == SiteId.Chiact) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。URL を指定したサイトも、同じ作りかもしれない
+        if (column.site == SiteId.Chiact || column.site == SiteId.Web) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
-        WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf("https://${column.site.postHost}"))
+        val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
+        WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))
         zoom = PageZoom(w).also { it.set(column.zoomPercent) }
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
@@ -265,6 +266,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     private fun longPressed(w: SiteWebView): Boolean {
+        if (column.site == SiteId.Web) return false // 投稿は読めないので、OS の文字選択に任せる
         // 入力欄では、文字の選択と貼り付けのメニューを残す
         if (w.hitTestResult.type == WebView.HitTestResult.EDIT_TEXT_TYPE) return false
         val (x, y) = w.touchedCss()
@@ -283,7 +285,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     /** true なら、カラムの中では開かない */
-    private fun divert(url: String, byUser: Boolean): Boolean = when (classify(column.site, web?.url, url)) {
+    private fun divert(url: String, byUser: Boolean, newWindow: Boolean = false): Boolean = when (classify(column.site, web?.url, url, newWindow)) {
         LinkTarget.InColumn -> false
         LinkTarget.Block -> true
         LinkTarget.External -> byUser.also { if (it) openOutside(url) }
@@ -441,8 +443,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             catcher.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
-                    if (!divert(url, byUser = true)) navigate(url)
-                    v.post { v.destroy() }
+                    if (!divert(url, byUser = true, newWindow = true)) navigate(url)
+                    main.post { v.destroy() } // 画面に貼っていない View の post は、いつまでも動かない
                     return true
                 }
             }

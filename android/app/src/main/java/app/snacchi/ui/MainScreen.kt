@@ -132,7 +132,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
             Text("開くカラム", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             mine.forEach { c ->
                 Row(Modifier.fillMaxWidth().clickable { app.openChecked(c, link) }.heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    SiteMark(c.site, 36.dp)
+                    SiteMark(c, 36.dp)
                     Column(Modifier.weight(1f)) {
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // 同じアカウントのカラムは名前で見分けられないので、いまのページを添える
@@ -205,7 +205,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
                     DropdownMenu(list, { list = false }) {
                         columns.forEach { c ->
                             val n = app.host(c).state.newItems
-                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) "（$n）" else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c.site, 28.dp) })
+                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) "（$n）" else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c, 28.dp) })
                         }
                     }
                 }
@@ -227,7 +227,7 @@ private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit
         Alignment.Center,
     ) {
         Box(Modifier.size(38.dp).clip(CircleShape).background(p.surface), Alignment.Center) {
-            SiteMark(c.site, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
+            SiteMark(c, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
         }
     }
 }
@@ -248,7 +248,7 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
         Column(Modifier.width(SIDEBAR).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             columns.forEach { c ->
                 IconButton({ app.show(c.id) }, Modifier.size(48.dp)) {
-                    SiteMark(c.site, 40.dp, Modifier.semantics { contentDescription = "${c.site.label} ${app.workspace.profileOf(c)?.name}" }, app.host(c).state.newItems > 0)
+                    SiteMark(c, 40.dp, Modifier.semantics { contentDescription = "${c.site.label} ${app.workspace.profileOf(c)?.name}" }, app.host(c).state.newItems > 0)
                 }
             }
             UpdateProgress(app)
@@ -277,7 +277,7 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                 val host = app.host(c)
                 Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
                     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        SiteMark(c.site, 26.dp)
+                        SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }

@@ -13,6 +13,7 @@ use crate::post_link;
 use crate::site_host;
 use crate::state::AppState;
 use crate::update;
+use crate::web_address::{self, WebAddress};
 use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
 
 fn notify(app: &AppHandle, message: String) {
@@ -134,6 +135,12 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
 #[tauri::command]
 pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
+}
+
+/// カラムの追加で入れた URL を読み取る
+#[tauri::command]
+pub fn parse_web_address(text: String) -> WebAddress {
+    web_address::parse(&text)
 }
 
 /// 起動時の確認の結果。UI が聞き始める前に終わっていることがあるので、取りに来てもらう

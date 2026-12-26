@@ -34,13 +34,20 @@ import app.snacchi.workspace.ZOOM_MAX
 import app.snacchi.workspace.ZOOM_MIN
 import kotlinx.coroutines.delay
 
+@Composable
+fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) =
+    SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
+
+/** URL を指定したカラムは、どれも同じマークにならないように、ホストの頭文字を出す */
+private fun hostInitial(url: String): String = url.substringAfter("://").removePrefix("www.").take(1).uppercase()
+
 /** サイトの丸いアイコン。新着があれば右上に点を付ける */
 @Composable
-fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false, mono: String = site.mono) {
     val p = LocalPalette.current
     Box(modifier.size(size)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(siteColor(site, LocalDark.current)), Alignment.Center) {
-            Text(site.mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+            Text(mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
         }
         if (unread) Box(Modifier.align(Alignment.TopEnd).size(size * 0.36f).clip(CircleShape).background(p.surface).padding(2.dp).clip(CircleShape).background(p.accent))
     }
@@ -155,6 +162,7 @@ fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
 
 @Composable
 fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
+    if (!column.site.countsNew) return
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("新着を通知する", color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
         Switch(column.notify && column.canNotify, onChange, enabled = column.canNotify)
@@ -184,7 +192,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SiteMark(column.site, 36.dp)
+                SiteMark(column, 36.dp)
                 Column(Modifier.weight(1f)) {
                     Text(name, fontWeight = FontWeight.Bold)
                     Text(host.state.url.removePrefix("https://").removeSuffix("/"), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -194,7 +202,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 IconButton({ host.back() }, enabled = host.state.canGoBack) { GlyphIcon(Glyph.Back, "戻る", tint = LocalContentColor.current) }
                 IconButton({ host.forward() }, enabled = host.state.canGoForward) { GlyphIcon(Glyph.Forward, "進む", tint = LocalContentColor.current) }
                 IconButton({ host.reload(); onClose() }) { GlyphIcon(Glyph.Reload, "再読み込み") }
-                TextButton({ host.navigate(column.site.home); onClose() }) { Text("ホーム") }
+                TextButton({ host.navigate(column.homeUrl); onClose() }) { Text("ホーム") }
             }
             HorizontalDivider()
             Text("自動更新", color = LocalPalette.current.textMuted, fontSize = 13.sp)

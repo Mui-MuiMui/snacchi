@@ -6,7 +6,7 @@
 
 | 部分 | 言語 | 役割 |
 |---|---|---|
-| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分。両 OS で同じものを使う |
+| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分と、URL を指定したカラム用（`web`）。両 OS で同じものを使う |
 | `desktop/` | Rust（Tauri v2）＋ TypeScript（React） | Windows 版 |
 | `android/` | Kotlin（Jetpack Compose） | Android 版 |
 
@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/pommu/  src/chiact/
+│   ├─ src/x/  src/pommu/  src/chiact/  src/web/
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js
+│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "pommu" | "chiact";
+export type SiteId = "x" | "pommu" | "chiact" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
@@ -162,6 +162,22 @@ export interface AdapterApi {
   - `account(): string | null`：ページにログインしているアカウント名（ID。`[A-Za-z0-9_-]` だけ）。`column_status` の `account` になる
   - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「ログイン前」を出す根拠にする
   - アプリは読み込みが終わったときと、5 秒ごとの定期処理（休止中は除く）で聞く
+
+### URL を指定したカラム（`web`）
+
+対応サイト以外のページを開くカラム（#83）。`SiteId` に `web` を足し、カラムが最初の URL（`home`）を持つ。サイトごとの決まり（ホスト、投稿とメディアの URL）は空なので、保存やコピーの経路はどこかで間違えても検査で止まる。
+
+- **アダプタ**（`adapters/src/web/`）：投稿は読まず、通信の応答も覗かない。するのは、書きかけと読み進めている途中の見分け、横スクロールと横スワイプの受け渡し、再読み込みの間の写しのための `drawn()` だけ
+- **書きかけの見分け**（`typed.ts`）：`input` を受けた欄を覚え、文字が残っているかを見る。欄の作り（1 行の `input`、`contenteditable`、shadow DOM の中）を問わない。検索の欄は、送ったあとも文字が残るので、打っている間だけ数える。別のホストの枠（iframe）の中は読めないので、触った枠が出ている間は自動更新だけを見送る
+- **上に開いたものの見分け**：画面を覆う `position: fixed` は、後ろに別の中身があるときだけ数える。ページ全体を固定して置く作りのサイトで、更新もスワイプも止まったままにならないように
+- **見分けられないもの**：サイトが閉じて画面から消した投稿欄の中身と、一覧から投稿を開いているかどうか
+- **`newItems()` は 0 を返す**：`null` は「まだ数えられない」なので、アプリが聞き続け、見送った更新がやり直されなくなる
+- **リンク**：いまのページから移るものは、どこへでもカラムの中。新しいウィンドウで開くものは、いまと同じホスト（サブドメインも）ならカラムの中、違えば既定のブラウザ。ポップアップで始まるログインは、ほかのサイトと同じく対象外
+- **安全**：追加できるのは `https` だけ。`javascript:`、`file:`、アプリ独自のスキームへは移らない。IPC は開けない（サイトから届くのは、ほかと同じ横スクロールの幅だけ）。いまのホストは、Windows では URL の行に、Android ではヘッダーにいつも出す（スクロールでツールバーを隠さない）
+- **許可とダウンロード**：Windows は WebView2 の既定（カメラ・マイク・位置情報は、使う前に利用者に聞く。ダウンロードは OS のダウンロードのフォルダ）。Android は既定のまま、どれも断る
+- **家の中の機器のアドレス**：止めない。`https` に限るので、入れて開けるものはわずか。ページの中からの通信は、ふつうのブラウザと同じ扱い
+- URL の読み取りは `web_address.rs`（Android は `WebAddress.kt`）で、`adapters/fixtures/web-addresses.json` で突き合わせる
+- `home` は `web` のカラムだけに書き出す。`web` のカラムもプロファイルもなければ、前の版でも設定を読める。どちらかが残っていると、前の版に戻したときに設定を読めない
 
 ### アプリ側での検査（境界）
 
@@ -221,6 +237,7 @@ pub struct Column {
     pub site: SiteId,
     pub profile: ProfileId,
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
+    pub home: Option<String>,   // 追加するときに指定した URL。`web` だけが持つ
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
@@ -239,6 +256,7 @@ pub struct Settings {
 // 枠の UI からの命令。変更の手段はこれだけ
 pub enum WorkspaceCommand {
     AddColumn { site: SiteId, profile: ProfileId },
+    AddWebColumn { url: String, profile: ProfileId },   // URL を指定したカラム（§3）
     RemoveColumn { id: ColumnId },
     MoveColumn { id: ColumnId, to: usize },
     SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
@@ -271,6 +289,7 @@ impl Workspace {
 | UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
 | UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。複数あれば `choose` を返し、UI が選んだカラムを `open_url(column, url)` に渡す。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
+| UI → Rust | `parse_web_address(text)` | カラムの追加で入れた URL を読み取る（対応サイトの外、対応サイト、開けない） |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
@@ -420,7 +439,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - WebView の持ち主は Activity ではなく `AppState`（アプリと同じ寿命）。折りたたみの開閉や画面の作り直しでも、ページを読み込み直さない
 - 幅 600dp 以上は横並び、未満は 1 カラム。横並びのカラムの幅は、1 本 300dp 以上で画面にちょうど収まる数に割る（Windows 版の `width_px` は使わない）。横並びで最後に触ったカラムを、閉じたときに見せる
 - 画面の作り直しでは、新しい Activity の `onStart` が古いほうの `onStop` より先に来ることがある。表に出ているかは数で数える
-- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact のカラムだけ `setAcceptThirdPartyCookies` をオンにする
+- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact と、URL を指定したカラムだけ `setAcceptThirdPartyCookies` をオンにする
 - パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
 - 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
 - 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
@@ -453,6 +472,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
   - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
   - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+  - `web-addresses.json`：カラムの追加で入れた URL の読み取り
   - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
 - **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
 

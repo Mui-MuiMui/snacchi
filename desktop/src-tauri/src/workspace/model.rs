@@ -9,6 +9,8 @@ pub enum SiteId {
     X,
     Pommu,
     Chiact,
+    /// 利用者が URL を指定したカラム。サイト専用の機能は使わない
+    Web,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -59,6 +61,11 @@ pub struct Column {
     pub profile: ProfileId,
     /// 最後に開いていた URL。破棄後の復元にも使う
     pub url: String,
+    /// 追加するときに指定した URL。`SiteId::Web` だけが持つ。
+    /// ほかのサイトでは書き出さない（この項目を知らない古い版でも、設定を読めるように）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub home: Option<String>,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
     /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
@@ -67,6 +74,13 @@ pub struct Column {
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+}
+
+impl Column {
+    /// カラムを作ったときに最初に開く URL
+    pub fn home_url(&self) -> Option<&str> {
+        self.site.home_url().or(self.home.as_deref())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -123,6 +137,11 @@ pub struct Workspace {
 pub enum WorkspaceCommand {
     AddColumn {
         site: SiteId,
+        profile: ProfileId,
+    },
+    /// `SiteId::Web` のカラムを足す
+    AddWebColumn {
+        url: String,
         profile: ProfileId,
     },
     RemoveColumn {

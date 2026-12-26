@@ -2,7 +2,7 @@ import type { SiteId } from "../bindings/SiteId";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-const SITES: SiteId[] = ["x", "pommu", "chiact"];
+const SITES: SiteId[] = ["x", "pommu", "chiact", "web"];
 
 /** 初回起動（カラムが 1 つもない）。サイトを選ぶと、カラムの追加ダイアログへ進む */
 export function EmptyState({ onPick }: { onPick: (site: SiteId) => void }) {
