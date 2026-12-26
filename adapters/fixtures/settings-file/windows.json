@@ -1,0 +1,52 @@
+{
+  "format": "snacchi-settings",
+  "version": 1,
+  "profiles": [
+    {
+      "id": "p1",
+      "name": "X 本アカ",
+      "site": "x"
+    },
+    {
+      "id": "p2",
+      "name": "Pommu",
+      "site": "pommu"
+    },
+    {
+      "id": "p3",
+      "name": "bsky.app",
+      "site": "web"
+    }
+  ],
+  "columns": [
+    {
+      "profile": "p1",
+      "width_px": 380,
+      "zoom_percent": 100,
+      "auto_refresh_secs": 300,
+      "notify": true
+    },
+    {
+      "profile": "p2",
+      "width_px": 480,
+      "zoom_percent": 125,
+      "auto_refresh_secs": null,
+      "notify": false
+    },
+    {
+      "profile": "p3",
+      "home": "https://bsky.app/",
+      "width_px": 380,
+      "zoom_percent": 100,
+      "auto_refresh_secs": 300,
+      "notify": false
+    }
+  ],
+  "settings": {
+    "windows_save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+    "filename_template": "{account}_{mediaId}",
+    "suspend_after_secs": 300,
+    "discard_after_secs": 1800,
+    "theme": "system"
+  }
+}

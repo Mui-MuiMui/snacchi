@@ -1,0 +1,80 @@
+package app.snacchi.workspace
+
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+private const val FORMAT = "snacchi-settings"
+
+/** 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす） */
+private const val VERSION = 1
+
+/**
+ * 書き出すもの。形は Windows 版の `transfer.rs` と同じで、`adapters/fixtures/settings-file/` で突き合わせる。
+ * ログイン情報と、最後に開いていたページは含めない
+ */
+@Serializable
+data class SettingsFile(
+    /** ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる */
+    val profiles: List<Profile>,
+    val columns: List<FileColumn>,
+    val settings: FileSettings,
+) {
+    fun toJson(): String {
+        val header = mapOf("format" to JsonPrimitive(FORMAT), "version" to JsonPrimitive(VERSION))
+        return WorkspaceJson.encodeToString(JsonObject(header + WorkspaceJson.encodeToJsonElement(serializer(), this).jsonObject))
+    }
+
+    companion object {
+        private val lenient = Json { ignoreUnknownKeys = true }
+
+        fun of(ws: Workspace) = SettingsFile(
+            ws.profiles,
+            ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify) },
+            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme) },
+        )
+
+        /** 形だけを見る。中身の矛盾は `Command.Import` の適用が調べる */
+        fun parse(text: String): SettingsFile = try {
+            val all = lenient.parseToJsonElement(text).jsonObject
+            require(all["format"]?.jsonPrimitive?.content == FORMAT)
+            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")
+            lenient.decodeFromJsonElement(serializer(), all)
+        } catch (e: Exception) {
+            // `SerializationException` は `IllegalArgumentException` の一種
+            if (e is IllegalArgumentException || e is NoSuchElementException) throw WorkspaceException("snacchi の設定ファイルではないか、壊れています")
+            throw e
+        }
+    }
+}
+
+/** サイトはプロファイルで決まる */
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FileColumn(
+    val profile: String,
+    /** `SiteId.Web` だけが持つ */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
+    @SerialName("width_px") val widthPx: Int,
+    @SerialName("zoom_percent") val zoomPercent: Int,
+    @SerialName("auto_refresh_secs") val autoRefreshSecs: Int?,
+    val notify: Boolean,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FileSettings(
+    /** Windows 版だけが書き、Windows 版だけが使う。Android の保存先は、入れ直すと許可が消えるので書き出さない */
+    @SerialName("windows_save_root") @EncodeDefault(EncodeDefault.Mode.NEVER) val windowsSaveRoot: String? = null,
+    @SerialName("filename_template") val filenameTemplate: String,
+    @SerialName("suspend_after_secs") val suspendAfterSecs: Int,
+    @SerialName("discard_after_secs") val discardAfterSecs: Int,
+    val theme: Theme,
+)

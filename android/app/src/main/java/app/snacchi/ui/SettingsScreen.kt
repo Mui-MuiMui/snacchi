@@ -99,8 +99,22 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Section("外観") {
                 Choices(listOf(Theme.Light to "ライト", Theme.Dark to "ダーク", Theme.System to "OS に合わせる"), s.theme) { update(s.copy(theme = it)) }
             }
+            Section("カラムと設定のファイル") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ app.pickExport() }) { Text("書き出す") }
+                    OutlinedButton({ app.pickImport() }) { Text("読み込む") }
+                }
+            }
             Text("snacchi ${BuildConfig.VERSION_NAME}", color = p.textMuted, fontSize = 12.sp)
         }
+    }
+    app.pendingImport?.let { file ->
+        AlertDialog(
+            { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
+            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) onClose() }) { Text("入れ替える") } },
+            dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
+        )
     }
     editing?.let { ProfileDialog(app, it) { editing = null } }
 }

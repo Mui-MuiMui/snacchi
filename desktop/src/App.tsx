@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
+import type { SettingsFile } from "./bindings/SettingsFile";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
@@ -15,7 +16,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; file: SettingsFile } | null;
 
 export function App() {
   const shell = useShell();
@@ -67,6 +68,18 @@ export function App() {
     setDialog(null);
     void getBackend().then((b) => b.openUrl(column, url));
   }, []);
+
+  const importFile = useCallback(async (file: SettingsFile) => {
+    setDialog(null);
+    await apply({ type: "import", file });
+    setSettingsOpen(false);
+  }, [apply]);
+  const pickImport = async () => {
+    const file = await (await getBackend()).pickSettingsFile();
+    if (!file) return;
+    if (workspace?.columns.length) setDialog({ kind: "import", file });
+    else await importFile(file);
+  };
 
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
@@ -122,9 +135,12 @@ export function App() {
         onSettings={() => setSettingsOpen((o) => !o)}
       />
       <div className="main">
-        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
         {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
+        {(settingsOpen || columns.length === 0) && shell.globalNotice && (
+          <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
+        )}
         {!settingsOpen && columns.length > 0 && (
           <BottomBar scroller={scroller} columnCount={columns.length} suspendedCount={suspended} notice={shell.globalNotice} />
         )}
@@ -140,6 +156,12 @@ export function App() {
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "import" && (
+        <ConfirmDialog
+          title="カラムと設定を入れ替えますか？" text={`今の ${columns.length} カラムを閉じて、ファイルの ${dialog.file.columns.length} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
+          onConfirm={() => void importFile(dialog.file)} onClose={() => setDialog(null)}
+        />
       )}
       {updateDialog?.type === "available" && updateDialog.ask && (
         <ConfirmDialog title={`新しい版 ${updateDialog.version}`} text="更新すると、アプリを開き直します。" action="更新する" later={{ label: "あとで", onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />

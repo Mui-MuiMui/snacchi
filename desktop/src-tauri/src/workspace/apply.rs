@@ -1,12 +1,14 @@
 //! `Workspace::apply`：命令を検査してから適用し、起きた変更を返す。
 //! 失敗したときはワークスペースを変えない（検査をすべて済ませてから書き換える）。
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 use ts_rs::TS;
 
 use super::{
-    clamp_column_width, clamp_zoom, Column, ColumnId, Profile, ProfileId, Settings, SiteId,
-    Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+    clamp_column_width, clamp_zoom, Column, ColumnId, Profile, ProfileId, Settings, SettingsFile,
+    SiteId, Workspace, WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::media::filename::{validate_template, TemplateError};
 use crate::web_address::{self, WebAddress};
@@ -62,6 +64,8 @@ pub enum WorkspaceError {
     InvalidProfileName,
     #[error("同じ名前のプロファイルがあります")]
     DuplicateProfileName,
+    #[error("プロファイル ID が重複しています")]
+    DuplicateProfileId,
     #[error("移動先が範囲外です")]
     MoveOutOfRange,
     #[error("自動更新の間隔は 1 秒以上にしてください")]
@@ -159,6 +163,7 @@ impl Workspace {
                 self.settings = settings.clone();
                 Ok(vec![Change::SettingsUpdated { settings }])
             }
+            WorkspaceCommand::Import { file } => self.import(file),
         }
     }
 
@@ -180,11 +185,7 @@ impl Workspace {
         profile: ProfileId,
         home: Option<String>,
     ) -> Result<Vec<Change>, WorkspaceError> {
-        let url = match (site.home_url(), &home) {
-            (Some(url), None) => url.to_string(),
-            (None, Some(url)) => url.clone(),
-            _ => return Err(WorkspaceError::InvalidAddress),
-        };
+        let url = first_url(site, home.as_deref())?;
         let p = &self.profiles[self.profile_index(&profile)?];
         if p.site != site {
             return Err(WorkspaceError::ProfileSiteMismatch);
@@ -203,6 +204,99 @@ impl Workspace {
         let index = self.columns.len() as u32;
         self.columns.push(column.clone());
         Ok(vec![Change::ColumnAdded { column, index }])
+    }
+
+    fn import(&mut self, file: SettingsFile) -> Result<Vec<Change>, WorkspaceError> {
+        let mut next = Workspace {
+            columns: vec![],
+            ..self.clone()
+        };
+        let mut changes: Vec<Change> = self
+            .columns
+            .iter()
+            .map(|c| Change::ColumnRemoved { id: c.id.clone() })
+            .collect();
+
+        // ファイルの中の ID → この端末のプロファイル。サイトと名前が同じなら、今のログインをそのまま使う
+        let mut profiles: HashMap<ProfileId, Profile> = HashMap::new();
+        let mut listed = Workspace::default();
+        for p in file.profiles {
+            let name = listed.checked_profile_name(p.site, &p.name, None)?;
+            let known = self.profiles.iter().find(|here| {
+                here.site == p.site && here.name.to_lowercase() == name.to_lowercase()
+            });
+            let profile = match known {
+                Some(here) => here.clone(),
+                None => {
+                    let profile = Profile {
+                        id: ProfileId(next.next_profile_id()),
+                        name,
+                        site: p.site,
+                    };
+                    next.profiles.push(profile.clone());
+                    changes.push(Change::ProfileAdded {
+                        profile: profile.clone(),
+                    });
+                    profile
+                }
+            };
+            listed.profiles.push(profile.clone());
+            if profiles.insert(p.id, profile).is_some() {
+                return Err(WorkspaceError::DuplicateProfileId);
+            }
+        }
+
+        for (index, c) in file.columns.into_iter().enumerate() {
+            let profile = profiles
+                .get(&c.profile)
+                .ok_or(WorkspaceError::ProfileNotFound)?;
+            // 対応サイトが増えたあとに、前の版で書き出した URL のカラムも読めるように、対応サイトの URL も受け取る
+            let home = match c.home.as_deref().map(web_address::parse) {
+                None => None,
+                Some(WebAddress::Web { url, .. } | WebAddress::Supported { url, .. }) => Some(url),
+                Some(WebAddress::Invalid) => return Err(WorkspaceError::InvalidAddress),
+            };
+            let url = first_url(profile.site, home.as_deref())?;
+            if c.auto_refresh_secs == Some(0) {
+                return Err(WorkspaceError::InvalidRefreshInterval);
+            }
+            // 閉じるカラムの ID は使い回さない。WebView と通知が、前のカラムのものと混ざらないように
+            let used = self.columns.iter().chain(&next.columns);
+            let column = Column {
+                id: ColumnId(next_id("c", used.map(|c| c.id.0.as_str()))),
+                site: profile.site,
+                profile: profile.id.clone(),
+                url,
+                home,
+                width_px: clamp_column_width(c.width_px),
+                zoom_percent: clamp_zoom(c.zoom_percent),
+                auto_refresh_secs: c.auto_refresh_secs,
+                notify: c.notify,
+            };
+            next.columns.push(column.clone());
+            changes.push(Change::ColumnAdded {
+                column,
+                index: index as u32,
+            });
+        }
+
+        let s = file.settings;
+        let settings = Settings {
+            save_root: s
+                .windows_save_root
+                .unwrap_or_else(|| self.settings.save_root.clone()),
+            filename_template: s.filename_template,
+            suspend_after_secs: s.suspend_after_secs,
+            discard_after_secs: s.discard_after_secs,
+            theme: s.theme,
+        };
+        validate_settings(&settings)?;
+        if self.settings != settings {
+            next.settings = settings.clone();
+            changes.push(Change::SettingsUpdated { settings });
+        }
+        *self = next;
+        Ok(changes)
     }
 
     fn column_index(&self, id: &ColumnId) -> Result<usize, WorkspaceError> {
@@ -255,6 +349,14 @@ impl Workspace {
             return Err(WorkspaceError::DuplicateProfileName);
         }
         Ok(name.to_string())
+    }
+}
+
+/// カラムが最初に開く URL。`home` は `SiteId::Web` だけが持つ
+fn first_url(site: SiteId, home: Option<&str>) -> Result<String, WorkspaceError> {
+    match (site.home_url(), home) {
+        (Some(url), None) | (None, Some(url)) => Ok(url.to_string()),
+        _ => Err(WorkspaceError::InvalidAddress),
     }
 }
 

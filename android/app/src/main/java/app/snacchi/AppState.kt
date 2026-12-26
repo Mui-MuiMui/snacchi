@@ -36,14 +36,32 @@ import app.snacchi.site.Resolved
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
 import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Executors
+
+/** 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする */
+private const val MAX_SETTINGS_FILE_BYTES = 1024 * 1024
+
+private fun InputStream.readAtMost(max: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < max) {
+        val n = read(buffer)
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
 
 class SnacchiApp : Application() {
     lateinit var state: AppState
@@ -98,6 +116,9 @@ class AppState(private val app: Application) : HostEvents {
     var fullscreen by mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
+
+    /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
+    var pendingImport by mutableStateOf<SettingsFile?>(null)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -154,7 +175,7 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
-        if (cmd is Command.UpdateSettings) applyTheme()
+        if (cmd is Command.UpdateSettings || cmd is Command.Import) applyTheme()
         return true
     }
 
@@ -289,6 +310,33 @@ class AppState(private val app: Application) : HostEvents {
         if (folder != null) resolver.takePersistableUriPermission(folder, flags)
         resolver.persistedUriPermissions.filter { it.uri != folder }.forEach { resolver.releasePersistableUriPermission(it.uri, flags) }
         dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
+    }
+
+    fun pickExport() = screen?.pickExport()
+
+    fun pickImport() = screen?.pickImport()
+
+    fun exportSettings(to: Uri) {
+        val json = SettingsFile.of(workspace).toJson()
+        writer.execute {
+            val saved = runCatching { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(json.toByteArray()) } }
+            main.post { message = if (saved.isSuccess) "書き出しました" else "書き出せませんでした" }
+        }
+    }
+
+    /** 選んだファイルを読む。今のカラムがあれば、入れ替える前に確かめる */
+    fun readSettingsFile(from: Uri) {
+        writer.execute {
+            val file = runCatching {
+                val bytes = (app.contentResolver.openInputStream(from) ?: throw IOException()).use { it.readAtMost(MAX_SETTINGS_FILE_BYTES) }
+                SettingsFile.parse(bytes.decodeToString())
+            }
+            main.post {
+                file.mapCatching { workspace.apply(Command.Import(it)); it }
+                    .onSuccess { if (workspace.columns.isEmpty()) dispatch(Command.Import(it)) else pendingImport = it }
+                    .onFailure { message = "読み込めませんでした：" + ((it as? WorkspaceException)?.message ?: "ファイルを開けません") }
+            }
+        }
     }
 
     fun closeFullscreen() {

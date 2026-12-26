@@ -79,12 +79,6 @@ fun MainScreen(app: AppState) {
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
         }
-        app.message?.let { text ->
-            Snackbar(
-                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
-                action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) },
-            )
-        }
     }
 
     columns.find { it.id == menu }?.let { c ->
@@ -115,6 +109,15 @@ fun MainScreen(app: AppState) {
     }
     UpdateDialogs(app, busy = adding || settings || menu != null)
     if (settings) SettingsScreen(app) { settings = false }
+    // 設定の中で起きたことも見えるように、設定より後に描く
+    Box(Modifier.fillMaxSize()) {
+        app.message?.let { text ->
+            Snackbar(
+                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
+                action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) },
+            )
+        }
+    }
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
         AndroidView({ view }, Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
@@ -149,6 +152,7 @@ private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSiz
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 48.dp) } }
     Button(onAdd) { Text("カラムを追加") }
     // カラムが無いとメニューも無いので、ここに出す
+    TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))
     UpdateProgress(app)
 }
