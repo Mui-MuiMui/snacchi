@@ -5,6 +5,7 @@
   { "name": "大文字", "text": "HTTPS://Example.COM/A", "url": "https://example.com/A" },
   { "name": "ポート", "text": "example.com:8443/a", "url": "https://example.com:8443/a" },
   { "name": "日本語のドメイン", "text": "日本語.jp", "url": "https://xn--wgv71a119e.jp/" },
+  { "name": "下線のあるホスト", "text": "my_site.example.com/a|b", "url": "https://my_site.example.com/a|b" },
   { "name": "対応サイトは、そのサイトのカラムにする", "text": "x.com/sample?s=20", "site": "x", "url": "https://x.com/sample" },
   { "name": "対応サイトと同じドメインの、別のページ", "text": "https://ch.dlsite.com/matome/1", "url": "https://ch.dlsite.com/matome/1" },
   { "name": "似たドメインは対応サイトではない", "text": "https://x.com.example.com/a", "url": "https://x.com.example.com/a" },

@@ -2,7 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { drawn } from "../common/drawn";
 import { isCovered } from "../common/opened";
-import { isWriting } from "../common/refresh";
+import { isShown } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { handOverWheel } from "../common/wheel";
 import { Typed } from "./typed";
@@ -15,20 +15,32 @@ export function install(win: Window & typeof globalThis): void {
   if (w.__snacchi) return;
   const doc = win.document;
   const typed = new Typed(win);
-  const hasDraft = (): boolean => typed.hasDraft() || isWriting(doc);
-  const covered = (): boolean => isCovered(win);
-  const columnsMoving = handOverWheel(win, () => false);
+  const covered = (): boolean => isCovered(win, hasPageBehind);
+  const columnsMoving = handOverWheel(win, () => false, covered);
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
     resolveAt: () => ({ ok: false, reason: "unsupported_page" }),
     newItems: () => 0, // null だと「まだ数えられない」になり、アプリが聞き続けて、見送った更新がやり直されない
-    refresh: () => (hasDraft() || typed.mayHaveDraft() || covered() || isReading(win) ? "busy" : "reload"),
-    hasDraft,
+    refresh: () => (typed.mayHaveDraft() || covered() || isReading(win) ? "busy" : "reload"),
+    hasDraft: () => typed.hasDraft(),
     swipeFree: (x, y) => swipeFree(doc, x, y, covered()),
     columnsMoving,
     drawn: () => drawn(win),
   };
+}
+
+// 画面を覆うものの後ろに、別の中身があるか。なければ、覆っているのではなく、ページ全体を固定して置く作り
+function hasPageBehind(cover: Element): boolean {
+  const { innerWidth: w, innerHeight: h } = cover.ownerDocument.defaultView!;
+  for (let e = cover; e.parentElement; e = e.parentElement) {
+    for (const s of Array.from(e.parentElement.children)) {
+      if (s === e || !(s instanceof HTMLElement) || !isShown(s) || !s.textContent?.trim()) continue;
+      const r = s.getBoundingClientRect();
+      if (r.width * r.height >= (w * h) / 2) return true;
+    }
+  }
+  return false;
 }
 
 // 下へ読み進めているか。ページ全体ではなく、中の箱を送る作りのサイトもある

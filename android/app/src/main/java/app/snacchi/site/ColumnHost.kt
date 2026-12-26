@@ -444,7 +444,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
                 override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
                     if (!divert(url, byUser = true, newWindow = true)) navigate(url)
-                    v.post { v.destroy() }
+                    main.post { v.destroy() } // 画面に貼っていない View の post は、いつまでも動かない
                     return true
                 }
             }

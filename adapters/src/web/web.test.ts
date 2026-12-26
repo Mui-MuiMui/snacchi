@@ -83,6 +83,36 @@ describe("URL を指定したカラムのアダプタ", () => {
     expect(api.refresh()).toBe("reload");
   });
 
+  it("選択肢を選んだだけなら、書きかけではない", () => {
+    const el = show(`<select id="t"><option>新しい順</option></select>`);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(api.refresh()).toBe("reload");
+  });
+
+  it("最初から文字の入っている欄は、書きかけではない", () => {
+    show(`<textarea id="t">&lt;iframe src="…"&gt;</textarea>`);
+    expect(api.refresh()).toBe("reload");
+  });
+
+  it("枠から枠へ直に移って blur が届かなくても、更新しない", () => {
+    const el = show(`<iframe id="t"></iframe>`);
+    vi.spyOn(document, "activeElement", "get").mockReturnValue(el);
+    expect(api.refresh()).toBe("busy");
+    vi.restoreAllMocks();
+  });
+
+  it("ページ全体を固定して置く作りなら更新する。その上に開いた画像は見分ける", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
+    const root = show(`<div id="t" style="position: fixed">一覧</div>`);
+    expect(api.refresh()).toBe("reload");
+    expect(api.swipeFree(1, 1)).toBe(true);
+    root.insertAdjacentHTML("afterend", `<div style="position: fixed"><img></div>`);
+    document.elementFromPoint = () => document.body.lastElementChild;
+    expect(api.refresh()).toBe("busy");
+    expect(api.swipeFree(1, 1)).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it("中を読めない枠に触ったら更新しない。書きかけがあるとは言わない", () => {
     const el = show(`<iframe id="t"></iframe>`);
     vi.spyOn(document, "activeElement", "get").mockReturnValue(el);

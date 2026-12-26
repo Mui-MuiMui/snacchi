@@ -139,7 +139,7 @@ private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): S
 
 /** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
 fun Workspace.freeName(site: SiteId, base: String): String =
-    generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }
+    generateSequence(1) { it + 1 }.map { base.take(MAX_PROFILE_NAME - 4) + if (it == 1) "" else " $it" }
         .first { name -> profiles.none { it.site == site && it.name.equals(name, ignoreCase = true) } }
 
 private fun nextNumber(ids: List<String>, prefix: String): Int =

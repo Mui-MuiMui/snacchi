@@ -71,6 +71,8 @@ class CoreTest {
             assertEquals(u, LinkTarget.InColumn, web(u, false))
             assertEquals(u, LinkTarget.External, web(u, true))
         }
+        for (u in listOf("https://my_site.example.com/", "https://example.com/a|b", "https://example.com/files/[2024]")) assertEquals(u, LinkTarget.InColumn, web(u, false))
+        assertEquals(LinkTarget.External, web("https://example.com@other.example/", true))
         assertEquals(LinkTarget.External, web("https://example.com/", true, current = null))
         assertEquals(LinkTarget.Block, web("intent://a#Intent;end", false))
     }
@@ -87,6 +89,7 @@ class CoreTest {
         rejected { w.copy(columns = listOf(c.copy(home = null))).checked() }
         assertEquals("a 2", w.freeName(SiteId.Web, "A").lowercase())
         assertEquals("b", w.freeName(SiteId.Web, "b"))
+        w.apply(Command.CreateProfile(SiteId.Web, w.freeName(SiteId.Web, "a".repeat(63) + ".example.com")))
     }
 
     @Test fun postPages() {

@@ -57,8 +57,9 @@ export const canNotify = (c: Column): boolean => countsNew(c.site) && (c.site ==
 /** 同じサイトのプロファイルと重ならない名前。重なるときは番号を付ける */
 export function freeName(base: string, taken: Profile[]): string {
   const used = new Set(taken.map((p) => p.name.toLowerCase()));
-  let name = base;
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+  const head = base.slice(0, 60); // 名前は 64 文字まで（`apply.rs`）。番号の分を残す
+  let name = head;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${head} ${n}`;
   return name;
 }
 

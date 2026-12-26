@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Profile } from "../bindings/Profile";
 import type { SiteId } from "../bindings/SiteId";
 import { freeName } from "../columnView";
@@ -47,15 +47,20 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
     setSite(s);
     setPicked(firstProfile(profiles, s));
   };
+  const reading = useRef(false);
   const web = site === "web";
   const canSubmit = web ? address.trim() !== "" : choice !== NEW || name.trim() !== "";
   const submit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || reading.current) return;
     const profile = (fallback: string) => (choice === NEW ? { newProfileName: name.trim() || freeName(fallback, mine) } : { profile: choice });
     if (!web) return onSubmit({ site, ...profile("") });
-    const read = await (await getBackend()).parseWebAddress(address);
+    reading.current = true;
+    const read = await (await getBackend()).parseWebAddress(address).finally(() => (reading.current = false));
     if (read.type === "invalid") setBadAddress(true);
-    else if (read.type === "supported") onSupported(read.site, read.url);
+    else if (read.type === "supported") {
+      pickSite(read.site);
+      onSupported(read.site, read.url);
+    }
     else onSubmit({ site, address: read.url, ...profile(read.host) });
   };
 

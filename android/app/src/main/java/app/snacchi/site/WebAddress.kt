@@ -15,6 +15,7 @@ sealed interface WebAddress {
 
     companion object {
         private val SCHEME = Regex("^([^/?#]*)://", RegexOption.IGNORE_CASE)
+        private val HOST = Regex("[a-z0-9._-]+")
         private val PARTS = Regex("([^/?#:@]+)(:\\d{1,5})?((?:/[^?#]*)?)((?:[?#].*)?)")
 
         /** `https://` は省ける。`http://` は https にそろえる。ほかのスキームと、URL に見えないものは受け取らない */
@@ -27,11 +28,11 @@ sealed interface WebAddress {
             val (rawHost, port, path, tail) = PARTS.matchEntire(t.substring(scheme?.value?.length ?: 0))?.destructured ?: return Invalid
             if ((port.drop(1).toIntOrNull() ?: 0) > 65535) return Invalid
             val host = try {
-                IDN.toASCII(rawHost, IDN.USE_STD3_ASCII_RULES).lowercase()
+                IDN.toASCII(rawHost).lowercase()
             } catch (_: IllegalArgumentException) {
                 return Invalid
             }
-            if ('.' !in host) return Invalid
+            if ('.' !in host || !host.matches(HOST)) return Invalid
             val url = "https://$host${port.takeIf { it != ":443" }.orEmpty()}${path.ifEmpty { "/" }}$tail"
             return PostLink.normalize(url)?.let(::Supported) ?: Web(url, host)
         }

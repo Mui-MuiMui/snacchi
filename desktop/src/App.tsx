@@ -131,7 +131,7 @@ export function App() {
       </div>
       {dialog?.kind === "add" && (
         <AddColumnDialog
-          key={dialog.url} profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
+          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
           onSupported={(site, url) => setDialog({ kind: "add", site, url })} onClose={() => setDialog(null)}
         />
       )}
