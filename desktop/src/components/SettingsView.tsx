@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Profile } from "../bindings/Profile";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
+import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { profileMono } from "../columnView";
@@ -11,7 +12,13 @@ import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-type Props = { workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void; onClose: () => void };
+type Props = {
+  workspace: Workspace;
+  update: UpdateState;
+  onApply: (cmd: WorkspaceCommand) => void;
+  onUpdate: () => void;
+  onClose: () => void;
+};
 
 const VARS = ["{site}", "{account}", "{postId}", "{mediaId}", "{n}", "{date}"];
 const SAMPLE: Record<string, string> = { "{site}": "x", "{account}": "hobby_acct", "{postId}": "1790001", "{mediaId}": "F9xQ2aBc", "{n}": "1", "{date}": "20261220" };
@@ -24,7 +31,7 @@ const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) =
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? `${secs / 3600} 時間` : secs % 60 === 0 ? `${secs / 60} 分` : `${secs} 秒`);
 
 /** 設定。カラムの場所に全面で出すので、サイトのページは隠す */
-export function SettingsView({ workspace, onApply, onClose }: Props) {
+export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, onClose }: Props) {
   useOverlay(true);
   const s = workspace.settings;
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
@@ -43,6 +50,12 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
     <main className="settings" aria-label="設定">
       <div className="settings-head">
         <h1>設定</h1>
+        {appUpdate.type === "downloading" ? (
+          <span className="hint">更新中 {appUpdate.percent}%</span>
+        ) : (
+          appUpdate.type !== "none" && <button type="button" className="primary" onClick={onUpdate}>アプリを {appUpdate.version} に更新</button>
+        )}
+        <span className="spacer" />
         <button type="button" className="secondary" onClick={onClose}>閉じる</button>
       </div>
       <div className="settings-grid">

@@ -4,7 +4,7 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
 import type { UpdateState } from "../bindings/UpdateState";
 import { countLabel, profileMono } from "../columnView";
-import { IconPaste, IconPlus, IconSettings, IconUpdate } from "./Icons";
+import { IconPaste, IconPlus, IconSettings } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
 type Props = {
@@ -17,10 +17,11 @@ type Props = {
   onAdd: () => void;
   onOpenCopied: () => void;
   onSettings: () => void;
-  onUpdate: () => void;
 };
 
-export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJump, onAdd, onOpenCopied, onSettings, onUpdate }: Props) {
+export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJump, onAdd, onOpenCopied, onSettings }: Props) {
+  const offered = update.type !== "none" && update.type !== "downloading";
+  const settingsLabel = offered ? "設定（アプリの更新あり）" : "設定";
   const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
   return (
     <nav className="sidebar" aria-label="カラム一覧">
@@ -40,21 +41,14 @@ export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJ
         })}
       </ul>
       <div className="sidebar-actions">
-        {update.type !== "none" && <UpdateButton update={update} onClick={onUpdate} />}
+        {update.type === "downloading" && <div className="sidebar-progress">更新中<br />{update.percent}%</div>}
         <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label="カラムを追加" title="カラムを追加"><IconPlus /></button>
         <button className="sidebar-button" type="button" onClick={onOpenCopied} aria-label="コピーした URL を開く" title="コピーした URL を開く"><IconPaste /></button>
-        <button className="sidebar-button" type="button" onClick={onSettings} aria-label="設定" aria-pressed={settingsOpen} title="設定"><IconSettings /></button>
+        <button className="sidebar-button" type="button" onClick={onSettings} aria-label={settingsLabel} aria-pressed={settingsOpen} title={settingsLabel}>
+          <IconSettings />
+          {offered && <span className="sidebar-dot" aria-hidden="true" />}
+        </button>
       </div>
     </nav>
-  );
-}
-
-function UpdateButton({ update, onClick }: { update: Exclude<UpdateState, { type: "none" }>; onClick: () => void }) {
-  const busy = update.type === "downloading";
-  const label = `${update.version} に更新`;
-  return (
-    <button className="sidebar-button" type="button" onClick={onClick} disabled={busy} aria-label={label} title={label}>
-      {busy ? <span className="sidebar-percent">{update.percent}%</span> : <><IconUpdate /><span className="sidebar-dot" aria-hidden="true" /></>}
-    </button>
   );
 }

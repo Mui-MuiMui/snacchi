@@ -20,7 +20,6 @@ enum class Glyph(path: String, width: Float = 1.6f) {
     Back("M10 3L5 8l5 5"),
     Forward("M6 3l5 5-5 5"),
     Reload("M13 8a5 5 0 1 1-1.600-3.700M13 2.500v3h-3"),
-    Update("M8 2.5v7M5 6.8l3 3 3-3M3 13h10"),
     Close("M4 4l8 8M12 4l-8 8"),
     Check("M3 8.500l3.200 3L13 4.500"),
     Warn("M8 5v4M8 11.200v.2M8 1.800l6.300 11.700H1.700z"),
