@@ -6,7 +6,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countLabel, displayUrl, notifyLabel, refreshLabel, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countLabel, displayUrl, notifyLabel, refreshLabel, startPageHint, type ColumnKind } from "../columnView";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
@@ -88,7 +88,7 @@ export function ColumnFrame({ column, profileName, active, onActivate, otherSets
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label="読み込み中" />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} url={url} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -134,8 +134,12 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, otherSets, onApply, onNavigate, onClose }: { column: Column; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
-  const { home } = column;
+function ColumnMenu({ column, url, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+  const { start_url: start } = column;
+  const home = start ?? column.home;
+  const startsHere = start !== undefined && displayUrl(start) === displayUrl(url);
+  const startHint = startPageHint(column.site, url);
+  const setStart = (page: string | null) => onApply({ type: "set_start_page", id: column.id, url: page });
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: PointerEvent) => {
@@ -174,6 +178,16 @@ function ColumnMenu({ column, otherSets, onApply, onNavigate, onClose }: { colum
         <button type="button" aria-label="100% に戻す" onClick={() => zoom(100 - column.zoom_percent)}>{column.zoom_percent}%</button>
         <button type="button" aria-label="拡大" disabled={column.zoom_percent >= ZOOM.max} onClick={() => zoom(ZOOM.step)}>＋</button>
       </div>
+      <hr />
+      <div className="menu-label">最初に開くページ</div>
+      {start && (
+        <div className="menu-start">
+          <span title={start}>{displayUrl(start)}</span>
+          <button type="button" role="menuitem" aria-label="最初に開くページの指定を解除" onClick={() => setStart(null)}>解除</button>
+        </div>
+      )}
+      {!startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>このページを最初に開く</button>}
+      {startHint && <div className="menu-hint">{startHint}</div>}
       {otherSets.length > 0 && (
         <>
           <hr />

@@ -9,7 +9,11 @@ export type FileColumn = { profile: ProfileId,
 /**
  * `SiteId::Web` だけが持つ
  */
-home?: string, width_px: number, zoom_percent: number, auto_refresh_secs: number | null, notify: boolean, 
+home?: string, 
+/**
+ * 利用者が選んだ、最初に開くページ
+ */
+start_url?: string, width_px: number, zoom_percent: number, auto_refresh_secs: number | null, notify: boolean, 
 /**
  * セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる
  */

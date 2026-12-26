@@ -21,6 +21,7 @@ import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.WorkspaceJson
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.checked
+import app.snacchi.workspace.startPage
 import app.snacchi.workspace.toFile
 import app.snacchi.workspace.workspaceFrom
 import java.io.File
@@ -96,6 +97,13 @@ class SharedFixturesTest {
             assertEquals(s.id, c.list("post_hosts"), listOf(s.postHost).filter { it.isNotEmpty() })
             assertEquals(s.id, c.list("media_hosts"), s.mediaHosts)
             assertEquals(s.id, c.list("media_redirect_hosts"), s.mediaRedirectHosts)
+        }
+    }
+
+    @Test fun startPages() {
+        for (c in read("start-pages.json").jsonArray.map { it.jsonObject }) {
+            val got = runCatching { startPage(site(c["site"]!!.text), c["url"]!!.text) }.getOrNull()
+            assertEquals(c["name"]!!.text, c["saved"]!!.jsonPrimitive.contentOrNull, got)
         }
     }
 

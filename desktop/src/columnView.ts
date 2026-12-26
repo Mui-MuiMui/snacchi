@@ -52,6 +52,18 @@ export function columnLabel(c: Column, profileName: string): string {
   return `${c.site} ${profileName}`;
 }
 
+/** ホームの上のタブ（おすすめ、固定したリストなど）を変えても、URL が変わらないサイト */
+const HOME_TABS: Partial<Record<SiteId, { home: RegExp; hint: string }>> = {
+  x: { home: /^https:\/\/x\.com\/(home\/?)?$/, hint: "ホーム上部で選んだタブは記憶できません。リストは、X のメニューの「リスト」から開いてください" },
+  bluesky: { home: /^https:\/\/bsky\.app\/?$/, hint: "ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください" },
+};
+
+/** 最初に開くページを選ぶところに添える説明。`url` はいまのページ */
+export function startPageHint(site: SiteId, url: string): string | null {
+  const tabs = HOME_TABS[site];
+  return tabs?.home.test(url.replace(/[?#].*$/, "")) ? tabs.hint : null;
+}
+
 /** 新着を数えられないサイトの、通知の項目。`null` なら項目を出さない */
 const NO_NOTIFY: Partial<Record<SiteId, string | null>> = { web: null, mixi2: "通知（mixi2 では使えません）" };
 

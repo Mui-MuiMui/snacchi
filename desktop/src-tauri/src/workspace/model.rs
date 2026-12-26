@@ -76,6 +76,11 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub home: Option<String>,
+    /// 起動したときと「ホーム」で開くページ。利用者が選んだときだけ持つ。
+    /// `home` を使い回さない。0.3.0 は、`SiteId::Web` でないカラムに `home` があると、設定全体を読めない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_url: Option<String>,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
     /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
@@ -94,9 +99,12 @@ pub struct Column {
 }
 
 impl Column {
-    /// カラムを作ったときに最初に開く URL
+    /// 「ホーム」で開く URL
     pub fn home_url(&self) -> Option<&str> {
-        self.site.home_url().or(self.home.as_deref())
+        self.start_url
+            .as_deref()
+            .or(self.site.home_url())
+            .or(self.home.as_deref())
     }
 }
 
@@ -288,6 +296,11 @@ pub enum WorkspaceCommand {
     SetNotify {
         id: ColumnId,
         on: bool,
+    },
+    /// `url` を、起動したときと「ホーム」で開くページにする。`None` なら指定をやめる
+    SetStartPage {
+        id: ColumnId,
+        url: Option<String>,
     },
     /// 別のセットの最後に移す
     MoveColumnToSet {

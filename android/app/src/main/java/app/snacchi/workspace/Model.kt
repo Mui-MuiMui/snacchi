@@ -99,6 +99,8 @@ data class Column(
     val url: String,
     /** 追加するときに指定した URL。`SiteId.Web` だけが持つ。ほかのサイトでは書き出さない（この項目を知らない古い版でも、設定を読めるように） */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
+    /** 起動したときと「ホーム」で開くページ。利用者が選んだときだけ持つ。`home` を使い回さない理由は `model.rs` */
+    @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
@@ -109,8 +111,8 @@ data class Column(
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 ) {
-    /** カラムを作ったときに最初に開く URL */
-    val homeUrl: String get() = site.home ?: home.orEmpty()
+    /** 「ホーム」で開く URL */
+    val homeUrl: String get() = startUrl ?: site.home ?: home.orEmpty()
 
     val canNotify: Boolean get() = site.countsNew && (site.countsOwnUnread || autoRefreshSecs != null)
 

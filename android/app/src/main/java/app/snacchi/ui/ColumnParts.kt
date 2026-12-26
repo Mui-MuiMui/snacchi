@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
+import app.snacchi.site.PostLink
+import app.snacchi.site.isLoginPage
 import app.snacchi.site.outsideHost
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
@@ -187,6 +189,35 @@ fun ZoomRow(column: Column, onChange: (Int) -> Unit) {
     }
 }
 
+private fun shortUrl(url: String) = url.removePrefix("https://").removeSuffix("/")
+
+/** ホームの上のタブ（おすすめ、固定したリストなど）を変えても URL が変わらないサイトで、ホームにいるときの説明 */
+private fun startPageHint(site: SiteId, url: String): String? {
+    val page = shortUrl(url.substringBefore('?').substringBefore('#'))
+    return when {
+        site == SiteId.X && page in setOf("x.com", "x.com/home") -> "ホーム上部で選んだタブは記憶できません。リストは、X のメニューの「リスト」から開いてください"
+        site == SiteId.Bluesky && page == "bsky.app" -> "ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください"
+        else -> null
+    }
+}
+
+/** 起動したときと「ホーム」で開くページを選ぶ。`url` はいまのページ。ログインの途中のページは選べない */
+@Composable
+private fun StartPageChoice(column: Column, url: String, onPick: (String?) -> Unit) {
+    val start = column.startUrl
+    Text("最初に開くページ", color = LocalPalette.current.textMuted, fontSize = 13.sp)
+    if (start != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(shortUrl(start), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton({ onPick(null) }, Modifier.semantics { contentDescription = "最初に開くページの指定を解除" }) { Text("解除") }
+        }
+    }
+    if (start == null || shortUrl(start) != shortUrl(url)) {
+        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text("このページを最初に開く") }
+    }
+    startPageHint(column.site, url)?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
+}
+
 /** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -200,7 +231,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 SiteMark(column, 36.dp)
                 Column(Modifier.weight(1f)) {
                     Text(name, fontWeight = FontWeight.Bold)
-                    Text(host.state.url.removePrefix("https://").removeSuffix("/"), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortUrl(host.state.url), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,6 +245,8 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
+            HorizontalDivider()
+            StartPageChoice(column, host.state.url) { app.dispatch(Command.SetStartPage(column.id, it)) }
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text("左へ移動") }

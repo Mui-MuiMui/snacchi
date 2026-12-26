@@ -273,6 +273,7 @@ pub struct Column {
     pub profile: ProfileId,
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
     pub home: Option<String>,   // 追加するときに指定した URL。`web` だけが持つ
+    pub start_url: Option<String>, // 起動したときと「ホーム」で開くページ。選んだときだけ持つ
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
@@ -302,6 +303,7 @@ pub enum WorkspaceCommand {
     SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
+    SetStartPage { id: ColumnId, url: Option<String> },   // `None` で指定をやめる
     MoveColumnToSet { id: ColumnId, set: SetId },
     CopyColumnToSet { id: ColumnId, set: SetId },
     AddSet { name: String, copy_current: bool },   // 足して切り替える
@@ -326,6 +328,15 @@ impl Workspace {
 - 幅は px の数値（下限 240・上限 960・既定 380。`design/tokens.json` の `size.column-width` と同じ値で、テストで突き合わせる）。古い保存ファイルの `"width": "narrow" | "normal" | "wide"` は、読み込み時に 300 / 380 / 480 px の `width_px` に直す
 - 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
 - 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
+
+#### 最初に開くページ
+
+`start_url` に持ち、起動したときに `url` をそこへ戻す（`return_to_start_pages`、Android は `atStartPages`）。動かしている間に休止や破棄から戻るときは、読んでいたページから続ける。
+
+- **自動で覚えない理由**：最後のページ（`url`）は選ばなくても覚えているが、投稿や設定の画面を開いたまま閉じると、次もそこから始まる
+- **`home` を使い回さない理由**：0.3.0 は、`web` でないカラムに `home` があると設定全体を読めない。新しい項目なら、知らない項目として残す
+- **ホーム上部のタブ**（X のおすすめ、固定したリストなど）：切り替えても URL が変わらないので、選べない。読み込むたびにタブを自動で押す方法は採らない。サイトから見て人の操作と違う動きになり、画面の作りが変わると壊れる。リストは、専用のページ（`x.com/i/lists/…`）を開いて選んでもらう
+- URL の決まりは `adapters/fixtures/start-pages.json` で突き合わせる
 
 #### カラムのセット
 
@@ -368,8 +379,8 @@ impl Workspace {
 カラムと設定を 1 つの JSON（`snacchi-settings-<日付>.json`）に書き出し、Windows と Android のどちらでも読む。形は `transfer.rs` と `SettingsFile.kt` が持ち、`adapters/fixtures/settings-file/` で突き合わせる。
 
 - `workspace.json` とは別の形にする。知らない項目は読み飛ばすので、項目を足しても前の版で読める。前の版が読むと困る変え方をしたときだけ `version` を上げる。大きい `version` は「新しい版のファイル」として断る
-- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯
-- **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは最初の URL から開く
+- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、最初に開くページ、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯
+- **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは、最初に開くページか、最初の URL から開く
 - **タスクトレイに残す設定**：`windows_close_to_tray` として Windows 版だけが書き、Windows 版だけが使う。PC の起動時に開く設定は、exe の場所と組なので書き出さない（§4.9）
 - **保存先フォルダ**：`windows_save_root` として Windows 版だけが書き、Windows 版だけが使う。そのフォルダがない PC では、今の保存先のまま。Android の保存先は OS の許可と組なので、書き出さない
 - **プロファイル**：サイトと名前が同じものは、この端末のものをそのまま使う（ログインも残る）。なければ作る。ファイルにないプロファイルも消さない
