@@ -83,7 +83,7 @@ impl SiteId {
 
     /// 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは、一覧の新しい投稿を数える
     pub fn counts_own_unread(&self) -> bool {
-        matches!(self, SiteId::X | SiteId::Bluesky)
+        matches!(self, SiteId::X | SiteId::Bluesky | SiteId::Crepu)
     }
 
     /// 右クリックのメニューに、使えないと灰色で出す保存の項目。なければ、保存はすべて使える。

@@ -1,6 +1,7 @@
 import type { AdapterApi, ResolveResult, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hasPageBehind, isReading } from "./any-page";
+import type { Bell } from "./bell";
 import { drawn } from "./drawn";
 import { isCovered, watchOpened } from "./opened";
 import { swipeFree } from "./swipe";
@@ -13,6 +14,7 @@ interface Reader {
   pagePost(loc: Location): string | null; // そのページが開いている投稿。一覧なら null
   resolveAt(doc: Document, x: number, y: number): ResolveResult;
   textAt(doc: Document, x: number, y: number): string | null;
+  bell?: Bell; // 未読の通知を数えられるサイトだけ
 }
 
 // ログインした画面の作りを確かめられないサイト。通信の応答は読まず、投稿は画面に出ているものだけから読む。
@@ -31,7 +33,7 @@ export function installUnseen(win: Window & typeof globalThis, reader: Reader): 
     site: reader.site,
     resolveAt: (x, y) => reader.resolveAt(doc, x, y),
     textAt: (x, y) => reader.textAt(doc, x, y),
-    newItems: () => 0, // 数えない。null だと、アプリが聞き続ける
+    newItems: () => (reader.bell ? reader.bell.count() : 0), // 数えないサイトは 0。null だと、アプリが聞き続ける
     refresh: () => (typed.mayHaveDraft() || opened() || isReading(win) ? "busy" : "reload"),
     hasDraft: () => typed.hasDraft(),
     swipeFree: (x, y) => swipeFree(doc, x, y, covered()),

@@ -8,6 +8,8 @@ import { textOf } from "../common/post-text";
 // - 投稿を開いた画面のコメントは #comment-block
 // - 画像は https://cdn.crepu.net/files/<数字>/<uuid>.<拡張子>。アイコンも同じ形で、丸い（rounded-full）
 // - 一覧には、投稿へのリンクも番号も書かれていない。投稿のページは https://crepu.net/post/<数字>
+// - 「通知」のボタンは、下のナビと左のメニューの 2 つ。どちらもいつもページにあり、幅で片方が隠れる。
+//   名前もリンクもないので、アイコンの形で見分ける。未読があると、アイコンの隣に数字の付いた丸が増える
 // - 一覧と投稿の画面の画像は、長辺 600 px まで。大きく開くと、同じ URL の終わりに .origin が付く。
 //   大きく開いた画面を囲む箱の作りは分からないので、.origin の画像があるかで見分ける
 export const HOST = "crepu.net";
@@ -18,6 +20,10 @@ const ITEM = "[data-item-index]";
 const BODY = "#main_text";
 const COMMENTS = "#comment-block";
 const MAX_DEPTH = 4;
+
+const BELL = 'button svg path[d^="M24.7616 28.47"]';
+
+export const bellButtons = (doc: Document): Element[] => Array.from(doc.querySelectorAll(BELL)).flatMap((p) => p.closest("button") ?? []);
 
 export const pagePost = (loc: Location): string | null => POST_PATH.exec(loc.pathname)?.[1] ?? null;
 

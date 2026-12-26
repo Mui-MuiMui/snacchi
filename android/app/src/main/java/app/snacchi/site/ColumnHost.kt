@@ -41,7 +41,7 @@ interface HostEvents {
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
 
-    /** 未読がないと分かった（X、Bluesky）。数えられなかったときは呼ばない */
+    /** 未読がないと分かった（X、Bluesky、くるっぷ）。数えられなかったときは呼ばない */
     fun allRead(column: Column)
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)

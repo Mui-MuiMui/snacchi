@@ -20,7 +20,7 @@ pub fn pinned(c: &Column) -> bool {
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Timer {
-    /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky）。自動更新も通知もオフでも数え、最初からある分も知らせる
+    /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数え、最初からある分も知らせる
     unread: bool,
     last_refresh: Option<Instant>,
     last_check: Option<Instant>,
