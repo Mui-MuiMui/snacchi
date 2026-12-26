@@ -63,6 +63,10 @@ export interface Backend {
   startUpdate(loseDrafts: boolean): Promise<void>;
   /** 見つけた版を後回しにする。その版は、もうダイアログで知らせない */
   postponeUpdate(): Promise<void>;
+  /** PC の起動時に開くか。持ち主は Windows（レジストリ）なので、`Settings` には入れない */
+  getAutostart(): Promise<boolean>;
+  /** 変えたあとの状態を返す。変えられなければ `notice` が届く */
+  setAutostart(on: boolean): Promise<boolean>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -90,6 +94,8 @@ async function tauriBackend(): Promise<Backend> {
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
     postponeUpdate: () => invoke("postpone_update"),
+    getAutostart: () => invoke<boolean>("get_autostart"),
+    setAutostart: (on) => invoke<boolean>("set_autostart", { on }),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

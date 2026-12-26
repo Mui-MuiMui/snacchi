@@ -9,6 +9,7 @@ use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
+use crate::autostart;
 use crate::ipc::{
     event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
     Rect, UpdateState,
@@ -17,9 +18,10 @@ use crate::media;
 use crate::post_link;
 use crate::site_host;
 use crate::state::AppState;
+use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
-use crate::workspace::{self, ColumnId, SettingsFile, Workspace, WorkspaceCommand};
+use crate::workspace::{self, Change, ColumnId, SettingsFile, Workspace, WorkspaceCommand};
 
 fn notify(app: &AppHandle, message: String) {
     let _ = app.emit(
@@ -59,6 +61,11 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);
+            for change in &changes {
+                if let Change::SettingsUpdated { settings } = change {
+                    tray::set(app, settings.close_to_tray);
+                }
+            }
             if !changes.is_empty() {
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
             }
@@ -197,6 +204,20 @@ pub fn start_update(app: AppHandle, lose_drafts: bool) {
 #[tauri::command]
 pub fn postpone_update(app: AppHandle) {
     update::postpone(&app);
+}
+
+#[tauri::command]
+pub fn get_autostart() -> bool {
+    autostart::is_on()
+}
+
+/// 変えたあとの状態を返す
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, on: bool) -> bool {
+    if let Err(e) = autostart::set(on) {
+        notify(&app, format!("設定を変更できませんでした：{e}"));
+    }
+    autostart::is_on()
 }
 
 /// 保存先フォルダを選ぶ。選ばなかったら `None`

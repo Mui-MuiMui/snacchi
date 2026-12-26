@@ -1,4 +1,5 @@
 pub mod adapter_bridge;
+mod autostart;
 mod commands;
 pub mod ipc;
 pub mod lifecycle;
@@ -6,8 +7,10 @@ pub mod media;
 mod paths;
 pub mod post_link;
 pub mod scheduler;
+mod single_instance;
 mod site_host;
 pub mod state;
+mod tray;
 mod update;
 mod web_address;
 pub mod workspace;
@@ -15,14 +18,19 @@ pub mod workspace;
 use tauri::{Manager, WebviewWindowBuilder, WindowEvent};
 use windows::Win32::Foundation::HWND;
 
+use single_instance::Instance;
 use state::AppState;
 
 pub fn run() {
+    let Some(instance) = Instance::claim(&paths::instance_name()) else {
+        return; // すでに動いているほうを開いた
+    };
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
-        .setup(|app| {
+        .setup(move |app| {
+            autostart::follow_exe();
             // 設定は `%APPDATA%\<識別子>\workspace.json`（architecture.md §4.7）
             let state = AppState::load(&paths::config_root(app.handle())?);
             let workspace = state.snapshot();
@@ -48,13 +56,21 @@ pub fn run() {
             site_host::listen_for_notification_clicks(app.handle());
             window.with_webview(|w| site_host::adopt_shell(w.controller()))?;
 
+            instance.listen(app.handle());
+            app.manage(instance);
+            tray::set(app.handle(), workspace.settings.close_to_tray);
+
             let handle = app.handle().clone();
             window.on_window_event(move |event| match event {
                 WindowEvent::Focused(true) => site_host::window_focused(),
                 WindowEvent::Moved(_) => site_host::window_moved(),
                 // 終わる前に、保存していない URL を書き出す
-                WindowEvent::CloseRequested { .. } => {
-                    let _ = handle.state::<AppState>().flush();
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = handle.state::<AppState>();
+                    let _ = state.flush();
+                    if state.snapshot().settings.close_to_tray && tray::hide_window(&handle) {
+                        api.prevent_close();
+                    }
                 }
                 _ => {}
             });
@@ -79,11 +95,15 @@ pub fn run() {
             commands::get_update,
             commands::start_update,
             commands::postpone_update,
+            commands::get_autostart,
+            commands::set_autostart,
         ])
         .build(tauri::generate_context!())
         .expect("snacchi の起動に失敗しました")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                // 先に手放さないと、更新して起動した exe が、終わりかけのこちらを開こうとして終わってしまう
+                app.state::<Instance>().release();
                 update::relaunch(app);
             }
         });

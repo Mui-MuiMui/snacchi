@@ -52,6 +52,7 @@ use crate::ipc::{
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
 use crate::scheduler::{pinned, Announcements, Timer};
 use crate::state::AppState;
+use crate::tray;
 use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
@@ -205,6 +206,8 @@ pub(crate) struct Host {
     pub entries: Vec<Entry>,
     /// 画面に出しているセット
     current_set: SetId,
+    /// ウィンドウを閉じて、タスクトレイに残っている
+    in_tray: bool,
     announced: Announcements,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
@@ -232,6 +235,7 @@ impl Host {
             placement: None,
             entries: Vec::new(),
             current_set: SetId::default(),
+            in_tray: false,
             announced: Announcements::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
@@ -257,9 +261,12 @@ impl Host {
         self.entries.iter_mut().find(|e| &e.column.id == id)
     }
 
-    pub fn in_current_set(&self, id: &ColumnId) -> bool {
-        self.entry(id)
-            .is_some_and(|e| e.column.set == self.current_set)
+    /// 今のセットのカラムか。ウィンドウを閉じている間は、どのセットも出していないものとして扱う
+    pub fn in_open_set(&self, id: &ColumnId) -> bool {
+        !self.in_tray
+            && self
+                .entry(id)
+                .is_some_and(|e| e.column.set == self.current_set)
     }
 
     pub fn env_ready(&self) -> Option<ICoreWebView2Environment> {
@@ -386,6 +393,9 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
                 } else {
                     view::recheck_badges()
                 }
+                if let Some(app) = self::app() {
+                    tray::show_news(&app, has_news());
+                }
             };
             if app.run_on_main_thread(job).is_err() {
                 break; // アプリが終わった
@@ -478,23 +488,44 @@ pub fn report_layout(report: LayoutReport) {
         return;
     };
     let placement = layout::place(&report, dpi_scale(with(|h| h.main)));
+    with(|h| h.placement = Some(placement));
+    apply_container(container);
+    place_columns();
+}
+
+/// ウィンドウを閉じてタスクトレイに残した（`true`）か、また開いた
+pub fn set_in_tray(in_tray: bool) {
+    if with(|h| std::mem::replace(&mut h.in_tray, in_tray)) != in_tray {
+        place_columns();
+    }
+}
+
+/// バッジの付いたカラムがあるか
+fn has_news() -> bool {
+    with(|h| h.entries.iter().any(|e| e.page.new_items > 0))
+}
+
+/// 枠の UI が最後に知らせた位置に、カラムを出し入れする
+fn place_columns() {
     let now = Instant::now();
     let on_screen = with(|h| {
+        let Some(placement) = &h.placement else {
+            return vec![];
+        };
         for e in &mut h.entries {
             let p = placement.column(&e.column.id);
             // セットを切り替える前に枠の UI が送った位置が、切り替えたあとに届くことがある
-            e.on_screen = e.column.set == h.current_set && p.is_some_and(|c| c.visible);
+            e.on_screen =
+                !h.in_tray && e.column.set == h.current_set && p.is_some_and(|c| c.visible);
             if let Some(c) = p {
                 e.bounds = c.bounds;
             }
         }
-        h.placement = Some(placement.clone());
         h.entries
             .iter()
             .map(|e| (e.column.id.clone(), e.on_screen))
             .collect::<Vec<_>>()
     });
-    apply_container(container);
     for (id, visible) in on_screen {
         drive(
             &id,
@@ -775,7 +806,7 @@ pub fn tick() {
 pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
     let effects = with(|h| {
         let mut cfg = h.cfg;
-        let in_current_set = h.in_current_set(id);
+        let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
         // 隠れる直前に打った文はまだ聞けていないので、次に聞くまでは、あるものとして扱う
         if matches!(
@@ -787,7 +818,7 @@ pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
         if e.draft {
             cfg.discard_after = Duration::MAX; // 休止はしても、書きかけの文を消さない
         }
-        let (next, effects) = step(&e.life, pinned(&e.column, in_current_set), ev, &cfg);
+        let (next, effects) = step(&e.life, pinned(&e.column, in_open_set), ev, &cfg);
         e.life = next;
         Some(effects)
     })

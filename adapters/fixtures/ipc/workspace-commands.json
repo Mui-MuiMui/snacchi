@@ -17,7 +17,8 @@
       "filename_template": "{account}_{mediaId}",
       "suspend_after_secs": 60,
       "discard_after_secs": 600,
-      "theme": "dark"
+      "theme": "dark",
+      "close_to_tray": true
     }
   },
   {

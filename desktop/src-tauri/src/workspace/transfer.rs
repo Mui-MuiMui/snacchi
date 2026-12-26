@@ -77,6 +77,10 @@ pub struct FileSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub windows_save_root: Option<String>,
+    /// Windows 版だけが書き、Windows 版だけが使う
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub windows_close_to_tray: Option<bool>,
     pub filename_template: String,
     pub suspend_after_secs: u32,
     pub discard_after_secs: u32,
@@ -153,6 +157,7 @@ impl SettingsFile {
                 .collect(),
             settings: FileSettings {
                 windows_save_root: (!s.save_root.trim().is_empty()).then(|| s.save_root.clone()),
+                windows_close_to_tray: Some(s.close_to_tray),
                 filename_template: s.filename_template.clone(),
                 suspend_after_secs: s.suspend_after_secs,
                 discard_after_secs: s.discard_after_secs,
@@ -234,6 +239,21 @@ mod tests {
         let file = SettingsFile::parse(text).map_err(|e| e.to_string())?;
         ws.apply(WorkspaceCommand::Import { file })
             .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn staying_in_the_tray_moves_to_another_pc_and_old_files_do_not_change_it() {
+        let mut from = base();
+        from.settings.close_to_tray = true;
+        let mut to = Workspace::default();
+        let file = SettingsFile::of(&from);
+        to.apply(WorkspaceCommand::Import { file: file.clone() })
+            .unwrap();
+        assert!(to.settings.close_to_tray);
+        let mut old = file;
+        old.settings.windows_close_to_tray = None;
+        to.apply(WorkspaceCommand::Import { file: old }).unwrap();
+        assert!(to.settings.close_to_tray);
     }
 
     #[test]

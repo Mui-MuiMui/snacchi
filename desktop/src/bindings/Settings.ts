@@ -5,4 +5,8 @@ export type Settings = { save_root: string,
 /**
  * 既定 `{account}_{mediaId}`
  */
-filename_template: string, suspend_after_secs: number, discard_after_secs: number, theme: Theme, };
+filename_template: string, suspend_after_secs: number, discard_after_secs: number, theme: Theme, 
+/**
+ * Windows 版だけ。ウィンドウを閉じても終わらずに、タスクトレイに残る
+ */
+close_to_tray: boolean, };

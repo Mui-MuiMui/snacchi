@@ -732,12 +732,12 @@ pub(super) fn poll_page_status(id: &ColumnId) {
 pub(super) fn run_scheduler(id: &ColumnId) {
     let job = with(|h| {
         let now = std::time::Instant::now();
-        let in_current_set = h.in_current_set(id);
+        let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
         let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
-            && (in_current_set || notify)
+            && (in_open_set || notify)
             && !e.suspended
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });

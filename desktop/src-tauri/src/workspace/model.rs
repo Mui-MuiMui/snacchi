@@ -121,6 +121,9 @@ pub struct Settings {
     pub suspend_after_secs: u32,
     pub discard_after_secs: u32,
     pub theme: Theme,
+    /// Windows 版だけ。ウィンドウを閉じても終わらずに、タスクトレイに残る
+    #[serde(default)]
+    pub close_to_tray: bool,
     /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
     #[serde(flatten)]
     #[ts(skip)]
@@ -135,6 +138,7 @@ impl Default for Settings {
             suspend_after_secs: 5 * 60,
             discard_after_secs: 30 * 60,
             theme: Theme::System,
+            close_to_tray: false,
             unknown: UnknownFields::new(),
         }
     }

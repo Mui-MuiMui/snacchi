@@ -467,6 +467,9 @@ impl Workspace {
             suspend_after_secs: s.suspend_after_secs,
             discard_after_secs: s.discard_after_secs,
             theme: s.theme,
+            close_to_tray: s
+                .windows_close_to_tray
+                .unwrap_or(self.settings.close_to_tray),
             unknown: self.settings.unknown.clone(),
         };
         validate_settings(&settings)?;

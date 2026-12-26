@@ -167,6 +167,8 @@ export function createMockBackend(): Backend {
     getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
     postponeUpdate: async () => emit("update", updates.later ?? { type: "none" }),
+    getAutostart: async () => false,
+    setAutostart: async (on) => on,
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));
