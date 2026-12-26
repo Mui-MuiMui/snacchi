@@ -88,3 +88,28 @@ fn filename_cases() {
         }
     }
 }
+
+#[test]
+fn quiet_hours_follow_the_shared_cases() {
+    use snacchi_lib::workspace::QuietHours;
+    let path = format!(
+        "{}/../../adapters/fixtures/quiet-hours.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mins = |v: &serde_json::Value| v.as_u64().unwrap() as u32;
+    for c in cases {
+        let hours = QuietHours {
+            on: true,
+            start_mins: mins(&c["start_mins"]),
+            end_mins: mins(&c["end_mins"]),
+        };
+        for (key, expected) in [("inside", true), ("outside", false)] {
+            for now in c[key].as_array().unwrap().iter().map(mins) {
+                assert_eq!(hours.contains(now), expected, "{} {now}", c["name"]);
+                assert!(!QuietHours { on: false, ..hours }.contains(now));
+            }
+        }
+    }
+}

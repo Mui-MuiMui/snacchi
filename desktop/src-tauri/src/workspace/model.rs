@@ -112,6 +112,39 @@ pub struct Profile {
     pub unknown: UnknownFields,
 }
 
+/// 通知を止める時間帯。時刻は 0:00 からの分（0〜1439）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QuietHours {
+    /// オフの間も、時刻は覚えておく
+    pub on: bool,
+    pub start_mins: u32,
+    pub end_mins: u32,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        Self {
+            on: false,
+            start_mins: 23 * 60,
+            end_mins: 7 * 60,
+        }
+    }
+}
+
+impl QuietHours {
+    /// 終わりの時刻は含まない。始まりのほうが遅ければ夜をまたぎ、同じなら 1 日中
+    pub fn contains(&self, now_mins: u32) -> bool {
+        let (after_start, before_end) = (now_mins >= self.start_mins, now_mins < self.end_mins);
+        self.on
+            && if self.start_mins < self.end_mins {
+                after_start && before_end
+            } else {
+                after_start || before_end
+            }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Settings {
@@ -124,6 +157,8 @@ pub struct Settings {
     /// Windows 版だけ。ウィンドウを閉じても終わらずに、タスクトレイに残る
     #[serde(default)]
     pub close_to_tray: bool,
+    #[serde(default)]
+    pub quiet_hours: QuietHours,
     /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
     #[serde(flatten)]
     #[ts(skip)]
@@ -139,6 +174,7 @@ impl Default for Settings {
             discard_after_secs: 30 * 60,
             theme: Theme::System,
             close_to_tray: false,
+            quiet_hours: QuietHours::default(),
             unknown: UnknownFields::new(),
         }
     }

@@ -135,6 +135,18 @@ data class Profile(
     val unknown: JsonObject = JsonObject(emptyMap()),
 )
 
+/** 通知を止める時間帯。時刻は 0:00 からの分（0〜1439）。オフの間も、時刻は覚えておく */
+@Serializable
+data class QuietHours(
+    val on: Boolean = false,
+    @SerialName("start_mins") val startMins: Int = 23 * 60,
+    @SerialName("end_mins") val endMins: Int = 7 * 60,
+) {
+    /** 終わりの時刻は含まない。始まりのほうが遅ければ夜をまたぎ、同じなら 1 日中 */
+    fun contains(nowMins: Int): Boolean =
+        on && if (startMins < endMins) nowMins in startMins..<endMins else nowMins >= startMins || nowMins < endMins
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 @KeepGeneratedSerializer
 @Serializable(with = SettingsJson::class)
@@ -144,6 +156,7 @@ data class Settings(
     @SerialName("suspend_after_secs") val suspendAfterSecs: Int = 5 * 60,
     @SerialName("discard_after_secs") val discardAfterSecs: Int = 30 * 60,
     val theme: Theme = Theme.System,
+    @SerialName("quiet_hours") val quietHours: QuietHours = QuietHours(),
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 )

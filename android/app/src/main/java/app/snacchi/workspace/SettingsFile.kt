@@ -41,7 +41,7 @@ data class SettingsFile(
         fun of(ws: Workspace) = SettingsFile(
             ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
             ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
-            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme) },
+            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours) },
             if (ws.hasOnlyTheDefaultSet) emptyList() else ws.sets.map { FileSet(it.id, it.name) },
         )
 
@@ -97,4 +97,5 @@ data class FileSettings(
     @SerialName("suspend_after_secs") val suspendAfterSecs: Int,
     @SerialName("discard_after_secs") val discardAfterSecs: Int,
     val theme: Theme,
+    @SerialName("quiet_hours") @EncodeDefault(EncodeDefault.Mode.NEVER) val quietHours: QuietHours? = null,
 )

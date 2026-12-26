@@ -51,6 +51,7 @@
     "suspend_after_secs": 300,
     "discard_after_secs": 1800,
     "theme": "system",
-    "close_to_tray": false
+    "close_to_tray": false,
+    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 }
   }
 }

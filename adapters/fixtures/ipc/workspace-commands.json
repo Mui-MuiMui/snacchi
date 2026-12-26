@@ -18,7 +18,8 @@
       "suspend_after_secs": 60,
       "discard_after_secs": 600,
       "theme": "dark",
-      "close_to_tray": true
+      "close_to_tray": true,
+      "quiet_hours": { "on": true, "start_mins": 1380, "end_mins": 420 }
     }
   },
   {
