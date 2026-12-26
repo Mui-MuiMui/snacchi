@@ -8,11 +8,11 @@ import { textOf } from "../common/post-text";
 // - 投稿を開いた画面のコメントは #comment-block
 // - 画像は https://cdn.crepu.net/files/<数字>/<uuid>.<拡張子>。アイコンも同じ形で、丸い（rounded-full）
 // - 一覧には、投稿へのリンクも番号も書かれていない。投稿のページは https://crepu.net/post/<数字>
-// - 届いた画像はどれも長辺 600 px 以下で、縮小版かもしれない。大きく開いた画面は、まだ見ていない
+// - 一覧と投稿の画面の画像は、長辺 600 px まで。大きく開くと、同じ URL の終わりに .origin が付く。
+//   大きく開いた画面を囲む箱の作りは分からないので、.origin の画像があるかで見分ける
 export const HOST = "crepu.net";
 const POST_PATH = /^\/post\/(\d{1,20})(?:\/|$)/;
-// 大きく開いた画像は、途中のフォルダや名前の終わりが違うかもしれないので、ゆるく見る
-const IMAGE = /^https:\/\/cdn\.crepu\.net\/(?:[\w-]+\/)+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[\w-]*\.(jpg|jpeg|png|gif|webp|avif)$/i;
+const IMAGE = /^(https:\/\/cdn\.crepu\.net\/files\/\d+\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.(jpg|jpeg|png|gif|webp|avif))(?:\.origin)?$/i;
 const ACCOUNT = /^@\s*([A-Za-z0-9_-]{1,64})$/;
 const ITEM = "[data-item-index]";
 const BODY = "#main_text";
@@ -25,15 +25,23 @@ type Rec = Record<string, unknown>;
 const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const squeeze = (s: string): string => s.replace(/\s+/g, "");
 
-function imageOf(img: Element): { mediaId: string; url: string; ext: string } | null {
+interface Image {
+  mediaId: string;
+  url: string;
+  ext: string;
+  fallbackUrl: string;
+}
+
+// 元の大きさの画像。取れなければ、画面に出ている大きさのもの
+function imageOf(img: Element): Image | null {
   const m = img.classList.contains("rounded-full") ? null : IMAGE.exec(img.getAttribute("src") ?? "");
-  return m?.[1] && m[2] ? { mediaId: m[1], url: m[0], ext: m[2].toLowerCase() } : null;
+  return m?.[1] && m[2] && m[3] ? { mediaId: m[2], url: `${m[1]}.origin`, ext: m[3].toLowerCase(), fallbackUrl: m[1] } : null;
 }
 
 const imagesIn = (box: Element): Element[] => Array.from(box.querySelectorAll("img")).filter((i) => imageOf(i) !== null);
 
 // 触れた場所の画像。重なった箱の上でも、画像が 1 枚だけ入る箱まで外へたどる
-function imageUnder(el: Element, root: Element): Element | null {
+function imageUnder(el: Element, root: Element | null): Element | null {
   if (imageOf(el)) return el;
   for (let box: Element | null = el; box; box = box === root ? null : box.parentElement) {
     const found = imagesIn(box);
@@ -102,24 +110,33 @@ const accountOf = (box: Element): string | null => {
   return null;
 };
 
+interface Touched {
+  el: Element;
+  box: Element | null; // 大きく開いた画像の、後ろの投稿が見つからなければ null
+  image: Image | null;
+}
+
+const isLarge = (img: Element): boolean => /\.origin$/i.test(img.getAttribute("src") ?? "");
+
 // 触れた投稿の箱と画像。大きく開いた画像の上なら、投稿は、後ろにある同じ画像から決める
-function touched(doc: Document, x: number, y: number): { el: Element; box: Element; img: Element | null } | null {
+function touched(doc: Document, x: number, y: number): Touched | null {
   const el = doc.elementFromPoint(x, y);
-  const viewer = el?.closest(OVERLAY);
-  if (el && viewer) {
-    const img = imageUnder(el, viewer);
-    const id = img && imageOf(img)?.mediaId;
-    const behind = id && imagesIn(doc.body).find((i) => !i.closest(OVERLAY) && imageOf(i)?.mediaId === id);
-    const box = behind ? boxOf(behind) : null;
-    return box && { el, box, img };
+  if (!el) return null;
+  const item = el.closest(ITEM);
+  const img = imageUnder(el, item ?? el.closest(OVERLAY));
+  const image = img && imageOf(img);
+  if (image && (isLarge(img) || el.closest(OVERLAY))) {
+    const same = imagesIn(doc.body).find((i) => i !== img && !isLarge(i) && imageOf(i)?.mediaId === image.mediaId);
+    const behind = same ?? (pagePost(doc.location) ? doc.querySelector(BODY) : null);
+    return { el, box: behind && boxOf(behind), image };
   }
-  const box = el && boxOf(el);
-  return box && { el: el!, box, img: imageUnder(el!, box) };
+  const box = el.closest(OVERLAY) ? null : boxOf(el);
+  return box && { el, box, image };
 }
 
 export function textAt(doc: Document, x: number, y: number): string | null {
   const at = touched(doc, x, y);
-  const body = at?.box.querySelector(BODY);
+  const body = at?.box?.querySelector(BODY);
   if (!body || at?.el.closest(COMMENTS)) return null;
   // 本文の中の、アイコンの付いた部品は文字として残す。ほかのボタン（続きを読むなど）は本文ではない
   const copy = body.cloneNode(true) as Element;
@@ -131,19 +148,19 @@ export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
   const at = touched(doc, x, y);
   if (!at) return { ok: false, reason: "no_post" };
+  const { box, image } = at;
+  // 触れた画像が後ろの投稿に出ていなくても（枚数が多いときなど）、その画像は保存できる
+  const shown = (box ? imagesIn(box) : []).flatMap((i) => imageOf(i) ?? []);
   const media: MediaRef[] = [];
-  const large = at.img && imageOf(at.img);
-  for (const img of imagesIn(at.box)) {
-    const small = imageOf(img)!;
-    const image = small.mediaId === large?.mediaId ? large : small; // 大きく開いているものがあれば、そちら
-    if (!media.some((m) => m.mediaId === image.mediaId)) media.push({ kind: "image", index: media.length, ...image });
+  for (const i of image ? [...shown, image] : shown) {
+    if (!media.some((m) => m.mediaId === i.mediaId)) media.push({ kind: "image", index: media.length, ...i });
   }
-  const id = postIdOf(at.box);
-  if (!id && media.length === 0 && !at.box.querySelector(BODY)) return { ok: false, reason: "no_post" }; // 広告など
+  const id = box ? postIdOf(box) : pagePost(doc.location);
+  if (!id && media.length === 0 && !box?.querySelector(BODY)) return { ok: false, reason: "no_post" }; // 広告など
   return {
     ok: true,
     // 番号が分からなくても、画像と本文は使える
-    post: { site: "crepu", postId: id ?? "unknown", account: accountOf(at.box) ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media },
-    hit: media.find((m) => m.mediaId === large?.mediaId)?.index ?? null,
+    post: { site: "crepu", postId: id ?? "unknown", account: (box && accountOf(box)) ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media },
+    hit: media.find((m) => m.mediaId === image?.mediaId)?.index ?? null,
   };
 }
