@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Profile } from "../bindings/Profile";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
@@ -30,6 +30,8 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
   const [template, setTemplate] = useState(s.filename_template);
   const [root, setRoot] = useState(s.save_root);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => void getBackend().then((b) => b.getVersion()).then(setVersion), []);
   const pick = async () => {
     const dir = await (await getBackend()).pickFolder();
     if (dir === null) return;
@@ -109,6 +111,7 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
           </section>
         </div>
       </div>
+      {version !== null && <div className="hint">snacchi {version}</div>}
     </main>
   );
 }

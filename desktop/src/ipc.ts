@@ -38,6 +38,7 @@ export interface Backend {
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
+  getVersion(): Promise<string>;
   getUpdate(): Promise<UpdateState>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
   startUpdate(loseDrafts: boolean): Promise<void>;
@@ -47,6 +48,7 @@ export interface Backend {
 async function tauriBackend(): Promise<Backend> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
+  const { getVersion } = await import("@tauri-apps/api/app");
   return {
     getWorkspace: () => invoke<Workspace>("get_workspace"),
     apply: (cmd) => invoke("apply", { cmd }),
@@ -57,6 +59,7 @@ async function tauriBackend(): Promise<Backend> {
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     pickFolder: () => invoke<string | null>("pick_folder"),
+    getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
