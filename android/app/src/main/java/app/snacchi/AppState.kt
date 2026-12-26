@@ -51,6 +51,7 @@ import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
+import app.snacchi.workspace.withDefaultSetNamed
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -217,13 +218,13 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
-        if (cmd is Command.Import) next.keptNotice?.let { message = it }
         if (cmd is Command.UpdateSettings || cmd is Command.Import) {
             applyTheme()
             applyLanguage()
             // 設定を変えて止めるのをやめたときは、画面を見ているので知らせない
             if (!quiet) held.clear()
         }
+        if (cmd is Command.Import) next.keptNotice?.let { message = it }
         return true
     }
 
@@ -622,7 +623,9 @@ class AppState(private val app: Application) : HostEvents {
     fun applyLanguage() {
         val before = Langs.now
         Langs.follow(workspace.settings.language)
-        if (Langs.now != before) WatchService.renamed(app)
+        if (Langs.now == before) return
+        workspace = workspace.withDefaultSetNamed()
+        WatchService.renamed(app)
     }
 
     private fun forgetDeletedProfiles() {

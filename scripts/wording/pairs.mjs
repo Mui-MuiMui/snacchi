@@ -26,15 +26,20 @@ const ALLOWED = [
 // 画面に出ないもの
 const NOT_SHOWN = /(?:\.expect(?:_err)?|println!)\(\s*$/;
 
-// 英語だけの文。`tr` を通っていない、画面に出る場所の英字を見る
-const ENGLISH_ONLY = [
-  />\s*[^<>{}=;]*[A-Za-z]{2}[^<>{}=;]*<\/\w+>/,
-  /\b(?:aria-label|title|placeholder|alt|label|text|action|button)="[^"]*[A-Za-z]{2}[^"]*"/,
-  /#\[error\("[^"{]*[A-Za-z]{2}/,
-  /\b(?:Text|Notice|fail|Exception)\("[^"$]*[A-Za-z]{2}[^"]*"/,
-  /\b(?:message|contentDescription) = "[^"$]*[A-Za-z]{2}[^"]*"/,
-];
-const SAME_IN_BOTH = />\s*URL\s*<|"(?:URL|OK|https:\/\/|snacchi[^"]*)"/;
+// 英語だけの文。`tr` の外に残った文字列のうち、2 語以上か、大文字で始まる 1 語のもの。`{…}` は `{` に縮めてから見る
+const STRING = /'(?:\\[^\n]|[^'\\\n])'|"((?:\\[\s\S]|[^"\\])*)"|`((?:\\[\s\S]|[^`\\])*)`/g;
+const ENGLISH = /(?:^|[^\w-])[A-Za-z]?[a-z’]+ (?:[a-z’]+|\{)|\{\S* [a-z’]+ [a-z’]+|^[A-Z][a-z]+(?:\W*$| )/;
+const CODE = /=>|;|\bconst\b|^:root/;
+const NOT_WORDS = new Set([
+  "X", "Bluesky", "Pommu", "Chiact", "Crepu", "Web", "English", // サイトと言語の名前
+  "Ctrl", "Shift", "Tab", "Enter", "Escape", // キー
+  "Referer", "Cookie", "Location", "Language", "Unknown", "Timeout", "Disconnected", // 通信と型の名前
+  "snacchi {", // バージョンの表示
+  "Local\\\\{", // Windows のイベントの名前
+]);
+const NOT_TEXT = /(?:className=|\bLog\.\w\("snacchi", |\bplural\([^"]*, )$/;
+// JSX の、タグの間に直接書いた英語
+const JSX_TEXT = /(?<!=)>([^<>{}"`=;()]*[A-Za-z]{2}[^<>{}"`=;()]*)(?=<\/|\{|<[a-z])/g;
 
 /** 文字列の終わりの次。`${…}` の中の文字列も飛ばす */
 function afterString(code, start) {
@@ -72,18 +77,25 @@ function problems(path, source) {
     const [ja, en = ""] = [open, ...commas].map((from, i) => code.slice(from + 1, commas[i] ?? end - 1).trim());
     if (/^["`]/.test(ja) && !JAPANESE.test(ja)) found.push({ at: open, why: "1 つ目に日本語がない" });
     if (en === "" || /^(""|``)$/.test(en)) found.push({ at: open, why: "英語がない" });
-    else if (JAPANESE.test(en)) found.push({ at: open, why: "英語の中に日本語がある" });
+    else if (JAPANESE.test(code.slice(commas[0], end))) found.push({ at: open, why: "英語の中に日本語がある" });
     rest = rest.slice(0, m.index) + code.slice(m.index, end).replace(/[^\n]/g, " ") + rest.slice(end);
   }
   let from = 0;
   for (const line of rest.split("\n")) {
     const text = ALLOWED.reduce((t, a) => t.replace(a, (s) => " ".repeat(s.length)), line);
-    const ja = JAPANESE.exec(text);
-    const quote = ja && text.lastIndexOf('"', ja.index);
-    if (ja && !NOT_SHOWN.test(rest.slice(0, from + Math.max(quote, 0)))) found.push({ at: from + ja.index, why: "日本語だけの文。tr(\"日本語\", \"English\") と書く" });
-    if (!SAME_IN_BOTH.test(line) && ENGLISH_ONLY.some((e) => e.test(line))) found.push({ at: from, why: "英語だけの文。tr(\"日本語\", \"English\") と書く" });
+    // 1 行に 1 つ見つければ足りる
+    const ja = [...text.matchAll(new RegExp(JAPANESE, "g"))].find((m) => !NOT_SHOWN.test(rest.slice(0, from + Math.max(text.lastIndexOf('"', m.index), 0))));
+    if (ja) found.push({ at: from + ja.index, why: 'tr("日本語", "English") になっていない日本語' });
     from += line.length + 1;
   }
+  const english = (at) => found.push({ at, why: 'tr("日本語", "English") になっていない英語' });
+  for (const m of rest.matchAll(STRING)) {
+    const text = (m[1] ?? m[2] ?? "").replace(/\$?\{[^}]*\}/g, "{");
+    if (!ENGLISH.test(text) || JAPANESE.test(text) || CODE.test(text) || NOT_WORDS.has(text)) continue;
+    const before = rest.slice(Math.max(0, m.index - 80), m.index);
+    if (!NOT_SHOWN.test(before) && !NOT_TEXT.test(before)) english(m.index);
+  }
+  if (path.endsWith(".tsx")) for (const m of rest.matchAll(JSX_TEXT)) if (!/^\s*(?:URL|px|snacchi)?\s*$/.test(m[1])) english(m.index);
   return found;
 }
 
@@ -101,6 +113,18 @@ const EXAMPLES = [
   ["a.rs", '#[error("Broken: {0}")]', 1],
   ["a.rs", '#[error("{}", tr!("壊れています: {}", "Broken: {}", .0))]', 0],
   ["a.rs", 'x.expect("ある")', 0],
+  ["a.rs", 'x.expect("ある"); notice("設定")', 1],
+  ["a.rs", 'tr!("保存: {}", "Saved: {}", "なし")', 1],
+  ["a.rs", 'notice(None, "Couldn’t open the browser".into())', 1],
+  ["a.rs", 'format!("Exported: {}", p)', 1],
+  ["a.rs", '#[error("{0} has an invalid URL")]', 1],
+  ["a.rs", 'req.set("Cookie", c)', 0],
+  ["a.tsx", "<span>Updating {p}%</span>", 1],
+  ["a.tsx", "<p>\n  Updating now\n</p>", 1],
+  ["a.tsx", "<b title={`Rename ${x}`}>{y}</b>", 1],
+  ["a.tsx", '<b className="field row">{y}</b>', 0],
+  ["a.kt", 'throw SaveException("no response")', 1],
+  ["a.kt", 'Section("Saving")', 1],
   ["a.kt", 'Text("保存")', 1],
   ["a.kt", 'Text("Save")', 1],
   ["a.kt", 'Text(tr("$n 個", "${plural(n, "column")}"))', 0],

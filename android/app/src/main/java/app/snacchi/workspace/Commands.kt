@@ -302,7 +302,7 @@ fun Workspace.checked(): Workspace {
 }
 
 /** セットを使っていないときのセットの名前を、設定の言語に合わせる */
-private fun Workspace.withDefaultSetNamed(): Workspace =
+fun Workspace.withDefaultSetNamed(): Workspace =
     if (hasOnlyTheDefaultSet) copy(sets = listOf(sets[0].copy(name = defaultSetName(Langs.resolve(settings.language))))) else this
 
 /** 最初に開くページにする URL。そのサイトのページだけを受け取り、追跡用のパラメータは落とす。決まりは `apply.rs` と同じ */

@@ -52,9 +52,10 @@ class WatchService : Service() {
             }
         }
 
-        /** 言語が変わった。常駐の通知を、その言語で出し直す */
+        /** 言語が変わった。常駐の通知が出ていれば、その言語で出し直す。払って消したものは、また出さない */
         fun renamed(context: Context) {
-            if (running) context.getSystemService(NotificationManager::class.java).notify(1, Notifier.watching(context))
+            val shown = context.getSystemService(NotificationManager::class.java)
+            if (shown.activeNotifications.any { it.id == 1 && it.tag == null }) shown.notify(1, Notifier.watching(context))
         }
 
         /** 次に起こす時刻を決める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある */
