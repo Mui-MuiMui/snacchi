@@ -92,6 +92,8 @@ pub enum WorkspaceError {
     InvalidFilenameTemplate(#[from] TemplateError),
     #[error("休止と破棄の時間が不正です（休止は 1 秒以上、破棄は休止以上）")]
     InvalidLifecycleTimes,
+    #[error("通知を止める時間帯が不正です")]
+    InvalidQuietHours,
 }
 
 impl Workspace {
@@ -470,6 +472,7 @@ impl Workspace {
             close_to_tray: s
                 .windows_close_to_tray
                 .unwrap_or(self.settings.close_to_tray),
+            quiet_hours: s.quiet_hours.unwrap_or(self.settings.quiet_hours),
             unknown: self.settings.unknown.clone(),
         };
         validate_settings(&settings)?;
@@ -652,6 +655,9 @@ fn validate_settings(s: &Settings) -> Result<(), WorkspaceError> {
     validate_template(&s.filename_template)?;
     if s.suspend_after_secs == 0 || s.discard_after_secs < s.suspend_after_secs {
         return Err(WorkspaceError::InvalidLifecycleTimes);
+    }
+    if s.quiet_hours.start_mins.max(s.quiet_hours.end_mins) >= 24 * 60 {
+        return Err(WorkspaceError::InvalidQuietHours);
     }
     Ok(())
 }

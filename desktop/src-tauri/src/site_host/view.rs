@@ -880,13 +880,20 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     let column = e.column.clone();
                     let now = std::time::Instant::now();
                     o.notify = o.notify && h.announced.admit(&column, o.count, now);
-                    Some((o, column.site))
+                    if o.notify {
+                        h.held.retain(|held| held != &id);
+                        if h.is_quiet() {
+                            h.held.push(id.clone());
+                            o.notify = false;
+                        }
+                    }
+                    Some(o)
                 });
-                if let Some((o, site)) = seen {
+                if let Some(o) = seen {
                     emit_status(&id);
                     if o.notify {
                         if let Some(app) = super::app() {
-                            super::notify::show(&app, &id, site, o.count);
+                            super::notify::show(&app, &id, o.count);
                         }
                     }
                 }

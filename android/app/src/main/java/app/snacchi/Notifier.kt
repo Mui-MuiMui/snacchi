@@ -13,10 +13,30 @@ object Notifier {
     private const val NEW = "new"
     private const val WATCH = "watch"
 
+    /** まとめた通知。カラムの ID（`c1` など）とは重ならない */
+    private const val HELD = "held"
+
+    /** 通知を止めていた間の新着。1 つにまとめる */
+    fun showHeld(context: Context, news: List<Triple<Column, String?, Int>>) {
+        val lines = news.joinToString("\n") { (column, profile, count) -> "${title(column, profile)}：${column.site.countLabel} $count" }
+        val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
+            .setContentTitle("通知を止めていた間の新着")
+            .setContentText(lines.lineSequence().joinToString("、"))
+            .setStyle(Notification.BigTextStyle().bigText(lines))
+            .setContentIntent(open(context, null))
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(HELD, 1, n)
+    }
+
+    fun cancelHeld(context: Context) = cancel(context, HELD)
+
+    private fun title(column: Column, profile: String?) = listOfNotNull(column.site.label, profile).joinToString(" ")
+
     /** 新着の通知。押すとそのカラムを開く。カラムごとに 1 つにまとめる */
     fun show(context: Context, column: Column, profile: String?, count: Int) {
         val n = builder(context, NEW, "新着", NotificationManager.IMPORTANCE_DEFAULT)
-            .setContentTitle(listOfNotNull(column.site.label, profile).joinToString(" "))
+            .setContentTitle(title(column, profile))
             .setContentText("${column.site.countLabel} $count")
             .setContentIntent(open(context, column.id))
             .setAutoCancel(true)

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { Profile } from "../bindings/Profile";
+import type { QuietHours } from "../bindings/QuietHours";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
 import type { UpdateState } from "../bindings/UpdateState";
@@ -136,6 +137,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
           )}
           <section aria-labelledby="s-auto">
             <h2 id="s-auto">自動更新と通知</h2>
+            <QuietHoursRow hours={s.quiet_hours} onChange={(quiet_hours) => update({ quiet_hours })} />
             {workspace.columns.length === 0 && <div className="hint">カラムがありません</div>}
             <ul className="setting-columns">
               <BySet workspace={workspace}>
@@ -188,6 +190,33 @@ function BySet({ workspace, children }: { workspace: Workspace; children: (c: Co
       </Fragment>
     );
   });
+}
+
+function QuietHoursRow({ hours, onChange }: { hours: QuietHours; onChange: (h: QuietHours) => void }) {
+  return (
+    <div className="quiet-hours">
+      <label className="check"><input type="checkbox" checked={hours.on} onChange={(e) => onChange({ ...hours, on: e.target.checked })} />通知を止める時間帯</label>
+      {hours.on && (
+        <span className="time-range">
+          <TimeInput label="開始" mins={hours.start_mins} onCommit={(start_mins) => onChange({ ...hours, start_mins })} />
+          〜
+          <TimeInput label="終了" mins={hours.end_mins} onCommit={(end_mins) => onChange({ ...hours, end_mins })} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** 打っている途中の時刻は使わず、欄を離れたときに確定する */
+function TimeInput({ label, mins, onCommit }: { label: string; mins: number; onCommit: (mins: number) => void }) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    setDraft(null);
+    const [h, m] = (draft ?? "").split(":").map(Number);
+    if (h !== undefined && m !== undefined && h * 60 + m !== mins) onCommit(h * 60 + m);
+  };
+  return <input className="text-input" type="time" aria-label={label} value={draft ?? `${two(Math.floor(mins / 60))}:${two(mins % 60)}`} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />;
 }
 
 /** 打っている途中の値は範囲に丸めず、確定（Enter か、欄を離れたとき）で丸める */

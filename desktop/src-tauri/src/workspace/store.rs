@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use super::kept::{put_back, take_unknown_sites};
 use super::{
-    clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Workspace, COLUMN_WIDTH_DEFAULT,
+    clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, Workspace,
+    COLUMN_WIDTH_DEFAULT,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -124,9 +125,12 @@ pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
         }
     }
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
-    if !ws.settings.close_to_tray {
-        if let Some(settings) = value["settings"].as_object_mut() {
-            settings.remove("close_to_tray");
+    let unused = serde_json::to_value(Settings::default())?;
+    if let Some(settings) = value["settings"].as_object_mut() {
+        for key in ["close_to_tray", "quiet_hours"] {
+            if settings.get(key) == unused.get(key) {
+                settings.remove(key);
+            }
         }
     }
     for (key, kept) in [
@@ -253,7 +257,11 @@ mod tests {
         assert!(to_json(&ws).unwrap()["settings"]
             .get("close_to_tray")
             .is_none());
+        assert!(to_json(&ws).unwrap()["settings"]
+            .get("quiet_hours")
+            .is_none());
         ws.settings.close_to_tray = true;
+        ws.settings.quiet_hours.on = true;
         assert_eq!(from_json(to_json(&ws).unwrap()).unwrap(), ws);
     }
 

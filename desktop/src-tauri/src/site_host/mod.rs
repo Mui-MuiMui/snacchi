@@ -50,10 +50,10 @@ use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
-use crate::scheduler::{pinned, Announcements, Timer};
+use crate::scheduler::{once_per_news, pinned, Announcements, Timer};
 use crate::state::AppState;
 use crate::tray;
-use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
+use crate::workspace::{Change, Column, ColumnId, QuietHours, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
@@ -208,6 +208,9 @@ pub(crate) struct Host {
     current_set: SetId,
     /// ウィンドウを閉じて、タスクトレイに残っている
     in_tray: bool,
+    quiet_hours: QuietHours,
+    /// 通知を止めている間に新着があったカラム。時間帯が終わったら、まとめて知らせる
+    pub held: Vec<ColumnId>,
     announced: Announcements,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
@@ -236,6 +239,8 @@ impl Host {
             entries: Vec::new(),
             current_set: SetId::default(),
             in_tray: false,
+            quiet_hours: QuietHours::default(),
+            held: Vec::new(),
             announced: Announcements::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
@@ -278,6 +283,10 @@ impl Host {
             && self
                 .entry(id)
                 .is_some_and(|e| e.column.set == self.current_set)
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.quiet_hours.contains(notify::minutes_now())
     }
 
     pub fn env_ready(&self) -> Option<ICoreWebView2Environment> {
@@ -385,6 +394,7 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
         h.app = Some(app.clone());
         h.main = main;
         h.cfg = lifecycle_config(&ws.settings);
+        h.quiet_hours = ws.settings.quiet_hours;
         h.current_set = ws.current_set.clone();
         h.entries = ws.columns.iter().cloned().map(Entry::new).collect();
     });
@@ -442,7 +452,14 @@ pub fn apply_changes(changes: &[Change]) {
             }
             Change::ProfileRemoved { id } => view::delete_profile(&id.0),
             Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
-            Change::SettingsUpdated { settings } => with(|h| h.cfg = lifecycle_config(settings)),
+            Change::SettingsUpdated { settings } => with(|h| {
+                h.cfg = lifecycle_config(settings);
+                h.quiet_hours = settings.quiet_hours;
+                // 設定を変えて止めるのをやめたときは、画面を見ているので知らせない
+                if !h.is_quiet() {
+                    h.held.clear();
+                }
+            }),
             Change::SetsUpdated { current } => {
                 // 空のセットに切り替えると、枠の UI は位置を知らせてこない。ここで隠す
                 let hidden = with(|h| {
@@ -800,6 +817,7 @@ pub fn tick() {
         view::poll_page_status(&id);
         view::run_scheduler(&id);
     }
+    tell_held();
     if let Some(app) = app() {
         let failed = app.state::<AppState>().flush().err();
         let first = with(|h| failed.is_some() && !std::mem::replace(&mut h.save_failed, true));
@@ -808,6 +826,28 @@ pub fn tick() {
         } else if failed.is_none() {
             with(|h| h.save_failed = false);
         }
+    }
+}
+
+/// 通知を止める時間帯が終わっていれば、その間の新着のうち、まだ見ていないものを 1 つの通知で知らせる
+fn tell_held() {
+    let unseen = with(|h| {
+        if h.is_quiet() {
+            return vec![];
+        }
+        let held = std::mem::take(&mut h.held);
+        held.iter()
+            .filter_map(|id| h.entry(id))
+            .filter(|e| e.column.notify && e.page.new_items > 0)
+            .map(|e| (e.column.clone(), e.page.new_items))
+            .collect::<Vec<_>>()
+    });
+    let unseen: Vec<_> = once_per_news(unseen)
+        .into_iter()
+        .map(|(c, count)| (c.id, count))
+        .collect();
+    if let Some(app) = app() {
+        notify::show_held(&app, &unseen);
     }
 }
 

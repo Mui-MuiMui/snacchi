@@ -52,7 +52,7 @@ fun SnacchiTheme(dark: Boolean, content: @Composable () -> Unit) {
     val p = if (dark) DarkPalette else LightPalette
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
-        primary = p.accent, onPrimary = p.surface, secondary = p.accent, background = p.bg, onBackground = p.text,
+        primary = p.accent, onPrimary = p.surface, primaryContainer = p.chip, onPrimaryContainer = p.text, secondary = p.accent, background = p.bg, onBackground = p.text,
         surface = p.surface, onSurface = p.text, surfaceVariant = p.chip, onSurfaceVariant = p.textMuted,
         surfaceContainerLowest = p.surface, surfaceContainerLow = p.surface, surfaceContainer = p.surface,
         surfaceContainerHigh = p.surface, surfaceContainerHighest = p.chip, outline = p.borderStrong, outlineVariant = p.border,

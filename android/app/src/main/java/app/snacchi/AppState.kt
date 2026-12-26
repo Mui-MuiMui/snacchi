@@ -52,6 +52,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalTime
 import java.util.concurrent.Executors
 
 /** 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする */
@@ -120,6 +121,12 @@ class AppState(private val app: Application) : HostEvents {
         private set
 
     private val announced = Announcements()
+
+    /** 通知を止めている間に新着があったカラム。時間帯が終わったら、まとめて知らせる */
+    private val held = linkedSetOf<String>()
+
+    /** まとめた通知に出ているカラム */
+    private val inHeldNotice = mutableSetOf<String>()
 
     /** セットごとの、最後に見ていたカラム */
     private val lastShown = mutableMapOf<String, String>()
@@ -196,7 +203,11 @@ class AppState(private val app: Application) : HostEvents {
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
         if (cmd is Command.Import) next.keptNotice?.let { message = it }
-        if (cmd is Command.UpdateSettings || cmd is Command.Import) applyTheme()
+        if (cmd is Command.UpdateSettings || cmd is Command.Import) {
+            applyTheme()
+            // 設定を変えて止めるのをやめたときは、画面を見ているので知らせない
+            if (!quiet) held.clear()
+        }
         return true
     }
 
@@ -422,6 +433,8 @@ class AppState(private val app: Application) : HostEvents {
             for (c in workspace.columns) {
                 if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, foreground, s.suspendAfterSecs, s.discardAfterSecs)
             }
+            tellHeld()
+            clearHeldNotice()
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
@@ -452,7 +465,39 @@ class AppState(private val app: Application) : HostEvents {
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
         val looking = !column.site.countsOwnUnread && foreground && workspace.shown.any { it.hasSameNews(column) && (wide || currentId == it.id) }
-        if (!looking && announced.admit(column, count, SystemClock.elapsedRealtime())) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+        if (looking || !announced.admit(column, count, SystemClock.elapsedRealtime())) return
+        held -= column.id
+        if (quiet) held += column.id else Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+    }
+
+    private val quiet: Boolean get() = LocalTime.now().let { workspace.settings.quietHours.contains(it.hour * 60 + it.minute) }
+
+    /** 通知を止める時間帯が終わっていれば、その間の新着のうち、まだ見ていないものを 1 つの通知で知らせる */
+    private fun tellHeld() {
+        if (held.isEmpty() || quiet) return
+        val unseen = held.mapNotNull { id ->
+            val column = workspace.columns.find { it.id == id && it.notifies }
+            val count = hosts[id]?.state?.newItems ?: 0
+            if (column == null || count == 0) null else Triple(column, workspace.profileOf(column)?.name, count)
+        }
+            // 同じ新着を数えるカラムは、はじめの 1 つだけにする
+            .fold(emptyList<Triple<Column, String?, Int>>()) { once, news -> if (once.any { it.first.hasSameNews(news.first) }) once else once + news }
+        held.clear()
+        if (unseen.size > 1) {
+            unseen.forEach { Notifier.cancel(app, it.first.id) } // 止める前に出した分は、まとめた通知に入っている
+            inHeldNotice.clear()
+            inHeldNotice += unseen.map { it.first.id }
+            Notifier.showHeld(app, unseen)
+        } else {
+            unseen.forEach { (column, profile, count) -> Notifier.show(app, column, profile, count) }
+        }
+    }
+
+    /** まとめた通知に出ている新着をすべて見たら、通知を消す */
+    private fun clearHeldNotice() {
+        if (inHeldNotice.isEmpty() || inHeldNotice.any { (hosts[it]?.state?.newItems ?: 0) > 0 }) return
+        inHeldNotice.clear()
+        Notifier.cancelHeld(app)
     }
 
     override fun allRead(column: Column) = Notifier.cancel(app, column.id)

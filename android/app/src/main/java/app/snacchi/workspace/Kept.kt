@@ -46,6 +46,8 @@ fun Workspace.toFile(): JsonObject {
         val columns = JsonArray((all["columns"] as JsonArray).map { JsonObject(it.jsonObject - "set") })
         all = JsonObject(all - "sets" - "current_set" + ("columns" to columns))
     }
+    // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
+    if (settings.quietHours == QuietHours()) all = JsonObject(all + ("settings" to JsonObject(all.getValue("settings").jsonObject - "quiet_hours")))
     fun woven(key: String, kept: List<KeptItem>) = key to JsonArray((all[key] as JsonArray).putBack(kept) { it.json })
     return JsonObject(all + woven("columns", kept.columns) + woven("profiles", kept.profiles))
 }

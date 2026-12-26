@@ -12,6 +12,8 @@ import app.snacchi.site.WebAddress
 import app.snacchi.update.Release
 import app.snacchi.update.Version
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.QuietHours
+import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
@@ -24,6 +26,7 @@ import app.snacchi.workspace.workspaceFrom
 import java.io.File
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -185,6 +188,28 @@ class SharedFixturesTest {
         for (text in listOf("", "{ not", "[]", "\"a\"", "{\"format\":[]}")) {
             assertTrue(text, runCatching { SettingsFile.parse(text) }.exceptionOrNull() is WorkspaceException)
         }
+    }
+
+    @Test fun quietHours() {
+        for (c in read("quiet-hours.json").jsonArray.map { it.jsonObject }) {
+            val hours = QuietHours(true, c["start_mins"]!!.jsonPrimitive.int, c["end_mins"]!!.jsonPrimitive.int)
+            for ((key, expected) in listOf("inside" to true, "outside" to false)) {
+                for (now in c[key]!!.jsonArray.map { it.jsonPrimitive.int }) {
+                    assertEquals("${c["name"]!!.text} $now", expected, hours.contains(now))
+                    assertFalse(hours.copy(on = false).contains(now))
+                }
+            }
+        }
+    }
+
+    @Test fun quietHoursAreSavedWhenUsedAndMoveToAnotherDevice() {
+        val used = Workspace(settings = Settings(quietHours = QuietHours(true, 1320, 360)))
+        assertFalse("quiet_hours" in Workspace().toFile()["settings"]!!.jsonObject)
+        assertEquals(used.settings, workspaceFrom(used.toFile()).settings)
+        val file = SettingsFile.of(used)
+        assertEquals(used.settings.quietHours, Workspace().apply(Command.Import(file)).settings.quietHours)
+        val old = file.copy(settings = file.settings.copy(quietHours = null))
+        assertEquals(used.settings.quietHours, used.apply(Command.Import(old)).settings.quietHours)
     }
 
     @Test fun commandsRoundTrip() {

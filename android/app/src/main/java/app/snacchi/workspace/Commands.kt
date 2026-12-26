@@ -217,7 +217,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
             next.copy(kept = next.kept.copy(columns = next.kept.columns + KeptItem(i, json)))
         }
     }
-    val settings = file.settings.run { settings.copy(filenameTemplate = filenameTemplate, suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme) }
+    val settings = file.settings.run { settings.copy(filenameTemplate = filenameTemplate, suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme, quietHours = quietHours ?: settings.quietHours) }
     return next.copy(settings = settings.checked()).checked()
 }
 
@@ -252,6 +252,7 @@ private fun Settings.checked(): Settings {
         fail("ファイル名の形式が不正です：${e.message}")
     }
     if (suspendAfterSecs < 1 || discardAfterSecs < suspendAfterSecs) fail("休止と破棄の時間が不正です")
+    if (quietHours.startMins !in 0..<24 * 60 || quietHours.endMins !in 0..<24 * 60) fail("通知を止める時間帯が不正です")
     return this
 }
 

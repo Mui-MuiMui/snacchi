@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +27,7 @@ import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.Profile
+import app.snacchi.workspace.QuietHours
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Theme
@@ -83,10 +86,11 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 }
             }
             Section("自動更新と通知") {
+                QuietHoursRow(s.quietHours) { update(s.copy(quietHours = it)) }
                 val sets = app.workspace.sets
                 val columns = sets.flatMap { s -> app.workspace.columns.filter { it.set == s.id } }
                 columns.forEachIndexed { i, c ->
-                    if (i > 0) HorizontalDivider()
+                    HorizontalDivider()
                     if (sets.size > 1 && columns.getOrNull(i - 1)?.set != c.set) Text(sets.first { it.id == c.set }.name, color = p.textMuted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         SiteMark(c, 28.dp)
@@ -145,6 +149,36 @@ private fun <T> Choices(items: List<Pair<T, String>>, current: T, onPick: (T) ->
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (v, label) -> FilterChip(v == current, { onPick(v) }, { Text(label) }) }
     }
+
+@Composable
+private fun QuietHoursRow(hours: QuietHours, onChange: (QuietHours) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("通知を止める時間帯")
+        Switch(hours.on, { onChange(hours.copy(on = it)) })
+    }
+    if (!hours.on) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TimeButton("開始", hours.startMins) { onChange(hours.copy(startMins = it)) }
+        Text("〜")
+        TimeButton("終了", hours.endMins) { onChange(hours.copy(endMins = it)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeButton(label: String, mins: Int, onPick: (Int) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val time = "%d:%02d".format(mins / 60, mins % 60)
+    OutlinedButton({ picking = true }, Modifier.semantics { contentDescription = "$label $time" }) { Text(time) }
+    if (!picking) return
+    val state = rememberTimePickerState(mins / 60, mins % 60, is24Hour = true)
+    AlertDialog(
+        { picking = false }, title = { Text(label) },
+        text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { TimeInput(state) } },
+        confirmButton = { TextButton({ picking = false; onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton({ picking = false }) { Text("キャンセル") } },
+    )
+}
 
 @Composable
 private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) {
