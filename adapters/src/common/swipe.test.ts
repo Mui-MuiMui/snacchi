@@ -42,6 +42,17 @@ describe("swipeFree", () => {
     expect(at(`<video id="t"></video>`)).toBe(false);
   });
 
+  it("動画に操作部品が重なっていても、動画の範囲では使わない。範囲の外では使う", () => {
+    const over = (x: number, y: number) => {
+      at(`<div><video></video><button id="t"></button></div>`);
+      document.querySelector("video")!.getBoundingClientRect = () => new DOMRect(10, 20, 300, 200);
+      return swipeFree(document, x, y, false);
+    };
+    expect(over(150, 210)).toBe(false);
+    expect(over(150, 230)).toBe(true);
+    expect(over(5, 100)).toBe(true);
+  });
+
   it("何もない場所と、文字を選んでいる間は使わない", () => {
     expect(at(`<p>x</p>`)).toBe(false);
     document.body.innerHTML = `<p id="t">文字</p>`;
