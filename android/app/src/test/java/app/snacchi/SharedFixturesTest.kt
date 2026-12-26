@@ -83,6 +83,22 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun siteRules() {
+        fun JsonObject.list(key: String) = this[key]!!.jsonArray.map { it.text }
+        val sites = read("sites.json").jsonArray.map { it.jsonObject }
+        assertEquals(SiteId.entries.map { it.id }, sites.map { it["site"]!!.text })
+        for (c in sites) {
+            val s = site(c["site"]!!.text)
+            assertEquals(s.id, c["home"]!!.jsonPrimitive.contentOrNull, s.home)
+            assertEquals(s.id, c.list("navigation_hosts"), s.navigationHosts)
+            assertEquals(s.id, c.list("outside_hosts"), s.outsideHosts)
+            assertEquals(s.id, c.list("login_entrances"), s.loginEntrances.map { it.host + it.pathPrefix })
+            assertEquals(s.id, c.list("post_hosts"), listOf(s.postHost).filter { it.isNotEmpty() })
+            assertEquals(s.id, c.list("media_hosts"), s.mediaHosts)
+            assertEquals(s.id, c.list("media_redirect_hosts"), s.mediaRedirectHosts)
+        }
+    }
+
     @Test fun webAddresses() {
         for (c in read("web-addresses.json").jsonArray.map { it.jsonObject }) {
             val got = when (val a = WebAddress.parse(c["text"]!!.text)) {
