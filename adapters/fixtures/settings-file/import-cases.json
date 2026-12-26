@@ -1511,5 +1511,207 @@
         "theme": "system"
       }
     }
+  },
+  {
+    "name": "セットも移る。セットの分からないカラムは最初のセットに入る",
+    "ok": true,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p7",
+          "name": "趣味",
+          "site": "chiact"
+        },
+        {
+          "id": "p1",
+          "name": "x 本アカ",
+          "site": "x"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p7",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": 60,
+          "notify": true,
+          "set": "s2"
+        },
+        {
+          "profile": "p1",
+          "width_px": 300,
+          "zoom_percent": 80,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s5"
+        },
+        {
+          "profile": "p7",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s9"
+        }
+      ],
+      "settings": {
+        "filename_template": "{site}/{account}",
+        "suspend_after_secs": 60,
+        "discard_after_secs": 900,
+        "theme": "dark"
+      },
+      "sets": [
+        {
+          "id": "s5",
+          "name": "絵を見る用"
+        },
+        {
+          "id": "s2",
+          "name": "交流用"
+        }
+      ]
+    },
+    "expected": {
+      "columns": [
+        {
+          "id": "c4",
+          "site": "chiact",
+          "profile": "p4",
+          "url": "https://chiact.net/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": 60,
+          "notify": true,
+          "set": "s2"
+        },
+        {
+          "id": "c5",
+          "site": "x",
+          "profile": "p1",
+          "url": "https://x.com/home",
+          "width_px": 300,
+          "zoom_percent": 80,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s1"
+        },
+        {
+          "id": "c6",
+          "site": "chiact",
+          "profile": "p4",
+          "url": "https://chiact.net/home",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s1"
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "X 本アカ",
+          "site": "x"
+        },
+        {
+          "id": "p2",
+          "name": "Pommu",
+          "site": "pommu"
+        },
+        {
+          "id": "p3",
+          "name": "bsky.app",
+          "site": "web"
+        },
+        {
+          "id": "p4",
+          "name": "趣味",
+          "site": "chiact"
+        }
+      ],
+      "profile_seq": 4,
+      "settings": {
+        "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
+        "filename_template": "{site}/{account}",
+        "suspend_after_secs": 60,
+        "discard_after_secs": 900,
+        "theme": "dark"
+      },
+      "sets": [
+        {
+          "id": "s1",
+          "name": "絵を見る用"
+        },
+        {
+          "id": "s2",
+          "name": "交流用"
+        }
+      ],
+      "current_set": "s1"
+    }
+  },
+  {
+    "name": "同じ名前のセットがあれば読み込まない",
+    "ok": false,
+    "input": {
+      "format": "snacchi-settings",
+      "version": 1,
+      "profiles": [
+        {
+          "id": "p7",
+          "name": "趣味",
+          "site": "chiact"
+        },
+        {
+          "id": "p1",
+          "name": "x 本アカ",
+          "site": "x"
+        }
+      ],
+      "columns": [
+        {
+          "profile": "p7",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": 60,
+          "notify": true,
+          "set": "s2"
+        },
+        {
+          "profile": "p1",
+          "width_px": 300,
+          "zoom_percent": 80,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s5"
+        },
+        {
+          "profile": "p7",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false,
+          "set": "s9"
+        }
+      ],
+      "settings": {
+        "filename_template": "{site}/{account}",
+        "suspend_after_secs": 60,
+        "discard_after_secs": 900,
+        "theme": "dark"
+      },
+      "sets": [
+        {
+          "id": "s5",
+          "name": "絵を見る用"
+        },
+        {
+          "id": "s2",
+          "name": "絵を見る用"
+        }
+      ]
+    }
   }
 ]

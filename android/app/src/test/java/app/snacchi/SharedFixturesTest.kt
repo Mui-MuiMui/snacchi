@@ -142,6 +142,37 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun setsSurviveARoundTrip() {
+        val saved = read("column-sets.json").jsonObject["saved"]!!
+        assertEquals(saved, workspaceFrom(saved).toFile())
+    }
+
+    /** `saved_by_0_3_0` は、0.3.0 のコードで `saved` を読み、`commands_in_0_3_0` を適用して保存したもの */
+    @Test fun setsSurviveAVisitTo030() {
+        val f = read("column-sets.json").jsonObject
+        val ws = workspaceFrom(f["saved_by_0_3_0"]!!)
+        assertEquals(f["sets_after"]!!.jsonObject.mapValues { it.value.text }, ws.columns.associate { it.id to it.set })
+        assertEquals(f["saved"]!!.jsonObject["sets"], ws.toFile()["sets"])
+        assertEquals("s2", ws.kept.columns.single().text("set"))
+    }
+
+    @Test fun aFileFromBeforeSetsIsWrittenBackUnchanged() {
+        val saved = read("column-sets.json").jsonObject["saved"]!!.jsonObject
+        val columns = JsonArray(saved["columns"]!!.jsonArray.map { JsonObject(it.jsonObject - "set") })
+        val old = JsonObject(saved - "sets" - "current_set" + ("columns" to columns))
+        val ws = workspaceFrom(old)
+        assertEquals(ws.columns, ws.shown)
+        assertEquals(old, ws.toFile())
+    }
+
+    @Test fun setsMoveToAnotherDevice() {
+        val ws = workspaceFrom(read("column-sets.json").jsonObject["saved"]!!)
+        val other = Workspace().apply(Command.Import(SettingsFile.parse(SettingsFile.of(ws).toJson())))
+        fun layout(w: Workspace) = w.sets.map { s -> s.name to w.columns.filter { it.set == s.id }.map { it.site } }
+        assertEquals(layout(ws), layout(other))
+        assertEquals("s2", other.kept.columns.single().text("set"))
+    }
+
     @Test fun columnsOfUnknownSitesAreExportedToo() {
         val ws = workspaceFrom(read("newer-workspace.json").jsonArray[0].jsonObject["input"]!!)
         val other = Workspace().apply(Command.Import(SettingsFile.parse(SettingsFile.of(ws).toJson())))

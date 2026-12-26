@@ -66,18 +66,24 @@ fun MainScreen(app: AppState) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
-    val columns = app.workspace.columns
+    val columns = app.workspace.shown
     val p = LocalPalette.current
     val moved = remember { mutableMapOf<String, @Composable (Boolean, Modifier) -> Unit>() }
     val bodies: Bodies = { c -> moved.getOrPut(c.id) { movableContentOf { on, modifier -> SiteBody(app.host(c), on, modifier) } } }
-    SideEffect { moved.keys.retainAll(columns.map { it.id }.toSet()) }
+    SideEffect { moved.keys.retainAll(app.workspace.columns.map { it.id }.toSet()) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
         val wide = maxWidth >= WIDE
         LaunchedEffect(wide) { app.setLayout(wide) }
+        // 別のセットのカラムは、隠して置いておく。画面から外すと、通知するカラムのページが止まるおそれがあり、切り替えたときも描き直すまで白くなる
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            app.workspace.sets.filter { it.id != app.workspace.currentSet }.forEach { s ->
+                val parked = app.workspace.columns.filter { it.set == s.id }
+                val width = if (wide) fittedWidth(this@BoxWithConstraints.maxWidth - SIDEBAR - GAP, parked.size) else this@BoxWithConstraints.maxWidth
+                parked.forEach { c -> key(c.id) { bodies(c)(false, Modifier.width(width).fillMaxHeight()) } }
+            }
             when {
-                columns.isEmpty() -> Empty(app) { adding = true }
+                columns.isEmpty() -> Empty(app, { adding = true }, { settings = true })
                 wide -> WideLayout(app, bodies, { adding = true }, { settings = true }, { menu = it })
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
@@ -163,7 +169,7 @@ private fun glyphOf(action: PostAction): Glyph = when (action) {
 @Composable
 private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit) {
     val p = LocalPalette.current
-    val mine = app.workspace.columns.filter { it.site == link.site }
+    val mine = app.columnsOf(link.site)
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text("開くカラム", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -182,22 +188,30 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 }
 
 @Composable
-private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+private fun Empty(app: AppState, onAdd: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize()) {
+    SetTabs(app)
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text("カラムを追加") }
     // カラムが無いとメニューも無いので、ここに出す
-    TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
+    if (app.workspace.sets.size > 1) TextButton(onSettings) { Text("設定") } else TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))
     UpdateProgress(app)
+    }
 }
 
 /** スマホの縦向き。1 カラムを全面に出し、上のツールバーで切り替える */
 @Composable
 private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit) {
-    val columns = app.workspace.columns
+    val columns = app.workspace.shown
     val current = columns.find { it.id == app.currentId } ?: return
     Column(Modifier.fillMaxSize()) {
-        AnimatedVisibility(!app.barHidden || outsideHost(current.site, app.host(current).state.url) != null) { PhoneBar(app, current) { onMenu(current.id) } }
+        AnimatedVisibility(!app.barHidden || outsideHost(current.site, app.host(current).state.url) != null) {
+            Column {
+                SetTabs(app, Modifier.background(LocalPalette.current.surface))
+                PhoneBar(app, current) { onMenu(current.id) }
+            }
+        }
         NoticeBar(app.host(current))
         val at = columns.indexOf(current)
         // 指が動くたびに全体を組み直さないように、出し入れが変わるときだけ読む
@@ -218,7 +232,7 @@ private fun PhoneLayout(app: AppState, bodies: Bodies, onMenu: (String) -> Unit)
 
 @Composable
 private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
-    val columns = app.workspace.columns
+    val columns = app.workspace.shown
     val p = LocalPalette.current
     var list by remember { mutableStateOf(false) }
     val swipe = with(LocalDensity.current) { 48.dp.toPx() }
@@ -280,7 +294,7 @@ private fun Badge(site: SiteId, count: Int) {
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */
 @Composable
 private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSettings: () -> Unit, onMenu: (String) -> Unit) {
-    val columns = app.workspace.columns
+    val columns = app.workspace.shown
     val scroll = rememberScrollState()
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(SIDEBAR).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
@@ -294,14 +308,17 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, "コピーした URL を開く") }
             IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, "設定") }
         }
-        WideColumns(app, bodies, scroll, onMenu)
+        Column {
+            SetTabs(app)
+            WideColumns(app, bodies, scroll, onMenu)
+        }
     }
 }
 
 @Composable
 private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMenu: (String) -> Unit) {
     val p = LocalPalette.current
-    val columns = app.workspace.columns
+    val columns = app.workspace.shown
     BoxWithConstraints(Modifier.fillMaxSize().padding(top = GAP, end = GAP, bottom = GAP)) {
     val width = fittedWidth(maxWidth, columns.size)
     val step = with(LocalDensity.current) { (width + GAP).toPx() }

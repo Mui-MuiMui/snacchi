@@ -103,7 +103,11 @@ pub enum CopiedUrl {
     /// そのサイトのカラムがない。カラムの追加に進む
     NoColumn { site: SiteId, url: String },
     /// そのサイトのカラムが複数ある。利用者が選んだカラムを `open_url` に渡す
-    Choose { site: SiteId, url: String },
+    Choose {
+        site: SiteId,
+        url: String,
+        columns: Vec<ColumnId>,
+    },
     /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
     Opening,
 }

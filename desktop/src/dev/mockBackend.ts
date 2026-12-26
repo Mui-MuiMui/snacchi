@@ -15,11 +15,14 @@ type Handler = (p: never) => void;
 function sampleWorkspace(params: URLSearchParams): Workspace {
   const base = fixture as Workspace;
   if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
+  // `?sets=2` で、セットを使っているところを見せる
+  const many = params.get("sets") !== null;
+  const other = many ? "s2" : "s1";
   const columns: Column[] = [
     ...base.columns,
-    { id: "c6", site: "x", profile: "p5", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
-    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
-    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+    { id: "c6", site: "x", profile: "p5", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
+    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
+    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
   ];
   const profiles = [
     ...base.profiles,
@@ -28,7 +31,8 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   ];
   const theme = params.get("theme");
   const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
-  return { columns, profiles, profile_seq: 5, settings };
+  const sets = many ? [{ id: "s1", name: "絵を見る用" }, { id: "s2", name: "交流用" }] : base.sets;
+  return { columns, sets, current_set: "s1", profiles, profile_seq: 5, settings };
 }
 
 function sampleStatuses(ws: Workspace): ColumnStatus[] {
@@ -66,9 +70,9 @@ export function createMockBackend(): Backend {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
     switch (cmd.type) {
       case "add_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: ws.current_set }] };
       case "add_web_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: ws.current_set }] };
       case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
       case "move_column": {
         const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
@@ -79,6 +83,18 @@ export function createMockBackend(): Backend {
       case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
+      case "add_set": return { ...ws, sets: [...ws.sets, { id: `s${++seq}`, name: cmd.name }], current_set: `s${seq}` };
+      case "rename_set": return { ...ws, sets: ws.sets.map((s) => (s.id === cmd.id ? { ...s, name: cmd.name } : s)) };
+      case "move_set": {
+        const list = ws.sets.filter((s) => s.id !== cmd.id);
+        list.splice(cmd.to, 0, ...ws.sets.filter((s) => s.id === cmd.id));
+        return { ...ws, sets: list };
+      }
+      case "delete_set": {
+        const sets = ws.sets.filter((s) => s.id !== cmd.id);
+        return { ...ws, sets, current_set: ws.current_set === cmd.id ? sets[0]!.id : ws.current_set, columns: ws.columns.filter((c) => c.set !== cmd.id) };
+      }
+      case "switch_set": return { ...ws, current_set: cmd.id };
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
@@ -122,7 +138,7 @@ export function createMockBackend(): Backend {
     openCopiedUrl: async () => {
       const url = "https://x.com/sample/status/1";
       const mine = ws.columns.filter((c) => c.site === "x");
-      if (mine.length > 1) return { type: "choose", site: "x", url };
+      if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id) };
       if (!mine[0]) return { type: "no_column", site: "x", url };
       emit("confirm_open", { column: mine[0].id, url });
       return { type: "opening" };

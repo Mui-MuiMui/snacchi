@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { PickedSettings } from "./bindings/PickedSettings";
 import type { SettingsFile } from "./bindings/SettingsFile";
@@ -10,6 +10,7 @@ import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
 import { Columns } from "./components/Columns";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EmptyState } from "./components/EmptyState";
+import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
 import { getBackend } from "./ipc";
@@ -17,7 +18,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; picked: PickedSettings } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; picked: PickedSettings } | null;
 
 export function App() {
   const shell = useShell();
@@ -48,12 +49,31 @@ export function App() {
   const theme = workspace?.settings.theme ?? "system";
   useEffect(() => applyTheme(theme), [theme]);
 
+  const current = workspace?.current_set;
+  /** 別のセットを見ている間の、横スクロールの位置 */
+  const scrolled = useRef<Record<string, number>>({});
+  const switchSet = useCallback((id: string) => {
+    if (current) scrolled.current[current] = scroller.current?.scrollLeft ?? 0;
+    void apply({ type: "switch_set", id });
+  }, [apply, current]);
+  useLayoutEffect(() => {
+    if (current) scroller.current?.scrollTo({ left: scrolled.current[current] ?? 0 });
+  }, [current]);
+
+  /** 見せるカラム。別のセットにあれば切り替え、描かれてからスクロールする */
+  const [target, setTarget] = useState<string | null>(null);
   const jump = useCallback((id: string) => {
     setSettingsOpen(false);
-    requestAnimationFrame(() =>
-      scroller.current?.querySelector(`[data-column-body="${CSS.escape(id)}"]`)?.closest(".column")?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }),
-    );
+    setTarget(id);
   }, []);
+  const targetSet = target === null ? undefined : workspace?.columns.find((c) => c.id === target)?.set;
+  useEffect(() => {
+    if (target === null) return;
+    if (!targetSet) return setTarget(null); // もう閉じたカラム
+    if (targetSet !== current) return switchSet(targetSet);
+    scroller.current?.querySelector(`[data-column-body="${CSS.escape(target)}"]`)?.closest(".column")?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    setTarget(null);
+  }, [target, targetSet, current, switchSet]);
 
   const open = useCallback(({ column, url }: ConfirmOpen) => {
     setDialog(null);
@@ -63,7 +83,7 @@ export function App() {
   const openCopied = useCallback(async () => {
     const r = await (await getBackend()).openCopiedUrl();
     if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
-    if (r.type === "choose") setDialog({ kind: "choose", site: r.site, url: r.url });
+    if (r.type === "choose") setDialog({ kind: "choose", columns: r.columns, url: r.url });
   }, []);
   const choose = useCallback((column: string, url: string) => {
     setDialog(null);
@@ -119,7 +139,7 @@ export function App() {
   }, [apply, nextWorkspace, workspace, open]);
 
   if (!workspace) return <div className="app" aria-busy="true" />;
-  const columns = workspace.columns;
+  const columns = workspace.columns.filter((c) => c.set === workspace.current_set);
   const suspended = columns.filter((c) => statuses[c.id]?.lifecycle !== "live" && statuses[c.id] !== undefined).length;
 
   return (
@@ -136,6 +156,7 @@ export function App() {
         onSettings={() => setSettingsOpen((o) => !o)}
       />
       <div className="main">
+        {!settingsOpen && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
         {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
         {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
@@ -153,7 +174,7 @@ export function App() {
         />
       )}
       {dialog?.kind === "choose" && (
-        <ChooseColumnDialog columns={columns.filter((c) => c.site === dialog.site)} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
+        <ChooseColumnDialog columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="入力中の文章があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />

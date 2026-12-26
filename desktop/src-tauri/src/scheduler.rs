@@ -12,9 +12,11 @@ use crate::workspace::{Column, SiteId};
 /// 新着を確かめる間隔
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
 
-/// 自動更新か通知がオンのカラム。動かし続けるので、休止も破棄もしない（`lifecycle::step` の `pinned`）
-pub fn pinned(c: &Column) -> bool {
-    c.auto_refresh_secs.is_some() || c.notify
+/// 動かし続けるので、休止も破棄もしないカラム（`lifecycle::step` の `pinned`）。
+/// 通知がオンのカラムは、別のセットを出していても続ける。気づかないうちに通知が止まらないように。
+/// 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
+pub fn pinned(c: &Column, in_current_set: bool) -> bool {
+    c.notify || (c.auto_refresh_secs.is_some() && in_current_set)
 }
 
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
@@ -182,15 +184,23 @@ mod tests {
             zoom_percent: 100,
             auto_refresh_secs: auto,
             notify,
+            set: Default::default(),
             unknown: Default::default(),
         }
     }
 
     #[test]
     fn pinned_means_auto_refresh_or_notify() {
-        assert!(!pinned(&col(None, false)));
-        assert!(pinned(&col(Some(60), false)));
-        assert!(pinned(&col(None, true)));
+        assert!(!pinned(&col(None, false), true));
+        assert!(pinned(&col(Some(60), false), true));
+        assert!(pinned(&col(None, true), true));
+    }
+
+    #[test]
+    fn only_notifying_columns_keep_running_in_another_set() {
+        assert!(!pinned(&col(Some(60), false), false));
+        assert!(pinned(&col(Some(60), true), false));
+        assert!(pinned(&col(None, true), false));
     }
 
     #[test]
@@ -205,7 +215,7 @@ mod tests {
         for c in [col(Some(60), false), col(None, true)] {
             let (next, fx) = step(
                 &hidden,
-                pinned(&c),
+                pinned(&c, true),
                 LifecycleEvent::Tick(at(t0, 99999)),
                 &cfg,
             );
@@ -215,7 +225,7 @@ mod tests {
         assert_ne!(
             step(
                 &hidden,
-                pinned(&c),
+                pinned(&c, true),
                 LifecycleEvent::Tick(at(t0, 99999)),
                 &cfg
             )

@@ -47,7 +47,7 @@ use crate::ipc::{
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
 use crate::scheduler::{pinned, Timer};
 use crate::state::AppState;
-use crate::workspace::{Change, Column, ColumnId, Settings, SiteId, Workspace};
+use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
@@ -113,6 +113,8 @@ pub(crate) struct Entry {
     pub suspended: bool,
     /// WebView を 1 度でも作ったか。まだなら「閉じた」のではなく「まだ開いていない」
     pub ever_created: bool,
+    /// 書きかけの文があるか、まだ分からないか（休止する前に、最後に聞いたとき）。このときは破棄しない
+    pub draft: bool,
     pub page: Page,
     pub timer: Timer,
     /// 再読み込みの間、上に重ねている前の画面
@@ -136,6 +138,7 @@ impl Entry {
             own_navigation: None,
             suspended: false,
             ever_created: false,
+            draft: false,
             page: Page::default(),
             cover: None,
             reload_asked: None,
@@ -192,7 +195,10 @@ pub(crate) struct Host {
     /// 最後に反映した、見える範囲のウィンドウの領域
     region_applied: Option<Region>,
     placement: Option<Placement>,
+    /// すべてのセットのカラム
     pub entries: Vec<Entry>,
+    /// 画面に出しているセット
+    current_set: SetId,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
     pub cfg: LifecycleConfig,
@@ -214,6 +220,7 @@ impl Host {
             region_applied: None,
             placement: None,
             entries: Vec::new(),
+            current_set: SetId::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
@@ -233,6 +240,11 @@ impl Host {
 
     pub fn entry_mut(&mut self, id: &ColumnId) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| &e.column.id == id)
+    }
+
+    pub fn in_current_set(&self, id: &ColumnId) -> bool {
+        self.entry(id)
+            .is_some_and(|e| e.column.set == self.current_set)
     }
 
     pub fn env_ready(&self) -> Option<ICoreWebView2Environment> {
@@ -340,6 +352,7 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
         h.app = Some(app.clone());
         h.main = main;
         h.cfg = lifecycle_config(&ws.settings);
+        h.current_set = ws.current_set.clone();
         h.entries = ws.columns.iter().cloned().map(Entry::new).collect();
     });
     let app = app.clone();
@@ -394,6 +407,23 @@ pub fn apply_changes(changes: &[Change]) {
             Change::ProfileRemoved { id } => view::delete_profile(&id.0),
             Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
             Change::SettingsUpdated { settings } => with(|h| h.cfg = lifecycle_config(settings)),
+            Change::SetsUpdated { current } => {
+                // 空のセットに切り替えると、枠の UI は位置を知らせてこない。ここで隠す
+                let hidden = with(|h| {
+                    h.current_set = current.clone();
+                    let others = h.entries.iter_mut().filter(|e| &e.column.set != current);
+                    others
+                        .map(|e| {
+                            e.on_screen = false;
+                            e.column.id.clone()
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let now = Instant::now();
+                for id in hidden {
+                    drive(&id, LifecycleEvent::Hidden(now));
+                }
+            }
             Change::ColumnMoved { .. } | Change::ProfileRenamed { .. } => {}
         }
     }
@@ -437,7 +467,8 @@ pub fn report_layout(report: LayoutReport) {
     let on_screen = with(|h| {
         for e in &mut h.entries {
             let p = placement.column(&e.column.id);
-            e.on_screen = p.is_some_and(|c| c.visible);
+            // セットを切り替える前に枠の UI が送った位置が、切り替えたあとに届くことがある
+            e.on_screen = e.column.set == h.current_set && p.is_some_and(|c| c.visible);
             if let Some(c) = p {
                 e.bounds = c.bounds;
             }
@@ -480,20 +511,30 @@ pub fn set_overlay(open: bool) {
     reconcile_all();
 }
 
+/// そのサイトのカラム。今のセットになければ、ほかのセットから探す
 pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
     with(|h| {
         let mine = h.entries.iter().filter(|e| e.column.site == site);
-        mine.map(|e| e.column.id.clone()).collect()
+        let (here, elsewhere): (Vec<_>, Vec<_>) = mine.partition(|e| e.column.set == h.current_set);
+        let found = if here.is_empty() { elsewhere } else { here };
+        found.into_iter().map(|e| e.column.id.clone()).collect()
     })
 }
 
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
     let id = id.clone();
-    let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
+    let (wv, known) = with(|h| {
+        let e = h.entry(&id);
+        (
+            e.and_then(|e| e.view().map(|v| v.wv.clone())),
+            e.is_some_and(|e| e.suspended && e.draft),
+        )
+    });
+    view::resume(&id); // 休止中のページは答えられない
     match wv {
         Some(wv) => view::check_draft(&wv, move |draft| {
-            if draft {
+            if draft || known {
                 if let Some(app) = app() {
                     let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column: id, url });
                 }
@@ -652,9 +693,20 @@ pub fn tick() {
 /// 休止と破棄の状態遷移（`lifecycle::step`）に出来事を渡して、出た効果を実行する
 pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
     let effects = with(|h| {
-        let cfg = h.cfg;
+        let mut cfg = h.cfg;
+        let in_current_set = h.in_current_set(id);
         let e = h.entry_mut(id)?;
-        let (next, effects) = step(&e.life, pinned(&e.column), ev, &cfg);
+        // 隠れる直前に打った文はまだ聞けていないので、次に聞くまでは、あるものとして扱う
+        if matches!(
+            (e.life, ev),
+            (Lifecycle::Visible, LifecycleEvent::Hidden(_))
+        ) {
+            e.draft = true;
+        }
+        if e.draft {
+            cfg.discard_after = Duration::MAX; // 休止はしても、書きかけの文を消さない
+        }
+        let (next, effects) = step(&e.life, pinned(&e.column, in_current_set), ev, &cfg);
         e.life = next;
         Some(effects)
     })

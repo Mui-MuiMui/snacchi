@@ -28,6 +28,10 @@ pub struct ColumnId(pub String);
 #[ts(export)]
 pub struct ProfileId(pub String);
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SetId(pub String);
+
 /// カラム幅（px）の下限・上限・既定。`design/tokens.json` の `size.column-width` と同じ値（テストで突き合わせる）
 pub const COLUMN_WIDTH_MIN: u32 = 240;
 pub const COLUMN_WIDTH_MAX: u32 = 960;
@@ -80,6 +84,9 @@ pub struct Column {
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// どのセットのカラムか。保存ファイルになければ、読み込むときに今のセットにする
+    #[serde(default)]
+    pub set: SetId,
     /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
     #[serde(flatten)]
     #[ts(skip)]
@@ -133,11 +140,45 @@ impl Default for Settings {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+/// カラムの並びに名前を付けたもの。画面に並ぶのは、今のセットのカラムだけ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ColumnSet {
+    pub id: SetId,
+    pub name: String,
+    /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
+    #[serde(flatten)]
+    #[ts(skip)]
+    pub unknown: UnknownFields,
+}
+
+pub const DEFAULT_SET_NAME: &str = "セット 1";
+
+impl Default for ColumnSet {
+    fn default() -> Self {
+        Self {
+            id: SetId("s1".into()),
+            name: DEFAULT_SET_NAME.into(),
+            unknown: UnknownFields::new(),
+        }
+    }
+}
+
+fn default_sets() -> Vec<ColumnSet> {
+    vec![ColumnSet::default()]
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Workspace {
-    /// 並び順そのまま
+    /// 並び順そのまま。すべてのセットのカラムが入る。セットを知らない古い版は、全部を並べて出す
     pub columns: Vec<Column>,
+    /// 1 つ以上ある
+    #[serde(default = "default_sets")]
+    pub sets: Vec<ColumnSet>,
+    /// 画面に出しているセット。`sets` のどれか
+    #[serde(default)]
+    pub current_set: SetId,
     pub profiles: Vec<Profile>,
     /// プロファイル ID に使った最大の番号。削除で空いた番号を使い回さないために持つ。
     /// 古い保存ファイルにはないので 0 で読み、読み込み時に既存 ID の最大値まで引き上げる
@@ -152,6 +193,22 @@ pub struct Workspace {
     #[serde(flatten)]
     #[ts(skip)]
     pub unknown: UnknownFields,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        let sets = default_sets();
+        Self {
+            columns: vec![],
+            current_set: sets[0].id.clone(),
+            sets,
+            profiles: vec![],
+            profile_seq: 0,
+            settings: Settings::default(),
+            kept: Kept::default(),
+            unknown: UnknownFields::new(),
+        }
+    }
 }
 
 /// 枠の UI からの命令。ワークスペースを変える手段はこれだけ
@@ -171,6 +228,7 @@ pub enum WorkspaceCommand {
     RemoveColumn {
         id: ColumnId,
     },
+    /// `to` は、そのカラムのセットの中での位置
     MoveColumn {
         id: ColumnId,
         to: u32,
@@ -190,6 +248,25 @@ pub enum WorkspaceCommand {
     SetNotify {
         id: ColumnId,
         on: bool,
+    },
+    /// 空のセットを足して、それに切り替える
+    AddSet {
+        name: String,
+    },
+    RenameSet {
+        id: SetId,
+        name: String,
+    },
+    MoveSet {
+        id: SetId,
+        to: u32,
+    },
+    /// 中のカラムも閉じる
+    DeleteSet {
+        id: SetId,
+    },
+    SwitchSet {
+        id: SetId,
     },
     CreateProfile {
         site: SiteId,

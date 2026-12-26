@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::kept::put_back;
-use super::{KeptItem, ProfileId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT};
+use super::{
+    KeptItem, ProfileId, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+};
 
 const FORMAT: &str = "snacchi-settings";
 /// 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす）
@@ -18,7 +20,18 @@ pub struct SettingsFile {
     /// ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる
     pub profiles: Vec<FileProfile>,
     pub columns: Vec<FileColumn>,
+    /// セットを使っていなければ書かない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<FileSet>,
     pub settings: FileSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileSet {
+    /// ファイルの中だけの番号
+    pub id: SetId,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -51,6 +64,10 @@ pub struct FileColumn {
     pub zoom_percent: u32,
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub set: Option<SetId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -91,6 +108,7 @@ struct Document<'a> {
 impl SettingsFile {
     pub fn of(ws: &Workspace) -> Self {
         let s = &ws.settings;
+        let plain = ws.has_only_the_default_set();
         let mut profiles = ws
             .profiles
             .iter()
@@ -114,6 +132,7 @@ impl SettingsFile {
                 zoom_percent: c.zoom_percent,
                 auto_refresh_secs: c.auto_refresh_secs,
                 notify: c.notify,
+                set: (!plain).then(|| c.set.clone()),
             })
             .collect();
         put_back(
@@ -123,6 +142,15 @@ impl SettingsFile {
         Self {
             profiles,
             columns,
+            sets: ws
+                .sets
+                .iter()
+                .filter(|_| !plain)
+                .map(|s| FileSet {
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                })
+                .collect(),
             settings: FileSettings {
                 windows_save_root: (!s.save_root.trim().is_empty()).then(|| s.save_root.clone()),
                 filename_template: s.filename_template.clone(),
@@ -179,6 +207,7 @@ fn kept_column(k: &KeptItem) -> FileColumn {
         zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
         auto_refresh_secs: number("auto_refresh_secs"),
         notify: k.json.get("notify") == Some(&true.into()),
+        set: Some(SetId(k.text("set").into())).filter(|s| !s.0.is_empty()),
     }
 }
 
@@ -282,6 +311,25 @@ mod tests {
             .iter()
             .any(|c| matches!(c, Change::ProfileRemoved { .. })));
         assert_eq!(ws.profiles, base().profiles);
+    }
+
+    #[test]
+    fn sets_move_to_another_device() {
+        let ws = from_json(fixture("column-sets.json")["saved"].clone()).unwrap();
+        let json = String::from_utf8(SettingsFile::of(&ws).to_json().unwrap()).unwrap();
+        let mut other = Workspace::default();
+        import(&mut other, &json).unwrap();
+        let layout = |ws: &Workspace| -> Vec<(String, Vec<SiteId>)> {
+            ws.sets
+                .iter()
+                .map(|s| {
+                    let mine = ws.columns.iter().filter(|c| c.set == s.id);
+                    (s.name.clone(), mine.map(|c| c.site).collect())
+                })
+                .collect()
+        };
+        assert_eq!(layout(&other), layout(&ws));
+        assert_eq!(other.kept.columns[0].text("set"), "s2");
     }
 
     #[test]

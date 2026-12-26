@@ -112,8 +112,11 @@ class AppState(private val app: Application) : HostEvents {
     var message by mutableStateOf<String?>(null)
     var workspace by mutableStateOf(load())
         private set
-    var currentId by mutableStateOf(workspace.columns.firstOrNull()?.id)
+    var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
         private set
+
+    /** セットごとの、最後に見ていたカラム */
+    private val lastShown = mutableMapOf<String, String>()
 
     /** 横並びで出しているか。横並びの間は、すべてのカラムが見えているとみなす */
     var wide by mutableStateOf(false)
@@ -197,13 +200,24 @@ class AppState(private val app: Application) : HostEvents {
         return true
     }
 
+    /** 別のセットのカラムなら、そのセットに切り替える */
     fun show(id: String) {
-        if (workspace.columns.none { it.id == id }) return
+        val column = workspace.columns.find { it.id == id } ?: return
+        if (column.set != workspace.currentSet) switchSet(column.set)
         currentId = id
         barHidden = false
         reveal++
         updateVisibility()
     }
+
+    fun switchSet(id: String) {
+        barHidden = false
+        if (dispatch(Command.SwitchSet(id))) reveal++
+    }
+
+    /** そのサイトのカラム。今のセットになければ、ほかのセットから探す */
+    fun columnsOf(site: SiteId): List<Column> =
+        workspace.shown.filter { it.site == site }.ifEmpty { workspace.columns.filter { it.site == site } }
 
     /** コピーしてある URL を開く。クリップボードは、これが呼ばれたときだけ読む */
     fun openCopied() {
@@ -218,7 +232,7 @@ class AppState(private val app: Application) : HostEvents {
             message = "対応サイトの URL が見つかりません"
             return
         }
-        val mine = workspace.columns.filter { it.site == link.site }
+        val mine = columnsOf(link.site)
         when (mine.size) {
             0 -> pendingOpen = PendingOpen.NoColumn(link)
             1 -> openChecked(mine[0], link)
@@ -256,8 +270,8 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     fun step(by: Int) {
-        val i = workspace.columns.indexOfFirst { it.id == currentId }
-        workspace.columns.getOrNull(i + by)?.let { show(it.id) }
+        val i = workspace.shown.indexOfFirst { it.id == currentId }
+        workspace.shown.getOrNull(i + by)?.let { show(it.id) }
     }
 
     fun setLayout(wide: Boolean) {
@@ -306,6 +320,8 @@ class AppState(private val app: Application) : HostEvents {
     override fun screen(): Context? = screen
 
     override fun inUse(column: Column): Boolean = currentId == column.id
+
+    override fun inCurrentSet(column: Column): Boolean = column.set == workspace.currentSet
 
     /** 作り直しのときは、新しい画面がもう使っているので触らない */
     fun activityDestroyed(activity: MainActivity) {
@@ -398,7 +414,7 @@ class AppState(private val app: Application) : HostEvents {
 
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
-        val looking = !column.site.countsOwnUnread && foreground && (wide || currentId == column.id)
+        val looking = !column.site.countsOwnUnread && foreground && inCurrentSet(column) && (wide || currentId == column.id)
         if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 
@@ -422,7 +438,7 @@ class AppState(private val app: Application) : HostEvents {
         currentId = column.id
     }
 
-    override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)
+    override fun canSwipe() = settling == null && workspace.shown.size > 1 && (!wide || overflowing)
 
     override fun swiping(dx: Float) {
         if (wide) return
@@ -444,13 +460,14 @@ class AppState(private val app: Application) : HostEvents {
             doOnEnd {
                 settling = null
                 drag = 0f
-                if (next != null) show(next.id) else updateVisibility()
+                // 動いている間に別のセットへ切り替えられていたら、戻さない
+                if (next != null && inCurrentSet(next)) show(next.id) else updateVisibility()
             }
             start()
         }
     }
 
-    private fun neighbor(by: Int): Column? = workspace.columns.getOrNull(workspace.columns.indexOfFirst { it.id == currentId } + by)
+    private fun neighbor(by: Int): Column? = workspace.shown.let { it.getOrNull(it.indexOfFirst { c -> c.id == currentId } + by) }
     private fun neighbors() = listOfNotNull(neighbor(-1), neighbor(1))
 
     // ---- 内部
@@ -464,11 +481,13 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun commit(next: Workspace) {
+        currentId?.let { lastShown[workspace.currentSet] = it }
         workspace = next
         val ids = next.columns.map { it.id }.toSet()
         (hosts.keys - ids).forEach { hosts.remove(it)?.destroy() }
         next.columns.forEach { hosts[it.id]?.update(it) }
-        if (currentId !in ids) currentId = next.columns.firstOrNull()?.id
+        val shown = next.shown.map { it.id }
+        if (currentId !in shown) currentId = lastShown[next.currentSet]?.takeIf { it in shown } ?: shown.firstOrNull()
         updateVisibility()
         flush()
         if (foreground) WatchService.sync(app, watching)
@@ -477,7 +496,7 @@ class AppState(private val app: Application) : HostEvents {
     private fun updateVisibility() {
         if (!foreground) return
         for (c in workspace.columns) {
-            val visible = wide || c.id == currentId
+            val visible = inCurrentSet(c) && (wide || c.id == currentId)
             if (visible || hosts[c.id] != null) host(c).setVisible(visible)
         }
     }

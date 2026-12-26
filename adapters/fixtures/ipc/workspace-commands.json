@@ -42,5 +42,10 @@
         "theme": "dark"
       }
     }
-  }
+  },
+  { "type": "add_set", "name": "交流用" },
+  { "type": "rename_set", "id": "s2", "name": "交流" },
+  { "type": "move_set", "id": "s2", "to": 0 },
+  { "type": "switch_set", "id": "s1" },
+  { "type": "delete_set", "id": "s2" }
 ]

@@ -19,6 +19,8 @@ enum class Glyph(path: String, width: Float = 1.6f) {
     Paste("M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5M6 1.8h4v2.4H6zM5.8 9.2h4.4M8.3 7.2l2 2-2 2", 1.4f),
     Back("M10 3L5 8l5 5"),
     Forward("M6 3l5 5-5 5"),
+    Up("M3 10l5-5 5 5"),
+    Down("M3 6l5 5 5-5"),
     Reload("M13 8a5 5 0 1 1-1.600-3.700M13 2.500v3h-3"),
     Close("M4 4l8 8M12 4l-8 8"),
     Check("M3 8.500l3.200 3L13 4.500"),
