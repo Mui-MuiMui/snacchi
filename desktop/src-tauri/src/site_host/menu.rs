@@ -162,7 +162,7 @@ mod tests {
             .into_iter()
             .map(|i| i.action)
             .collect();
-        assert_eq!(actions, [MenuAction::Unavailable]);
+        assert_eq!(actions, []);
     }
 
     #[test]
