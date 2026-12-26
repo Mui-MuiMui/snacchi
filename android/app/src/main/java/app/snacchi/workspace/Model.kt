@@ -1,5 +1,7 @@
 package app.snacchi.workspace
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -9,7 +11,8 @@ enum class SiteId(
     val id: String,
     val label: String,
     val mono: String,
-    val home: String,
+    /** 最初に開く URL。`Web` は `Column.home` が持つ */
+    val home: String?,
     val navigationHosts: List<String>,
     val postHost: String,
     val mediaHosts: List<String>,
@@ -29,7 +32,14 @@ enum class SiteId(
         "chiact", "Chiact", "C", "https://chiact.net/home", listOf("chiact.net"), "chiact.net", listOf("cdn.private.chiact.net"),
         listOf(LoginEntrance("accounts.clip-studio.com"), LoginEntrance("accounts.google.com"), LoginEntrance("x.com", "/i/oauth2/")),
     ),
+
+    /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
+    @SerialName("web")
+    Web("web", "Web", "W", null, emptyList(), "", emptyList()),
     ;
+
+    /** 新着を数えられるサイトか */
+    val countsNew: Boolean get() = this != Web
 
     /** 自分では一覧を更新しないサイト。自動更新がないと新着が分からない */
     val needsRefresh: Boolean get() = this != X
@@ -48,19 +58,25 @@ enum class Theme {
     @SerialName("system") System,
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Column(
     val id: String,
     val site: SiteId,
     val profile: String,
     val url: String,
+    /** 追加するときに指定した URL。`SiteId.Web` だけが持つ。ほかのサイトでは書き出さない（この項目を知らない古い版でも、設定を読めるように） */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean = false,
 ) {
-    val canNotify: Boolean get() = !site.needsRefresh || autoRefreshSecs != null
+    /** カラムを作ったときに最初に開く URL */
+    val homeUrl: String get() = site.home ?: home.orEmpty()
+
+    val canNotify: Boolean get() = site.countsNew && (!site.needsRefresh || autoRefreshSecs != null)
 
     /** 新着を通知するカラム。アプリが裏に回っても止めない */
     val notifies: Boolean get() = notify && canNotify

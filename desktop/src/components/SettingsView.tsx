@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
+import type { ColumnId } from "../bindings/ColumnId";
 import type { Profile } from "../bindings/Profile";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
+import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { profileMono } from "../columnView";
 import { getBackend } from "../ipc";
-import { canNotify } from "../columnView";
+import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, countsNew, profileMono } from "../columnView";
 import { useOverlay } from "../state/useOverlay";
 import { SITE_NAME } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-type Props = { workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void; onClose: () => void };
+type Props = {
+  workspace: Workspace;
+  update: UpdateState;
+  onApply: (cmd: WorkspaceCommand) => void;
+  onUpdate: () => void;
+  onImport: () => void;
+  onClose: () => void;
+};
 
 const VARS = ["{site}", "{account}", "{postId}", "{mediaId}", "{n}", "{date}"];
 const SAMPLE: Record<string, string> = { "{site}": "x", "{account}": "hobby_acct", "{postId}": "1790001", "{mediaId}": "F9xQ2aBc", "{n}": "1", "{date}": "20261220" };
@@ -24,7 +32,7 @@ const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) =
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? `${secs / 3600} 時間` : secs % 60 === 0 ? `${secs / 60} 分` : `${secs} 秒`);
 
 /** 設定。カラムの場所に全面で出すので、サイトのページは隠す */
-export function SettingsView({ workspace, onApply, onClose }: Props) {
+export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, onImport, onClose }: Props) {
   useOverlay(true);
   const s = workspace.settings;
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
@@ -32,6 +40,8 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
   const [root, setRoot] = useState(s.save_root);
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => void getBackend().then((b) => b.getVersion()).then(setVersion), []);
+  const [allWidth, setAllWidth] = useState(COLUMN_WIDTH_DEFAULT);
+  const setWidth = (id: ColumnId, width_px: number) => onApply({ type: "set_column_width", id, width_px });
   const pick = async () => {
     const dir = await (await getBackend()).pickFolder();
     if (dir === null) return;
@@ -43,6 +53,12 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
     <main className="settings" aria-label="設定">
       <div className="settings-head">
         <h1>設定</h1>
+        {appUpdate.type === "downloading" ? (
+          <span className="hint">更新中 {appUpdate.percent}%</span>
+        ) : (
+          appUpdate.type !== "none" && <button type="button" className="primary" onClick={onUpdate}>アプリを {appUpdate.version} に更新</button>
+        )}
+        <span className="spacer" />
         <button type="button" className="secondary" onClick={onClose}>閉じる</button>
       </div>
       <div className="settings-grid">
@@ -80,6 +96,13 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
               ))}
             </div>
           </section>
+          <section aria-labelledby="s-file">
+            <h2 id="s-file">カラムと設定のファイル</h2>
+            <div className="input-row">
+              <button type="button" className="secondary" onClick={() => void getBackend().then((b) => b.exportSettings())}>書き出す</button>
+              <button type="button" className="secondary" onClick={onImport}>読み込む</button>
+            </div>
+          </section>
         </div>
         <div className="settings-col">
           <section aria-labelledby="s-prof">
@@ -91,19 +114,39 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
             </ul>
             <div className="hint">削除すると、そのプロファイルのログイン情報が消え、使っているカラムも閉じます。</div>
           </section>
+          {workspace.columns.length > 0 && (
+            <section aria-labelledby="s-width">
+              <h2 id="s-width">カラムの幅</h2>
+              <ul className="setting-columns">
+                {workspace.columns.map((c) => {
+                  const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
+                  return (
+                    <li key={c.id}>
+                      <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
+                      <WidthInput label={`${name} の幅`} value={c.width_px} onCommit={(px) => setWidth(c.id, px)} />
+                    </li>
+                  );
+                })}
+              </ul>
+              <form className="all-width" noValidate onSubmit={(e) => { e.preventDefault(); workspace.columns.forEach((c) => setWidth(c.id, allWidth)); }}>
+                <WidthInput label="すべてのカラムの幅" value={allWidth} onCommit={setAllWidth} />
+                <button type="submit" className="secondary">すべてこの幅にする</button>
+              </form>
+            </section>
+          )}
           <section aria-labelledby="s-auto">
             <h2 id="s-auto">自動更新と通知</h2>
             {workspace.columns.length === 0 && <div className="hint">カラムがありません</div>}
-            <ul className="auto-list">
+            <ul className="setting-columns">
               {workspace.columns.map((c) => {
                 const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
                 return (
                   <li key={c.id}>
-                    <span className="auto-name"><SiteMark site={c.site} size={18} />{name}</span>
+                    <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
                     <select aria-label={`${name} の自動更新`} value={String(c.auto_refresh_secs)} onChange={(e) => onApply({ type: "set_auto_refresh", id: c.id, every_secs: e.target.value === "null" ? null : Number(e.target.value) })}>
                       {REFRESH.map(([v, l]) => <option key={l} value={String(v)}>{l}</option>)}
                     </select>
-                    <label className="check"><input type="checkbox" checked={c.notify && canNotify(c)} disabled={!canNotify(c)} onChange={(e) => onApply({ type: "set_notify", id: c.id, on: e.target.checked })} />通知する</label>
+                    {countsNew(c.site) && <label className="check"><input type="checkbox" checked={c.notify && canNotify(c)} disabled={!canNotify(c)} onChange={(e) => onApply({ type: "set_notify", id: c.id, on: e.target.checked })} />通知する</label>}
                   </li>
                 );
               })}
@@ -113,6 +156,23 @@ export function SettingsView({ workspace, onApply, onClose }: Props) {
       </div>
       {version !== null && <div className="hint">snacchi {version}</div>}
     </main>
+  );
+}
+
+/** 打っている途中の値は範囲に丸めず、確定（Enter か、欄を離れたとき）で丸める */
+function WidthInput({ label, value, onCommit }: { label: string; value: number; onCommit: (px: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    setDraft(null);
+    if (!draft) return;
+    const px = clampColumnWidth(Number(draft));
+    if (px !== value) onCommit(px);
+  };
+  return (
+    <span className="width-input">
+      <input className="text-input" type="number" aria-label={label} value={draft ?? value} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+      px
+    </span>
   );
 }
 

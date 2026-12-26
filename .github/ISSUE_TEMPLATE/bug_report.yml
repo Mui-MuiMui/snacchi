@@ -35,6 +35,7 @@ body:
         - X
         - Pommu
         - Chiact
+        - Web（URL を指定したカラム）
         - サイトに関係ない
     validations:
       required: true

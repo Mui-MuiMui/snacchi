@@ -20,6 +20,7 @@ fn site_name(site: SiteId) -> &'static str {
         SiteId::X => "X",
         SiteId::Pommu => "Pommu",
         SiteId::Chiact => "Chiact",
+        SiteId::Web => "Web",
     }
 }
 
@@ -27,7 +28,7 @@ fn site_name(site: SiteId) -> &'static str {
 fn count_label(site: SiteId) -> &'static str {
     match site {
         SiteId::X => "通知",
-        SiteId::Pommu | SiteId::Chiact => "新着",
+        SiteId::Pommu | SiteId::Chiact | SiteId::Web => "新着",
     }
 }
 

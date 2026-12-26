@@ -36,14 +36,32 @@ import app.snacchi.site.Resolved
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
 import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Executors
+
+/** 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする */
+private const val MAX_SETTINGS_FILE_BYTES = 1024 * 1024
+
+private fun InputStream.readAtMost(max: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < max) {
+        val n = read(buffer)
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
 
 class SnacchiApp : Application() {
     lateinit var state: AppState
@@ -79,6 +97,8 @@ sealed interface PendingOpen {
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val writer = Executors.newSingleThreadExecutor()
+    /** 利用者が選んだファイルの読み書き。クラウドのファイルは待たされることがあるので、設定の保存とは分ける */
+    private val files = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val saver = Saver(app)
     private val hosts = mutableMapOf<String, ColumnHost>()
@@ -95,9 +115,15 @@ class AppState(private val app: Application) : HostEvents {
     var wide by mutableStateOf(false)
         private set
     var sheet by mutableStateOf<PostSheet?>(null)
+
+    /** 一部を選んでコピーするために開いている、投稿の本文 */
+    var selecting by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<Pair<View, WebChromeClient.CustomViewCallback>?>(null)
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
+
+    /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
+    var pendingImport by mutableStateOf<SettingsFile?>(null)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -154,15 +180,15 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
-        if (cmd is Command.UpdateSettings) applyTheme()
+        if (cmd is Command.UpdateSettings || cmd is Command.Import) applyTheme()
         return true
     }
 
-    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る */
-    fun addColumn(site: SiteId, profileId: String?, newName: String?): Boolean {
+    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL */
+    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null): Boolean {
         if (newName != null && !dispatch(Command.CreateProfile(site, newName))) return false
         val id = profileId ?: workspace.profiles.last().id
-        if (!dispatch(Command.AddColumn(site, id))) return false
+        if (!dispatch(if (address != null) Command.AddWebColumn(address, id) else Command.AddColumn(site, id))) return false
         show(workspace.columns.last().id)
         return true
     }
@@ -241,12 +267,16 @@ class AppState(private val app: Application) : HostEvents {
         sheet = null
         val host = hosts[s.columnId] ?: return
         when (action) {
-            is PostAction.CopyUrl -> {
-                app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("URL", action.url))
-                notice(host, Notice("URL をコピーしました"))
-            }
+            is PostAction.CopyUrl -> copy(host, action.url, "URL をコピーしました")
+            is PostAction.CopyText -> copy(host, action.text, "本文をコピーしました")
+            is PostAction.SelectText -> selecting = action.text
             is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
         }
+    }
+
+    private fun copy(host: ColumnHost, text: String, done: String) {
+        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("snacchi", text))
+        notice(host, Notice(done))
     }
 
     fun activityStarted() {
@@ -291,6 +321,33 @@ class AppState(private val app: Application) : HostEvents {
         dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
     }
 
+    fun pickExport() = screen?.pickExport()
+
+    fun pickImport() = screen?.pickImport()
+
+    fun exportSettings(to: Uri) {
+        val json = SettingsFile.of(workspace).toJson()
+        files.execute {
+            val saved = runCatching { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(json.toByteArray()) } }
+            main.post { message = if (saved.isSuccess) "書き出しました" else "書き出せませんでした" }
+        }
+    }
+
+    /** 選んだファイルを読む。今のカラムがあれば、入れ替える前に確かめる */
+    fun readSettingsFile(from: Uri) {
+        files.execute {
+            val file = runCatching {
+                val bytes = (app.contentResolver.openInputStream(from) ?: throw IOException()).use { it.readAtMost(MAX_SETTINGS_FILE_BYTES) }
+                SettingsFile.parse(bytes.decodeToString())
+            }
+            main.post {
+                file.mapCatching { workspace.apply(Command.Import(it)); it }
+                    .onSuccess { if (workspace.columns.isEmpty()) dispatch(Command.Import(it)) else pendingImport = it }
+                    .onFailure { message = "読み込めませんでした：" + ((it as? WorkspaceException)?.message ?: "ファイルを開けません") }
+            }
+        }
+    }
+
     fun closeFullscreen() {
         fullscreen?.second?.onCustomViewHidden()
         fullscreen = null
@@ -325,7 +382,7 @@ class AppState(private val app: Application) : HostEvents {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit))
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text))
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }

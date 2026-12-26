@@ -17,7 +17,7 @@ fn fixture(name: &str) -> Value {
 fn workspace_sample_round_trips() {
     let value = fixture("workspace.json");
     let ws: Workspace = serde_json::from_value(value.clone()).expect("Workspace に変換できない");
-    assert_eq!(ws.columns.len(), 2);
+    assert_eq!(ws.columns.len(), 3);
     assert_eq!(serde_json::to_value(&ws).unwrap(), value);
 }
 
@@ -26,7 +26,7 @@ fn workspace_command_samples_round_trip() {
     let value = fixture("workspace-commands.json");
     let cmds: Vec<WorkspaceCommand> =
         serde_json::from_value(value.clone()).expect("WorkspaceCommand に変換できない");
-    assert_eq!(cmds.len(), 11);
+    assert_eq!(cmds.len(), 13);
     assert_eq!(serde_json::to_value(&cmds).unwrap(), value);
 }
 

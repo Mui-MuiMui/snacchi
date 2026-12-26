@@ -15,10 +15,19 @@ export function swipeFree(doc: Document, x: number, y: number, viewing: boolean)
   if (seen !== undefined && seen < doc.documentElement.clientWidth - 1) return false; // 指で拡大して動かしているところ
   if (win.getSelection()?.isCollapsed === false) return false; // 文字を選んでいるところ
   if (hit.closest(EDITING) || hit.closest(OVERLAY)) return false;
+  if (isOnVideo(doc, x, y)) return false;
   for (let e: Element | null = hit; e && e !== doc.documentElement; e = e.parentElement) {
     if (movesSideways(win, e)) return false;
   }
   return true;
+}
+
+// 動画の上か。サイトは再生ボタンやシークバーを動画に重ねるので、指の下の要素ではなく位置で見る
+function isOnVideo(doc: Document, x: number, y: number): boolean {
+  return Array.from(doc.querySelectorAll("video")).some((v) => {
+    const r = v.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
 }
 
 function movesSideways(win: Window, e: Element): boolean {

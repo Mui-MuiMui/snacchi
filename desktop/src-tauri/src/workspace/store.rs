@@ -70,7 +70,11 @@ fn migrate_column_widths(value: &mut serde_json::Value) {
 }
 
 pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
-    let json = serde_json::to_vec_pretty(ws)?;
+    Ok(write_atomically(path, &serde_json::to_vec_pretty(ws)?)?)
+}
+
+/// 一時ファイルに書いてから置き換える。失敗しても、前の中身は残る
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -79,7 +83,7 @@ pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut f = fs::File::create(&tmp)?;
-        f.write_all(&json)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
         fs::rename(&tmp, path)
@@ -87,7 +91,7 @@ pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
-    Ok(result?)
+    result
 }
 
 fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
@@ -101,6 +105,11 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
     for c in &ws.columns {
         if !column_ids.insert(&c.id) {
             return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+        }
+        if c.home.is_some() != c.site.home_url().is_none() {
+            return Err(LoadError::Inconsistent(
+                "カラムのサイトと最初の URL が合いません",
+            ));
         }
         match ws.profiles.iter().find(|p| p.id == c.profile) {
             None => {
@@ -232,6 +241,12 @@ mod tests {
     }
 
     #[test]
+    fn files_without_web_columns_stay_readable_by_older_versions() {
+        let value = serde_json::to_value(sample()).unwrap();
+        assert!(value["columns"][0].get("home").is_none());
+    }
+
+    #[test]
     fn missing_file_gives_an_empty_workspace() {
         let d = dir("missing");
         assert_eq!(
@@ -291,6 +306,10 @@ mod tests {
         assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
         let mut ws = sample();
         ws.columns.push(ws.columns[0].clone());
+        save(&path, &ws).unwrap();
+        assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
+        let mut ws = sample();
+        ws.columns[0].home = Some("https://example.com/".into());
         save(&path, &ws).unwrap();
         assert!(matches!(load(&path), Err(LoadError::Inconsistent(_))));
     }

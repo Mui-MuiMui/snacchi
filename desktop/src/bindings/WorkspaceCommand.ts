@@ -2,9 +2,10 @@
 import type { ColumnId } from "./ColumnId";
 import type { ProfileId } from "./ProfileId";
 import type { Settings } from "./Settings";
+import type { SettingsFile } from "./SettingsFile";
 import type { SiteId } from "./SiteId";
 
 /**
  * 枠の UI からの命令。ワークスペースを変える手段はこれだけ
  */
-export type WorkspaceCommand = { "type": "add_column", site: SiteId, profile: ProfileId, } | { "type": "remove_column", id: ColumnId, } | { "type": "move_column", id: ColumnId, to: number, } | { "type": "set_column_width", id: ColumnId, width_px: number, } | { "type": "set_column_zoom", id: ColumnId, percent: number, } | { "type": "set_auto_refresh", id: ColumnId, every_secs: number | null, } | { "type": "set_notify", id: ColumnId, on: boolean, } | { "type": "create_profile", site: SiteId, name: string, } | { "type": "rename_profile", id: ProfileId, name: string, } | { "type": "delete_profile", id: ProfileId, } | { "type": "update_settings", settings: Settings, };
+export type WorkspaceCommand = { "type": "add_column", site: SiteId, profile: ProfileId, } | { "type": "add_web_column", url: string, profile: ProfileId, } | { "type": "remove_column", id: ColumnId, } | { "type": "move_column", id: ColumnId, to: number, } | { "type": "set_column_width", id: ColumnId, width_px: number, } | { "type": "set_column_zoom", id: ColumnId, percent: number, } | { "type": "set_auto_refresh", id: ColumnId, every_secs: number | null, } | { "type": "set_notify", id: ColumnId, on: boolean, } | { "type": "create_profile", site: SiteId, name: string, } | { "type": "rename_profile", id: ProfileId, name: string, } | { "type": "delete_profile", id: ProfileId, } | { "type": "update_settings", settings: Settings, } | { "type": "import", file: SettingsFile, };

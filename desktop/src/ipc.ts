@@ -6,7 +6,9 @@ import type { DownloadProgress } from "./bindings/DownloadProgress";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
+import type { SettingsFile } from "./bindings/SettingsFile";
 import type { UpdateState } from "./bindings/UpdateState";
+import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
 import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
 
@@ -36,12 +38,20 @@ export interface Backend {
   openCopiedUrl(): Promise<CopiedUrl>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
+  /** カラムの追加で入れた URL を読み取る */
+  parseWebAddress(text: string): Promise<WebAddress>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
+  /** カラムと設定を、選んだ場所に書き出す。結果は `notice` で届く */
+  exportSettings(): Promise<void>;
+  /** 書き出したファイルを選んで読む。まだ何も変えない。選ばなかったときと、読めないとき（`notice` が届く）は null */
+  pickSettingsFile(): Promise<SettingsFile | null>;
   getVersion(): Promise<string>;
   getUpdate(): Promise<UpdateState>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
   startUpdate(loseDrafts: boolean): Promise<void>;
+  /** 見つけた版を後回しにする。その版は、もうダイアログで知らせない */
+  postponeUpdate(): Promise<void>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -58,10 +68,14 @@ async function tauriBackend(): Promise<Backend> {
     shellClicked: () => invoke("shell_clicked"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
+    parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),
+    exportSettings: () => invoke("export_settings"),
+    pickSettingsFile: () => invoke<SettingsFile | null>("pick_settings_file"),
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
+    postponeUpdate: () => invoke("postpone_update"),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

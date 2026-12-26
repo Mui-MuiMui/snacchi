@@ -6,7 +6,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { install } from "./index";
-import { resolveAt } from "./resolve";
+import { resolveAt, textAt } from "./resolve";
 import { PostStore, reviveNuxtData } from "./store";
 import { Timeline } from "./timeline";
 
@@ -127,6 +127,15 @@ describe("resolveAt", () => {
     at(q('[data-testid="post-quote-item"] img'));
     const r = resolveAt(document, new PostStore(), 1, 1);
     expect(r).toMatchObject({ ok: true, hit: null, post: { postId: PID, media: [{ mediaId: IMG1 }] } });
+  });
+
+  it("本文は、引用された投稿のものを混ぜない", () => {
+    const quote = '<div data-testid="post-quote-item"><div data-testid="post-text-content">引用</div></div>';
+    document.body.innerHTML = item(1000001, "2026-01-01 10:00:00", quote);
+    at(q('[data-testid="post-quote-item"]'));
+    expect(textAt(document, 1, 1)).toBe("本文");
+    at(document.body);
+    expect(textAt(document, 1, 1)).toBeNull();
   });
 
   it("投稿の詳細ページ：URL の投稿 ID を使う", () => {

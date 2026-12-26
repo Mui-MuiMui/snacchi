@@ -13,7 +13,6 @@ export const IconPaste = () => <Svg><path d="M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 
 export const IconSettings = () => (
   <Svg><path d="M2 5h12M2 11h12" /><circle cx="6" cy="5" r="1.8" fill="var(--color-bg)" /><circle cx="10" cy="11" r="1.8" fill="var(--color-bg)" /></Svg>
 );
-export const IconUpdate = () => <Svg><path d="M8 2.5v7M5 6.8l3 3 3-3M3 13h10" /></Svg>;
 export const IconBack = () => <Svg size={14} width={1.6}><path d="M10 3L5 8l5 5" /></Svg>;
 export const IconForward = () => <Svg size={14} width={1.6}><path d="M6 3l5 5-5 5" /></Svg>;
 export const IconReload = () => <Svg size={14} width={1.6}><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></Svg>;

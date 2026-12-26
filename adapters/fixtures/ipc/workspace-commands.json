@@ -1,5 +1,6 @@
 [
   { "type": "add_column", "site": "x", "profile": "p1" },
+  { "type": "add_web_column", "url": "https://bsky.app/", "profile": "p3" },
   { "type": "remove_column", "id": "c1" },
   { "type": "move_column", "id": "c1", "to": 2 },
   { "type": "set_column_width", "id": "c1", "width_px": 480 },
@@ -17,6 +18,29 @@
       "suspend_after_secs": 60,
       "discard_after_secs": 600,
       "theme": "dark"
+    }
+  },
+  {
+    "type": "import",
+    "file": {
+      "profiles": [{ "id": "p1", "name": "bsky.app", "site": "web" }],
+      "columns": [
+        {
+          "profile": "p1",
+          "home": "https://bsky.app/",
+          "width_px": 380,
+          "zoom_percent": 100,
+          "auto_refresh_secs": null,
+          "notify": false
+        }
+      ],
+      "settings": {
+        "windows_save_root": "D:\\pics",
+        "filename_template": "{account}_{mediaId}",
+        "suspend_after_secs": 60,
+        "discard_after_secs": 600,
+        "theme": "dark"
+      }
     }
   }
 ]

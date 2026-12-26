@@ -21,7 +21,7 @@ data class PostLink(val site: SiteId, val url: String) {
             at?.let { normalize(word.substring(it).trimEnd(*TRAILING.toCharArray())) }
         }
 
-        private fun normalize(raw: String): PostLink? {
+        internal fun normalize(raw: String): PostLink? {
             val url = try {
                 URI(raw)
             } catch (_: URISyntaxException) {

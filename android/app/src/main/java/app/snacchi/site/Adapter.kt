@@ -8,7 +8,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /** アダプタが返す値の型（`adapters/src/protocol.ts`）と、その検査。ページの中で作られた値なので信用しない */
@@ -33,7 +35,8 @@ enum class FailReason {
 }
 
 sealed interface Resolved {
-    data class Found(val post: PostRef, val hit: Int?) : Resolved
+    /** text：投稿の本文。取れなければ null */
+    data class Found(val post: PostRef, val hit: Int?, val text: String? = null) : Resolved
     data class NotFound(val reason: FailReason) : Resolved
 }
 
@@ -45,14 +48,17 @@ object Adapter {
     /** 画像として保存してよい拡張子。`adapter_bridge.rs` と同じ */
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "gif", "webp", "avif")
 
+    /** 大きすぎる文字をクリップボードに渡すと、アプリが落ちる */
+    private const val MAX_TEXT = 100_000
+
     @Serializable private data class RawOk(val ok: Boolean, val post: PostRef, val hit: Int?)
     @Serializable private data class RawFail(val ok: Boolean, val reason: FailReason)
 
     private const val HAVE = "const a = window.__snacchi; const ok = a && a.protocol === 1;"
 
     /** 座標は CSS ピクセル。アダプタがなくても必ず JSON が返る */
-    fun resolveScript(x: Float, y: Float) =
-        "(() => { $HAVE return JSON.stringify(ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }); })()"
+    fun pressScript(x: Float, y: Float) = "(() => { $HAVE let text = null; try { if (ok) text = a.textAt($x, $y); } catch (e) {} " +
+        "return JSON.stringify({ resolved: ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }, text }); })()"
 
     /** その場所の横の動きを、サイトが使わないか。分からなければサイトに任せる */
     fun swipeFreeScript(x: Float, y: Float) = "(() => { $HAVE try { return ok && a.swipeFree($x, $y) === true; } catch (e) { return false; } })()"
@@ -63,6 +69,13 @@ object Adapter {
     const val DRAWN = "(() => { $HAVE try { return ok ? a.drawn() : null; } catch (e) { return null; } })()"
 
     fun parseDrawn(raw: String?): Drawn? = runCatching { json.decodeFromString<Drawn?>(raw ?: "null") }.getOrNull()
+
+    fun parsePress(expected: SiteId, raw: String): Resolved {
+        val o = runCatching { json.parseToJsonElement(raw) as JsonObject }.getOrElse { throw BridgeException("malformed") }
+        val resolved = parseResolve(expected, o["resolved"].toString())
+        val text = (o["text"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotBlank() && it.length <= MAX_TEXT }
+        return if (resolved is Resolved.Found) resolved.copy(text = text) else resolved
+    }
 
     fun parseResolve(expected: SiteId, text: String): Resolved {
         try {

@@ -2,8 +2,11 @@ package app.snacchi.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,11 +15,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
 import app.snacchi.site.PostLink
+import app.snacchi.site.WebAddress
 import app.snacchi.workspace.SiteId
+import app.snacchi.workspace.freeName
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,11 +30,24 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
     var site by rememberSaveable { mutableStateOf(link?.site ?: SiteId.X) }
     val mine = app.workspace.profiles.filter { it.site == site }
-    var picked by remember(site) { mutableStateOf(mine.firstOrNull()?.id) } // null は新しいプロファイル
+    var picked by remember(site) { mutableStateOf(if (site == SiteId.Web) null else mine.firstOrNull()?.id) } // null は新しいプロファイル。Web は、別のサイトのログインに混ぜない
     var name by rememberSaveable(site) { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var badAddress by remember { mutableStateOf(false) }
+    // 入れた URL が対応サイトのものなら、そのサイトのカラムとして追加し直す
+    var found by remember { mutableStateOf(link) }
+    val web = site == SiteId.Web
+    val finish = { url: String?, fallback: String ->
+        val newName = if (picked == null) name.ifBlank { app.workspace.freeName(site, fallback) } else null
+        if (app.addColumn(site, picked, newName, url)) {
+            onClose()
+            // 途中で別のサイトを選び直したら、その URL は開かない
+            found?.takeIf { it.site == site }?.let { app.openIn(app.workspace.columns.last().id, it) }
+        }
+    }
 
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.imePadding().padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Text("カラムを追加", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SiteId.entries.forEach { s ->
@@ -44,6 +63,13 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
                     }
                 }
             }
+            if (web) {
+                OutlinedTextField(
+                    address, { address = it; badAddress = false }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("https://") }, singleLine = true,
+                    isError = badAddress, supportingText = if (badAddress) ({ Text("開けない URL です") }) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                )
+            }
             Text("プロファイル（アカウント）", color = p.textMuted, fontSize = 13.sp)
             (mine.map { it.id to it.name } + (null to "新しいプロファイル")).forEach { (id, label) ->
                 Row(Modifier.fillMaxWidth().selectable(picked == id, role = Role.RadioButton) { picked = id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -51,16 +77,16 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
                     Text(label, Modifier.padding(start = 12.dp))
                 }
             }
-            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text("名前（例：仕事用）") }, singleLine = true)
+            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) "名前（省略できます）" else "名前（例：仕事用）") }, singleLine = true)
             Button(
                 {
-                    if (app.addColumn(site, picked, name.takeIf { picked == null })) {
-                        onClose()
-                        // 途中で別のサイトを選び直したら、その URL は開かない
-                        if (link != null && link.site == site) app.openIn(app.workspace.columns.last().id, link)
+                    if (!web) finish(null, "") else when (val a = WebAddress.parse(address)) {
+                        WebAddress.Invalid -> badAddress = true
+                        is WebAddress.Supported -> { found = a.link; site = a.link.site }
+                        is WebAddress.Web -> finish(a.url, a.host)
                     }
                 },
-                Modifier.fillMaxWidth(), enabled = picked != null || name.isNotBlank(),
+                Modifier.fillMaxWidth(), enabled = if (web) address.isNotBlank() else picked != null || name.isNotBlank(),
             ) { Text("カラムを追加") }
         }
     }

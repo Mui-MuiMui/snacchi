@@ -61,6 +61,37 @@ class CoreTest {
         assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
     }
 
+    @Test fun webColumnLinks() {
+        fun web(uri: String, newWindow: Boolean, current: String? = "https://www.example.com/home") = classify(SiteId.Web, current, uri, newWindow)
+        for (u in listOf("https://example.com/a", "https://id.example.com/login")) {
+            assertEquals(u, LinkTarget.InColumn, web(u, false))
+            assertEquals(u, LinkTarget.InColumn, web(u, true))
+        }
+        for (u in listOf("https://other.example/", "https://notexample.com/")) {
+            assertEquals(u, LinkTarget.InColumn, web(u, false))
+            assertEquals(u, LinkTarget.External, web(u, true))
+        }
+        for (u in listOf("https://my_site.example.com/", "https://example.com/a|b", "https://example.com/files/[2024]")) assertEquals(u, LinkTarget.InColumn, web(u, false))
+        assertEquals(LinkTarget.External, web("https://example.com@other.example/", true))
+        assertEquals(LinkTarget.External, web("https://example.com/", true, current = null))
+        assertEquals(LinkTarget.Block, web("intent://a#Intent;end", false))
+    }
+
+    @Test fun webColumnKeepsItsAddress() {
+        val w = Workspace().apply(Command.CreateProfile(SiteId.Web, "a")).apply(Command.CreateProfile(SiteId.X, "a"))
+        val c = w.apply(Command.AddWebColumn("bsky.app", "p1")).checked().columns.single()
+        assertEquals("https://bsky.app/", c.homeUrl)
+        assertEquals("https://bsky.app/", c.url)
+        rejected { w.apply(Command.AddWebColumn("https://bsky.app/", "p2")) }
+        rejected { w.apply(Command.AddWebColumn("https://x.com/home", "p1")) }
+        rejected { w.apply(Command.AddWebColumn("javascript:alert(1)", "p1")) }
+        rejected { w.apply(Command.AddColumn(SiteId.Web, "p1")) }
+        rejected { w.copy(columns = listOf(c.copy(home = null))).checked() }
+        assertEquals("a 2", w.freeName(SiteId.Web, "A").lowercase())
+        assertEquals("b", w.freeName(SiteId.Web, "b"))
+        w.apply(Command.CreateProfile(SiteId.Web, w.freeName(SiteId.Web, "a".repeat(63) + ".example.com")))
+    }
+
     @Test fun postPages() {
         val posts = listOf(
             "https://x.com/a/status/1", "https://x.com/a/status/1/photo/2",
@@ -73,11 +104,12 @@ class CoreTest {
 
     /** Pommu と Chiact は、自動更新がオフなら新着が分からないので、通知のための常駐もしない */
     @Test fun notifiesOnlyWhenNewItemsCanBeCounted() {
-        fun notifies(site: SiteId, refresh: Int?, on: Boolean) = Column("c1", site, "p1", site.home, autoRefreshSecs = refresh, notify = on).notifies
+        fun notifies(site: SiteId, refresh: Int?, on: Boolean) = Column("c1", site, "p1", site.home.orEmpty(), autoRefreshSecs = refresh, notify = on).notifies
         assertTrue(notifies(SiteId.X, null, true))
         assertTrue(notifies(SiteId.Pommu, 60, true))
         assertFalse(notifies(SiteId.Pommu, null, true))
         assertFalse(notifies(SiteId.Pommu, 60, false))
+        assertFalse(notifies(SiteId.Web, 60, true))
     }
 
     @Test fun refreshAndCheck() {
@@ -98,6 +130,14 @@ class CoreTest {
         assertEquals(Action.Refresh, due(641))
         assertNull(due(700, refresh = null))
         assertNull(due(701)) // オフにしたら基準から取り直す
+    }
+
+    @Test fun aPostponedRefreshIsRetriedEvenWhenThePageCannotBeCounted() {
+        val s = Scheduler()
+        s.due(60, false, true, 0)
+        s.refreshed() // 読み込み終えたが、newItems() は null のまま
+        val actions = (12..16).map { k -> s.due(60, false, true, k * 5_000L).also { if (it == Action.Refresh) s.postpone() } }
+        assertEquals(listOf(Action.Refresh, Action.CheckNewItems, Action.Refresh, Action.CheckNewItems, Action.Refresh), actions)
     }
 
     @Test fun unreadCountIsReadWithEverythingOffAndSoonAfterALoad() {
@@ -123,6 +163,7 @@ class CoreTest {
         assertNull(outsideHost(SiteId.X, "https://mobile.x.com/home"))
         assertNull(outsideHost(SiteId.X, "about:blank"))
         assertNull(outsideHost(SiteId.X, ""))
+        assertEquals("bsky.app", outsideHost(SiteId.Web, "https://bsky.app/"))
         assertEquals("accounts.google.com", outsideHost(SiteId.Chiact, "https://accounts.google.com/signin?x=1"))
         assertEquals("x.com.evil.example", outsideHost(SiteId.X, "https://x.com.evil.example/login"))
         assertEquals("x.com_login.evil.example", outsideHost(SiteId.X, "https://x.com_login.evil.example/"))
@@ -130,11 +171,23 @@ class CoreTest {
 
     @Test fun actions() {
         fun media(vararg k: MediaKind) = k.mapIndexed { i, kind -> MediaRef(kind, i, "m$i", "https://pbs.twimg.com/$i", "jpg") }
-        fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit).map { it.label }
+        fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit, null).map { it.label }
         assertEquals(listOf("URL をコピー"), labels(null))
         assertEquals(listOf("URL をコピー", "この画像を保存"), labels(null, MediaKind.Image))
         assertEquals(listOf("URL をコピー", "すべての画像を保存"), labels(null, MediaKind.Image, MediaKind.Image))
         assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
         assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
+        val post = PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", emptyList())
+        assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選んでコピー"), actionsFor(post, null, "本文").map { it.label })
+    }
+
+    @Test fun pressedText() {
+        val found = """{"ok":true,"post":{"site":"x","postId":"1","account":"a","url":"https://x.com/a/status/1","media":[]},"hit":null}"""
+        fun text(json: String) = (Adapter.parsePress(SiteId.X, """{"resolved":$found,"text":$json}""") as Resolved.Found).text
+        assertEquals("一行目\n二行目", text("\"一行目\\n二行目\""))
+        // 本文がおかしくても、URL のコピーなどは使えるようにする
+        for (bad in listOf("null", "1", "{}", "\" \"", "\"${"a".repeat(100_001)}\"")) assertNull(text(bad))
+        assertTrue(Adapter.parsePress(SiteId.X, """{"resolved":{"ok":false,"reason":"no_post"},"text":null}""") is Resolved.NotFound)
+        assertTrue(runCatching { Adapter.parsePress(SiteId.X, "[]") }.exceptionOrNull() is BridgeException)
     }
 }

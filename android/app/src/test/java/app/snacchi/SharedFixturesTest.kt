@@ -7,12 +7,16 @@ import app.snacchi.site.Adapter
 import app.snacchi.site.BridgeException
 import app.snacchi.site.PostLink
 import app.snacchi.site.Resolved
+import app.snacchi.site.WebAddress
 import app.snacchi.update.Release
 import app.snacchi.update.Version
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
+import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.WorkspaceJson
+import app.snacchi.workspace.apply
 import app.snacchi.workspace.checked
 import java.io.File
 import kotlinx.serialization.json.*
@@ -66,6 +70,17 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun webAddresses() {
+        for (c in read("web-addresses.json").jsonArray.map { it.jsonObject }) {
+            val got = when (val a = WebAddress.parse(c["text"]!!.text)) {
+                is WebAddress.Web -> null to a.url
+                is WebAddress.Supported -> a.link.site.id to a.link.url
+                WebAddress.Invalid -> null to null
+            }
+            assertEquals(c["name"]!!.text, c["site"]?.text to c["url"]!!.jsonPrimitive.contentOrNull, got)
+        }
+    }
+
     @Test fun updateReleases() {
         for (c in read("update-cases.json").jsonObject["releases"]!!.jsonArray.map { it.jsonObject }) {
             val got = Release.newer(c["input"].toString(), Version.parse(c["current"]!!.text)!!, c["file"]!!.text)
@@ -83,6 +98,32 @@ class SharedFixturesTest {
         val sample = read("ipc/workspace.json")
         val ws = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), sample).checked()
         assertEquals(sample, WorkspaceJson.encodeToJsonElement(Workspace.serializer(), ws))
+    }
+
+    @Test fun exportsTheSharedSampleWithoutTheWindowsFolder() {
+        val ws = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), read("ipc/workspace.json"))
+        val windows = read("settings-file/windows.json").jsonObject
+        val settings = JsonObject(windows["settings"]!!.jsonObject - "windows_save_root")
+        assertEquals(JsonObject(windows + ("settings" to settings)), Json.parseToJsonElement(SettingsFile.of(ws).toJson()))
+    }
+
+    @Test fun settingsFileImports() {
+        val base = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), read("ipc/workspace.json"))
+        for (c in read("settings-file/import-cases.json").jsonArray.map { it.jsonObject }) {
+            val got = runCatching { base.apply(Command.Import(SettingsFile.parse(c["input"].toString()))) }
+            val name = c["name"]!!.text
+            if (c["ok"]!!.jsonPrimitive.boolean) {
+                assertEquals(name, c["expected"], WorkspaceJson.encodeToJsonElement(Workspace.serializer(), got.getOrThrow()))
+            } else {
+                assertTrue("$name: ${got.exceptionOrNull()}", got.exceptionOrNull() is WorkspaceException)
+            }
+        }
+    }
+
+    @Test fun textThatIsNotJsonIsRejected() {
+        for (text in listOf("", "{ not", "[]", "\"a\"", "{\"format\":[]}")) {
+            assertTrue(text, runCatching { SettingsFile.parse(text) }.exceptionOrNull() is WorkspaceException)
+        }
     }
 
     @Test fun commandsRoundTrip() {

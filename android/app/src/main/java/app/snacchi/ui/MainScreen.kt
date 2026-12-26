@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,10 +35,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
+import app.snacchi.site.MediaKind
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
-import app.snacchi.update.UpdateState
 import app.snacchi.workspace.Column
+import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -80,28 +82,32 @@ fun MainScreen(app: AppState) {
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
         }
-        app.message?.let { text ->
-            Snackbar(
-                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
-                action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) },
-            )
-        }
     }
 
     columns.find { it.id == menu }?.let { c ->
         ColumnMenu(app, c, app.workspace.profileOf(c)?.name ?: "", { menu = null }, { adding = true }, { settings = true })
     }
     app.sheet?.let { s ->
-        ModalBottomSheet({ app.sheet = null }) {
-            Column(Modifier.padding(bottom = 16.dp)) {
+        ModalBottomSheet({ app.sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 // Chiact で投稿者が分からないときは、ID の代わりにサイトの名前が入っている
                 if (s.post.account != s.post.site.id) Text("@${s.post.account}", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = p.textMuted, fontSize = 13.sp)
                 s.actions.forEach { a ->
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
-                    Text(if (count > 1) "${a.label}（$count 枚）" else a.label, Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp))
+                    Row(Modifier.fillMaxWidth().clickable { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp))
+                        Text(if (count > 1) "${a.label}（$count 枚）" else a.label)
+                    }
                 }
             }
         }
+    }
+    app.selecting?.let { text ->
+        AlertDialog(
+            { app.selecting = null },
+            text = { SelectionContainer(Modifier.verticalScroll(rememberScrollState())) { Text(text, color = p.text, fontSize = 16.sp, lineHeight = 26.sp) } },
+            confirmButton = { TextButton({ app.selecting = null }) { Text("閉じる") } },
+        )
     }
     if (adding) AddColumnSheet(app) { adding = false }
     when (val open = app.pendingOpen) {
@@ -114,11 +120,38 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
-    UpdateDialogs(app)
+    app.pendingImport?.let { file ->
+        AlertDialog(
+            { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
+            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) settings = false }) { Text("入れ替える") } },
+            dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
+        )
+    }
+    UpdateDialogs(app, busy = adding || settings || menu != null || app.pendingImport != null)
     if (settings) SettingsScreen(app) { settings = false }
+    // 設定の中で起きたことも見えるように、設定より後に描く
+    Box(Modifier.fillMaxSize()) {
+        app.message?.let { text ->
+            SwipeAway(text, { app.message = null }, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
+                Snackbar(action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) })
+            }
+        }
+    }
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }
         AndroidView({ view }, Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+    }
+}
+
+private fun glyphOf(action: PostAction): Glyph = when (action) {
+    is PostAction.CopyUrl -> Glyph.Link
+    is PostAction.CopyText -> Glyph.Copy
+    is PostAction.SelectText -> Glyph.SelectText
+    is PostAction.Save -> when {
+        action.media.first().kind == MediaKind.Video -> Glyph.Video
+        action.media.size > 1 -> Glyph.Images
+        else -> Glyph.Image
     }
 }
 
@@ -133,7 +166,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
             Text("開くカラム", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             mine.forEach { c ->
                 Row(Modifier.fillMaxWidth().clickable { app.openChecked(c, link) }.heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    SiteMark(c.site, 36.dp)
+                    SiteMark(c, 36.dp)
                     Column(Modifier.weight(1f)) {
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // 同じアカウントのカラムは名前で見分けられないので、いまのページを添える
@@ -149,7 +182,10 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 private fun Empty(app: AppState, onAdd: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SiteId.entries.forEach { SiteMark(it, 48.dp) } }
     Button(onAdd) { Text("カラムを追加") }
-    UpdateButton(app)
+    // カラムが無いとメニューも無いので、ここに出す
+    TextButton({ app.pickImport() }) { Text("設定ファイルを読み込む") }
+    UpdateItem(app, Modifier.padding(horizontal = 24.dp))
+    UpdateProgress(app)
 }
 
 /** スマホの縦向き。1 カラムを全面に出し、上のツールバーで切り替える */
@@ -190,7 +226,7 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
         },
     ) {
         // 名前と「…」に場所を残し、入る数だけ並べる。いまのカラムは必ず入れる
-        val room = ((maxWidth - if (app.updater.state == UpdateState.None) 168.dp else 216.dp) / 44.dp).toInt().coerceAtLeast(1)
+        val room = ((maxWidth - if (app.updater.state.busy) 216.dp else 168.dp) / 44.dp).toInt().coerceAtLeast(1)
         val at = columns.indexOf(current)
         val start = if (columns.size <= room) 0 else at.coerceIn(0, columns.size - room).let { if (at < room) 0 else at - room + 1 }
         val shown = columns.drop(start).take(room)
@@ -204,15 +240,15 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
                     DropdownMenu(list, { list = false }) {
                         columns.forEach { c ->
                             val n = app.host(c).state.newItems
-                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) "（$n）" else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c.site, 28.dp) })
+                            DropdownMenuItem({ Text((app.workspace.profileOf(c)?.name ?: "") + if (n > 0) "（$n）" else "") }, { list = false; app.show(c.id) }, leadingIcon = { SiteMark(c, 28.dp) })
                         }
                     }
                 }
             }
             HeaderName(app.workspace.profileOf(current)?.name ?: "", app.host(current), Modifier.weight(1f).padding(horizontal = 8.dp))
             Badge(current.site, app.host(current).state.newItems)
-            UpdateButton(app)
-            IconButton(onMenu) { GlyphIcon(Glyph.More, "メニュー") }
+            UpdateProgress(app)
+            IconButton(onMenu) { UpdateDotIcon(app, Glyph.More, "メニュー") }
         }
     }
 }
@@ -226,7 +262,7 @@ private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit
         Alignment.Center,
     ) {
         Box(Modifier.size(38.dp).clip(CircleShape).background(p.surface), Alignment.Center) {
-            SiteMark(c.site, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
+            SiteMark(c, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
         }
     }
 }
@@ -247,13 +283,13 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
         Column(Modifier.width(SIDEBAR).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             columns.forEach { c ->
                 IconButton({ app.show(c.id) }, Modifier.size(48.dp)) {
-                    SiteMark(c.site, 40.dp, Modifier.semantics { contentDescription = "${c.site.label} ${app.workspace.profileOf(c)?.name}" }, app.host(c).state.newItems > 0)
+                    SiteMark(c, 40.dp, Modifier.semantics { contentDescription = "${c.site.label} ${app.workspace.profileOf(c)?.name}" }, app.host(c).state.newItems > 0)
                 }
             }
-            UpdateButton(app)
+            UpdateProgress(app)
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, "カラムを追加") }
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, "コピーした URL を開く") }
-            IconButton(onSettings, Modifier.size(48.dp)) { GlyphIcon(Glyph.Settings, "設定") }
+            IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, "設定") }
         }
         WideColumns(app, bodies, scroll, onMenu)
     }
@@ -276,7 +312,7 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                 val host = app.host(c)
                 Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
                     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        SiteMark(c.site, 26.dp)
+                        SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, "メニュー") }

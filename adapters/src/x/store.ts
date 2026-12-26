@@ -1,7 +1,10 @@
-// X の API の応答から投稿ごとのメディアを覚える。応答の形は X が決めるので、型を信用せず値を一つずつ確かめる。
+// X の API の応答から投稿ごとのメディアと本文を覚える。応答の形は X が決めるので、型を信用せず値を一つずつ確かめる。
 export type StoredMedia =
   | { kind: "image"; mediaId: string; url: string; ext: string }
   | { kind: "video"; mediaId: string | null; url: string };
+
+export const ACCOUNT = /^[A-Za-z0-9_]{1,50}$/;
+export interface PostId { postId: string; account: string }
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 const MAX_DEPTH = 40;
@@ -55,8 +58,61 @@ function mediaOf(m: unknown): StoredMedia | null {
   return null;
 }
 
+const records = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isRecord) : []);
+
+// 投稿の本文。画面と同じように、t.co は元の URL に直し、返信先の @ と、画像や引用の URL は省く
+function textOf(rec: Record<string, unknown>, legacy: Record<string, unknown>): string | null {
+  const note = isRecord(rec.note_tweet) && isRecord(rec.note_tweet.note_tweet_results) ? rec.note_tweet.note_tweet_results.result : null;
+  const long = isRecord(note) && typeof note.text === "string" ? note : null; // 長い投稿の全文
+  const whole = long ? long.text : legacy.full_text;
+  if (typeof whole !== "string") return null;
+  const range: unknown = legacy.display_text_range;
+  const from = !long && Array.isArray(range) && typeof range[0] === "number" ? range[0] : 0;
+  let text = Array.from(whole).slice(from).join("");
+
+  const entities = isRecord(legacy.entities) ? legacy.entities : {};
+  const quoted = isRecord(legacy.quoted_status_permalink) ? [legacy.quoted_status_permalink] : [];
+  for (const { url } of [...records(entities.media), ...quoted]) {
+    if (typeof url === "string" && url && text.trimEnd().endsWith(url)) text = text.trimEnd().slice(0, -url.length);
+  }
+  const links = long ? (isRecord(long.entity_set) ? long.entity_set.urls : null) : entities.urls;
+  for (const { url, expanded_url: full } of records(links)) {
+    if (typeof url === "string" && url && typeof full === "string") text = text.replaceAll(url, full);
+  }
+  return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&").trim() || null;
+}
+
+// リポストなら、元の投稿の番号と投稿者
+function originalOf(legacy: Record<string, unknown>): PostId | null {
+  const found = isRecord(legacy.retweeted_status_result) ? legacy.retweeted_status_result.result : null;
+  const post = isRecord(found) && isRecord(found.tweet) ? found.tweet : found; // 表示に制限のある投稿は、もう 1 段深い
+  if (!isRecord(post) || typeof post.rest_id !== "string" || !/^\d+$/.test(post.rest_id)) return null;
+  const users = isRecord(post.core) && isRecord(post.core.user_results) ? post.core.user_results.result : null;
+  if (!isRecord(users)) return null;
+  for (const u of [users.core, users.legacy]) {
+    if (isRecord(u) && typeof u.screen_name === "string" && ACCOUNT.test(u.screen_name)) return { postId: post.rest_id, account: u.screen_name };
+  }
+  return null;
+}
+
+function put<T>(map: Map<string, T>, key: string, value: T): void {
+  map.delete(key); // 入れ直して新しい順に保つ
+  map.set(key, value);
+  if (map.size > MAX_POSTS) map.delete(map.keys().next().value as string);
+}
+
 export class PostStore {
   private posts = new Map<string, StoredMedia[]>();
+  private texts = new Map<string, string>();
+  private originals = new Map<string, PostId>();
+
+  original(repostId: string): PostId | undefined {
+    return this.originals.get(repostId);
+  }
+
+  text(postId: string): string | undefined {
+    return this.texts.get(postId);
+  }
 
   get(postId: string): StoredMedia[] | undefined {
     return this.posts.get(postId);
@@ -86,6 +142,11 @@ export class PostStore {
     const rec = node as Record<string, unknown>;
     if (typeof rec.rest_id === "string" && /^\d+$/.test(rec.rest_id) && isRecord(rec.legacy)) {
       this.remember(rec.rest_id, rec.legacy);
+      const original = originalOf(rec.legacy);
+      if (original) put(this.originals, rec.rest_id, original);
+      // リポスト自身の本文は「RT @…」で始まり、途中で切れている
+      const text = rec.legacy.retweeted_status_result ? null : textOf(rec, rec.legacy);
+      if (text) put(this.texts, rec.rest_id, text);
     }
     for (const k in rec) this.walk(rec[k], depth + 1);
   }
@@ -98,9 +159,6 @@ export class PostStore {
       const s = mediaOf(m);
       if (s) media.push(s);
     }
-    if (media.length === 0) return;
-    this.posts.delete(postId); // 入れ直して新しい順に保つ
-    this.posts.set(postId, media);
-    if (this.posts.size > MAX_POSTS) this.posts.delete(this.posts.keys().next().value as string);
+    if (media.length > 0) put(this.posts, postId, media);
   }
 }

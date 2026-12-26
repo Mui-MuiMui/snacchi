@@ -35,16 +35,18 @@ impl SiteId {
             SiteId::X => "x",
             SiteId::Pommu => "pommu",
             SiteId::Chiact => "chiact",
+            SiteId::Web => "web",
         }
     }
 
-    /// カラムを作ったときに最初に開く URL
-    pub fn home_url(&self) -> &'static str {
-        match self {
+    /// カラムを作ったときに最初に開く URL。`Web` は `Column::home` が持つ
+    pub fn home_url(&self) -> Option<&'static str> {
+        Some(match self {
             SiteId::X => "https://x.com/home",
             SiteId::Pommu => "https://ch.dlsite.com/pommu/",
             SiteId::Chiact => "https://chiact.net/home",
-        }
+            SiteId::Web => return None,
+        })
     }
 
     /// カラムの中で移動してよいホスト（サブドメインも含む）。これ以外へのリンクは既定のブラウザで開く（要件 F2-4）
@@ -53,6 +55,7 @@ impl SiteId {
             SiteId::X => &["x.com", "twitter.com"],
             SiteId::Pommu => &["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"], // ログインは DLsite のログイン画面を経由する
             SiteId::Chiact => &["chiact.net"],
+            SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
 
@@ -60,7 +63,7 @@ impl SiteId {
     /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
     pub fn login_entrances(&self) -> &'static [LoginEntrance] {
         match self {
-            SiteId::X | SiteId::Pommu => &[],
+            SiteId::X | SiteId::Pommu | SiteId::Web => &[],
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
         }
@@ -72,6 +75,7 @@ impl SiteId {
             SiteId::X => &["x.com"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["chiact.net"],
+            SiteId::Web => &[],
         }
     }
 
@@ -86,6 +90,7 @@ impl SiteId {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
+            SiteId::Web => &[],
         }
     }
 }
@@ -96,7 +101,10 @@ mod tests {
 
     #[test]
     fn pommu_hosts_are_the_real_ones() {
-        assert_eq!(SiteId::Pommu.home_url(), "https://ch.dlsite.com/pommu/");
+        assert_eq!(
+            SiteId::Pommu.home_url(),
+            Some("https://ch.dlsite.com/pommu/")
+        );
         assert!(SiteId::Pommu.post_hosts().contains(&"ch.dlsite.com"));
         assert!(SiteId::Pommu.media_hosts().contains(&"ch.dlsite.com"));
         assert!(SiteId::Pommu
@@ -106,7 +114,7 @@ mod tests {
 
     #[test]
     fn chiact_hosts() {
-        assert_eq!(SiteId::Chiact.home_url(), "https://chiact.net/home");
+        assert_eq!(SiteId::Chiact.home_url(), Some("https://chiact.net/home"));
         assert_eq!(SiteId::Chiact.media_hosts(), &["cdn.private.chiact.net"]);
         let hosts: Vec<_> = SiteId::Chiact
             .login_entrances()

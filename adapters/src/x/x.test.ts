@@ -7,7 +7,7 @@ import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { Bell, refresh } from "./new-items";
 import { layout } from "../common/layout-stub";
-import { resolveAt } from "./resolve";
+import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
 const fixture = (name: string): ResolveResult =>
@@ -129,10 +129,39 @@ describe("resolveAt", () => {
     expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-video"));
   });
 
-  it("動画の要素があるのに URL がないと data_missing（見本）", () => {
+  it("動画の URL を取れていなくても、投稿の URL は返す", () => {
     document.body.innerHTML = article("u", "5", '<div data-testid="videoPlayer"><video></video></div>');
     at(document.querySelector("video"));
-    expect(resolveAt(document, store, 1, 1)).toEqual(fixture("x-data-missing"));
+    expect(resolveAt(document, store, 1, 1)).toMatchObject({ ok: true, hit: null, post: { url: "https://x.com/u/status/5", media: [] } });
+  });
+
+  it("動画付きの投稿を引用した投稿：外側の投稿を返す。引用の中を押しても同じ", () => {
+    const quote = '<article><a href="/other/status/9">元</a><video></video></article>';
+    document.body.innerHTML = `<article><div>${quote}</div><a href="/u/status/5">1h</a><p id="t">x</p></article>`;
+    for (const el of [document.getElementById("t"), document.querySelector("video")]) {
+      at(el);
+      expect(resolveAt(document, store, 1, 1)).toMatchObject({ ok: true, post: { url: "https://x.com/u/status/5" } });
+    }
+  });
+
+  it("リポスト：リポストの番号のリンクしかなくても、元の投稿の URL・本文・動画を返す", () => {
+    const original = {
+      ...tweet("70", [video("13_7", [mp4(1, "v")])]),
+      core: { user_results: { result: { core: { screen_name: "author" } } } },
+    };
+    original.legacy = { ...original.legacy, full_text: "元の本文" } as typeof original.legacy;
+    for (const result of [original, { __typename: "TweetWithVisibilityResults", tweet: original }]) {
+      const s = new PostStore();
+      s.ingest(wrap({ rest_id: "71", legacy: { full_text: "RT @author: 元の…", retweeted_status_result: { result } } }));
+      document.body.innerHTML = article("reposter", "71", "<video></video>");
+      at(document.querySelector("video"));
+      expect(resolveAt(document, s, 1, 1)).toMatchObject({
+        ok: true,
+        hit: 0,
+        post: { postId: "70", account: "author", url: "https://x.com/author/status/70", media: [{ kind: "video" }] },
+      });
+      expect(textAt(document, s, 1, 1)).toBe("元の本文");
+    }
   });
 
   it("応答を取れていなくても、画面の画像から返す", () => {
@@ -160,6 +189,60 @@ describe("resolveAt", () => {
     document.body.innerHTML = `<article><a href="/a%2Fb/status/1"><time>1h</time></a><p id="t">x</p></article>`;
     at(document.getElementById("t"));
     expect(resolveAt(document, store, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+});
+
+describe("textAt", () => {
+  const press = (store: PostStore, inner: string): string | null => {
+    document.body.innerHTML = article("u", "1", `<p id="t">x</p>${inner}`);
+    at(document.getElementById("t"));
+    return textAt(document, store, 1, 1);
+  };
+  const shown = '<div data-testid="tweetText" dir="auto" lang="ja">画面の本文</div>';
+  const stored = (rest: object): PostStore => {
+    const s = new PostStore();
+    s.ingest(wrap({ rest_id: "1", ...rest }));
+    return s;
+  };
+
+  it("応答の本文を、画面と同じ見た目に直して返す", () => {
+    const s = stored({
+      legacy: {
+        full_text: "@someone A &amp; B &lt;3 https://t.co/link 😀 https://t.co/photo",
+        display_text_range: [9, 40],
+        entities: { urls: [{ url: "https://t.co/link", expanded_url: "https://example.com/a" }], media: [{ url: "https://t.co/photo" }] },
+      },
+    });
+    expect(press(s, shown)).toBe("A & B <3 https://example.com/a 😀");
+  });
+
+  it("引用した投稿の URL は省く", () => {
+    const s = stored({ legacy: { full_text: "これ https://t.co/quote", quoted_status_permalink: { url: "https://t.co/quote" } } });
+    expect(press(s, shown)).toBe("これ");
+  });
+
+  it("長い投稿は全文を返す", () => {
+    const s = stored({
+      legacy: { full_text: "途中まで… https://t.co/more", display_text_range: [2, 5] },
+      note_tweet: { note_tweet_results: { result: { text: "途中までと残り https://t.co/x", entity_set: { urls: [{ url: "https://t.co/x", expanded_url: "https://example.com/" }] } } } },
+    });
+    expect(press(s, shown)).toBe("途中までと残り https://example.com/");
+  });
+
+  it("応答がなければ画面から読む。ログイン前の画面でも読める", () => {
+    expect(press(new PostStore(), shown)).toBe("画面の本文");
+    expect(press(new PostStore(), '<div dir="auto" lang="ja"><span>画面の本文</span></div>')).toBe("画面の本文");
+  });
+
+  it("本文のない投稿では、引用された投稿の本文を返さない", () => {
+    expect(press(new PostStore(), `<div role="link">${shown}</div>`)).toBeNull();
+    expect(press(new PostStore(), `<div><article>${shown}</article></div>`)).toBeNull();
+  });
+
+  it("投稿の外では null", () => {
+    document.body.innerHTML = shown;
+    at(document.querySelector("div"));
+    expect(textAt(document, new PostStore(), 1, 1)).toBeNull();
   });
 });
 

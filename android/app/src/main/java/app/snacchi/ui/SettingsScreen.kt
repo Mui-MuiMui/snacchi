@@ -46,6 +46,8 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Text("設定", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
+            UpdateItem(app)
+            UpdateProgress(app, Modifier.fillMaxWidth())
             Section("保存") {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -81,7 +83,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 app.workspace.columns.forEachIndexed { i, c ->
                     if (i > 0) HorizontalDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SiteMark(c.site, 28.dp)
+                        SiteMark(c, 28.dp)
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold)
                     }
                     RefreshChoices(c) { app.dispatch(Command.SetAutoRefresh(c.id, it)) }
@@ -96,6 +98,12 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             }
             Section("外観") {
                 Choices(listOf(Theme.Light to "ライト", Theme.Dark to "ダーク", Theme.System to "OS に合わせる"), s.theme) { update(s.copy(theme = it)) }
+            }
+            Section("カラムと設定のファイル") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ app.pickExport() }) { Text("書き出す") }
+                    OutlinedButton({ app.pickImport() }) { Text("読み込む") }
+                }
             }
             Text("snacchi ${BuildConfig.VERSION_NAME}", color = p.textMuted, fontSize = 12.sp)
         }

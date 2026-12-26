@@ -1,4 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
+import { textOf } from "../common/post-text";
 import type { PostStore } from "./store";
 
 // 調べた Chiact の画面（2026-12-20、ゲストで確認）：
@@ -7,6 +8,7 @@ import type { PostStore } from "./store";
 // - 画像は https://cdn.private.chiact.net/posts/<postId>/media/<mediaId>/<種類>/<ハッシュ>?…署名。
 //   種類は thumbnail_timeline_960 や original。署名つきで期限があり、種類を差し替えられない
 // - 画像の上に data-testid="image-save-guard-overlay" の透明画像が重なっている
+// - 本文は article の section の最初の p。一覧では 1 行だけ見せ、「続きを読む」のボタンが付く
 // - アカウント名（ID）は画面に出ていない（表示名だけ）。ページが受け取ったデータから読む（store.ts）。分からなければ "chiact" にする
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEDIA = /^\/posts\/(\d+)\/media\/(\d+)\/([^/]+)\/[^/]+$/;
@@ -44,14 +46,24 @@ function imagesIn(root: Element): HTMLImageElement[] {
   );
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
-  if (!/(^|\.)chiact\.net$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
+function postAt(doc: Document, x: number, y: number): { el: Element; article: HTMLElement | null; uuid: string } | null {
   const el = doc.elementFromPoint(x, y);
-  if (!el) return { ok: false, reason: "no_post" };
-
+  if (!el) return null;
   const article = el.closest<HTMLElement>("article[data-signed-image-post-uuid]");
   const uuid = article?.dataset.signedImagePostUuid ?? (el.closest("article") ? null : pagePostUuid(doc.location));
-  if (!uuid || !UUID.test(uuid)) return { ok: false, reason: "no_post" };
+  return uuid && UUID.test(uuid) ? { el, article, uuid } : null;
+}
+
+export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const at = postAt(doc, x, y);
+  return at && (store.caption(at.uuid.toLowerCase()) ?? textOf(at.article?.querySelector("section p")));
+}
+
+export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+  if (!/(^|\.)chiact\.net$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
+  const at = postAt(doc, x, y);
+  if (!at) return { ok: false, reason: "no_post" };
+  const { el, article, uuid } = at;
 
   const root = article ?? doc.body;
   const imgs = imagesIn(root);

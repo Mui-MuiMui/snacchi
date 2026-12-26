@@ -1,16 +1,15 @@
 import { Fragment, useCallback, useRef, useState, type RefObject } from "react";
-import tokens from "../../../design/tokens.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { Shell } from "../state/useShell";
 import { useColumnScroll } from "../state/useColumnScroll";
 import { useLayoutReport } from "../state/useLayoutReport";
+import { clampColumnWidth } from "../columnView";
 import { getBackend } from "../ipc";
 import { ColumnFrame } from "./ColumnFrame";
 
 type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean };
 
-const { min: WIDTH_MIN, max: WIDTH_MAX } = tokens.size["column-width"];
 /** これだけ動かすまでは、ヘッダーを押しただけ（メニューのボタンなど）として扱う */
 const DRAG_START_PX = 5;
 
@@ -45,7 +44,7 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
   const grab = (c: Column, e: React.PointerEvent<HTMLElement>, onMove: (px: number) => void) => {
     const startX = e.clientX;
     const startW = live?.id === c.id ? live.px : c.width_px;
-    return (ev: React.PointerEvent<HTMLElement>) => onMove(Math.round(Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, startW + ev.clientX - startX))));
+    return (ev: React.PointerEvent<HTMLElement>) => onMove(clampColumnWidth(startW + ev.clientX - startX));
   };
   const resizer = (c: Column) => {
     return {

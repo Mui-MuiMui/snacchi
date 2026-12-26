@@ -1,11 +1,17 @@
 import type { SiteId } from "../bindings/SiteId";
 import { SITE_MONO } from "../theme";
 
+/** URL を指定したカラムは、どれも同じマークにならないように、ホストの頭文字を出す */
+function mono(site: SiteId, home: string | undefined): string | undefined {
+  const host = home && new URL(home).hostname.replace(/^www\./, "");
+  return host ? host.charAt(0).toUpperCase() : SITE_MONO[site];
+}
+
 /** サイトの丸いマーク。色はトークンの `--site-*` */
-export function SiteMark({ site, size }: { site: SiteId; size: number }) {
+export function SiteMark({ site, home, size }: { site: SiteId; home?: string; size: number }) {
   return (
     <span className="site-mark" data-site={site} style={{ width: size, height: size, fontSize: Math.round(size * 0.46) }}>
-      {SITE_MONO[site]}
+      {mono(site, home)}
     </span>
   );
 }

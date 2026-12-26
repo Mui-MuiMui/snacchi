@@ -1,6 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "pommu" | "chiact";
+// web：利用者が URL を指定したカラム。サイト専用の機能は使わない
+export type SiteId = "x" | "pommu" | "chiact" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
@@ -35,6 +36,7 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  textAt(x: number, y: number): string | null; // resolveAt が返す投稿の本文。なければ null
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
   hasDraft(): boolean; // 書きかけの文があるか

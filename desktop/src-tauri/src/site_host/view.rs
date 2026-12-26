@@ -21,7 +21,7 @@ use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
 use crate::workspace::{ColumnId, SiteId, WorkspaceCommand};
 
-use super::policy::{self, LinkTarget};
+use super::policy::{self, LinkTarget, Opens};
 use super::{
     adapters, context_menu, cover, emit_status, env, notice, status, with, Page, Slot, View,
 };
@@ -315,7 +315,7 @@ unsafe fn configure(
                 ..Page::default()
             };
             let url = if e.column.url.is_empty() {
-                e.column.site.home_url().to_string()
+                e.column.home_url().unwrap_or("about:blank").to_string()
             } else {
                 e.column.url.clone()
             };
@@ -423,7 +423,7 @@ unsafe fn on_navigation_starting(
                     hit
                 })
             });
-        let cancel = match policy::classify(site, current_url(wv).as_deref(), &uri) {
+        let cancel = match policy::classify(site, current_url(wv).as_deref(), &uri, Opens::Here) {
             LinkTarget::InColumn => false,
             LinkTarget::Block => true,
             LinkTarget::External(url) if user.as_bool() && !redirected.as_bool() && !own => {
@@ -626,7 +626,7 @@ unsafe fn on_new_window(
         let Some(site) = site_of(id) else {
             return Ok(());
         };
-        match policy::classify(site, current_url(wv).as_deref(), &uri) {
+        match policy::classify(site, current_url(wv).as_deref(), &uri, Opens::NewWindow) {
             LinkTarget::InColumn => {
                 if let Some(v) = with(|h| h.entry(id).and_then(|e| e.view().cloned())) {
                     if v.generation == generation {

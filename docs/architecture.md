@@ -6,7 +6,7 @@
 
 | 部分 | 言語 | 役割 |
 |---|---|---|
-| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分。両 OS で同じものを使う |
+| `adapters/` | TypeScript | サイトのページに注入するアダプタ。3 サイト分と、URL を指定したカラム用（`web`）。両 OS で同じものを使う |
 | `desktop/` | Rust（Tauri v2）＋ TypeScript（React） | Windows 版 |
 | `android/` | Kotlin（Jetpack Compose） | Android 版 |
 
@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/pommu/  src/chiact/
+│   ├─ src/x/  src/pommu/  src/chiact/  src/web/
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js
+│   └─ dist/                  … ビルド結果 x.js / pommu.js / chiact.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "pommu" | "chiact";
+export type SiteId = "x" | "pommu" | "chiact" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string }
@@ -138,6 +138,7 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
+  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文。いまは Android だけが使う
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
@@ -162,6 +163,22 @@ export interface AdapterApi {
   - `account(): string | null`：ページにログインしているアカウント名（ID。`[A-Za-z0-9_-]` だけ）。`column_status` の `account` になる
   - `loggedIn(): boolean | null`：ログインしているか。`column_status` の `logged_in` になる。UI が「ログイン前」を出す根拠にする
   - アプリは読み込みが終わったときと、5 秒ごとの定期処理（休止中は除く）で聞く
+
+### URL を指定したカラム（`web`）
+
+対応サイト以外のページを開くカラム（#83）。`SiteId` に `web` を足し、カラムが最初の URL（`home`）を持つ。サイトごとの決まり（ホスト、投稿とメディアの URL）は空なので、保存やコピーの経路はどこかで間違えても検査で止まる。
+
+- **アダプタ**（`adapters/src/web/`）：投稿は読まず、通信の応答も覗かない。するのは、書きかけと読み進めている途中の見分け、横スクロールと横スワイプの受け渡し、再読み込みの間の写しのための `drawn()` だけ
+- **書きかけの見分け**（`typed.ts`）：`input` を受けた欄を覚え、文字が残っているかを見る。欄の作り（1 行の `input`、`contenteditable`、shadow DOM の中）を問わない。検索の欄は、送ったあとも文字が残るので、打っている間だけ数える。別のホストの枠（iframe）の中は読めないので、触った枠が出ている間は自動更新だけを見送る
+- **上に開いたものの見分け**：画面を覆う `position: fixed` は、後ろに別の中身があるときだけ数える。ページ全体を固定して置く作りのサイトで、更新もスワイプも止まったままにならないように。更新では、ページに触る前から出ていたもの（サイトのお知らせなど）も数えない（`common/opened.ts` の `watchCover`。ほかのサイトも同じ）
+- **見分けられないもの**：サイトが閉じて画面から消した投稿欄の中身と、一覧から投稿を開いているかどうか
+- **`newItems()` は 0 を返す**：`null` は「まだ数えられない」なので、アプリが聞き続ける
+- **リンク**：いまのページから移るものは、どこへでもカラムの中。新しいウィンドウで開くものは、いまと同じホスト（サブドメインも）ならカラムの中、違えば既定のブラウザ。ポップアップで始まるログインは、ほかのサイトと同じく対象外
+- **安全**：追加できるのは `https` だけ。`javascript:`、`file:`、アプリ独自のスキームへは移らない。IPC は開けない（サイトから届くのは、ほかと同じ横スクロールの幅だけ）。いまのホストは、Windows では URL の行に、Android ではヘッダーにいつも出す（スクロールでツールバーを隠さない）
+- **許可とダウンロード**：Windows は WebView2 の既定（カメラ・マイク・位置情報は、使う前に利用者に聞く。ダウンロードは OS のダウンロードのフォルダ）。Android は既定のまま、どれも断る
+- **家の中の機器のアドレス**：止めない。`https` に限るので、入れて開けるものはわずか。ページの中からの通信は、ふつうのブラウザと同じ扱い
+- URL の読み取りは `web_address.rs`（Android は `WebAddress.kt`）で、`adapters/fixtures/web-addresses.json` で突き合わせる
+- `home` は `web` のカラムだけに書き出す。`web` のカラムもプロファイルもなければ、前の版でも設定を読める。どちらかが残っていると、前の版に戻したときに設定を読めない
 
 ### アプリ側での検査（境界）
 
@@ -221,6 +238,7 @@ pub struct Column {
     pub site: SiteId,
     pub profile: ProfileId,
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
+    pub home: Option<String>,   // 追加するときに指定した URL。`web` だけが持つ
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
@@ -239,6 +257,7 @@ pub struct Settings {
 // 枠の UI からの命令。変更の手段はこれだけ
 pub enum WorkspaceCommand {
     AddColumn { site: SiteId, profile: ProfileId },
+    AddWebColumn { url: String, profile: ProfileId },   // URL を指定したカラム（§3）
     RemoveColumn { id: ColumnId },
     MoveColumn { id: ColumnId, to: usize },
     SetColumnWidth { id: ColumnId, width_px: u32 },   // 範囲外は 240〜960 に丸める
@@ -248,6 +267,7 @@ pub enum WorkspaceCommand {
     RenameProfile { id: ProfileId, name: String },
     DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
     UpdateSettings(Settings),
+    Import { file: SettingsFile },       // 書き出したファイルのカラムと設定に入れ替える
 }
 
 impl Workspace {
@@ -261,6 +281,18 @@ impl Workspace {
 - 幅の変更と並べ替えのドラッグは、HTML5 のドラッグ＆ドロップではなくポインタイベントで作る（Tauri の Windows は `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。つかんだ要素にポインタキャプチャを掛けるので、ポインタがサイト用 WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。幅のドラッグ中は UI 側の仮の幅で描き、サイト用 WebView の位置合わせは `report_layout` が毎フレーム送る。`apply` は離したときの 1 回だけ
 - 実装では、時間は秒の整数（`*_secs: u32`）、パスは文字列で持つ（JSON と TypeScript に素直に写すため。#11 で決定）。型の持ち主は Rust で、TypeScript の型は ts-rs で `desktop/src/bindings/` に書き出す。休止と破棄までの既定は 5 分と 30 分
 
+#### 設定の書き出しと読み込み
+
+カラムと設定を 1 つの JSON（`snacchi-settings-<日付>.json`）に書き出し、Windows と Android のどちらでも読む。形は `transfer.rs` と `SettingsFile.kt` が持ち、`adapters/fixtures/settings-file/` で突き合わせる。
+
+- `workspace.json` とは別の形にする。`workspace.json` は知らない項目を断るが、こちらは読み飛ばすので、項目を足しても前の版で読める。前の版が読むと困る変え方をしたときだけ `version` を上げる。大きい `version` は「新しい版のファイル」として断る
+- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観
+- **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは最初の URL から開く
+- **保存先フォルダ**：`windows_save_root` として Windows 版だけが書き、Windows 版だけが使う。そのフォルダがない PC では、今の保存先のまま。Android の保存先は OS の許可と組なので、書き出さない
+- **プロファイル**：サイトと名前が同じものは、この端末のものをそのまま使う（ログインも残る）。なければ作る。ファイルにないプロファイルも消さない
+- **カラム**：すべて入れ替える。ID は新しく振り、閉じたカラムのものを使い回さない。カラムがあるときは、入れ替える前に確かめる
+- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率だけは範囲に丸める）
+
 ### 4.3 枠の UI との境界（`commands.rs`）
 
 | 方向 | 名前 | 内容 |
@@ -271,11 +303,15 @@ impl Workspace {
 | UI → Rust | `navigate(column, action)` | 戻る／進む／再読み込み／URL を開く |
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
 | UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。複数あれば `choose` を返し、UI が選んだカラムを `open_url(column, url)` に渡す。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
+| UI → Rust | `parse_web_address(text)` | カラムの追加で入れた URL を読み取る（対応サイトの外、対応サイト、開けない） |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
+| UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |
+| UI → Rust | `pick_settings_file()` | 書き出したファイルを選んで読み、適用できるかまで調べて返す。まだ何も変えない。UI が確かめてから `Import` を送る |
 | UI → Rust | `get_update()` | アプリの更新の状態（`UpdateState`）を取る |
 | UI → Rust | `start_update(lose_drafts)` | 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まる |
+| UI → Rust | `postpone_update()` | 新しい版を知らせるダイアログの「あとで」。その版は、もうダイアログで知らせない |
 | Rust → UI | `update` | `UpdateState` が変わった |
 | Rust → UI | `workspace_changed` | ワークスペースが変わった |
 | Rust → UI | `column_status` | URL、タイトル、戻れるか、読み込み中か、休止状態、新着数、アカウント名、ログイン中か、読み込みの失敗 |
@@ -365,14 +401,15 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - ログイン状態は Chromium の仕組みで暗号化して保存され、Windows のユーザーアカウントに結び付く（DPAPI）。別のユーザーや、ファイルを持ち出しただけの人には読めない。同じユーザーで動く悪意のあるソフトは防げない（ふつうのブラウザと同じ）
 - プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
-- 設定はほかの端末と同期しない。Windows の設定は `%APPDATA%` に置くので、ファイルをコピーすればほかの PC に移せる。ログイン状態は移せない（暗号化がその PC に結び付くため）
+- 更新を後回しにした版は、設定とは別の `update-later.txt`（`x.y.z` だけ。Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。`workspace.json` は知らない項目を断るので、項目を足すと、古い版に戻したとき設定を読めなくなる
+- 設定はほかの端末と同期しない。ほかの端末へは、書き出したファイルで移す（§4.2）。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
 ### 4.8 アプリの更新（`update/`）
 
 GitHub のリリースから新しい版を取ってくる。リリースの決まりは [release.md](release.md)。両 OS で同じ流れにする（Android だけの話は §6.1）。
 
-1. 起動時に `releases/latest` を 1 回見る。新しい版があれば、サイドバーに更新のボタンを出すだけ。ダイアログは出さない。確かめられなかったときは何も出さない
-2. ボタンを押すと、裏でダウンロードする。その間もふつうに使える
+1. 起動時に `releases/latest` を 1 回見る。新しい版があれば、「更新する」「あとで」のダイアログで知らせ、設定のいちばん上に「アプリを x.y.z に更新」を出して、設定のボタンに点を付ける。「あとで」を選んだ版は、起動し直してもダイアログを出さない。Esc や外側を押して閉じただけなら、うっかりかもしれないので、次に確かめたときにまた出す。どちらでも項目と点は残る。確かめられなかったときは何も出さない
+2. 「更新する」かその項目を押すと、裏でダウンロードする。その間もふつうに使え、サイドバー（Android のスマホの幅ではツールバー）に進み具合を出す
 3. 途中の保存が終わるのを待ち、書きかけの文があるかを全カラムに聞く。あれば、続けてよいかを利用者に確かめる
 4. exe を置き換えて、起動し直す
 
@@ -418,13 +455,14 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - WebView の持ち主は Activity ではなく `AppState`（アプリと同じ寿命）。折りたたみの開閉や画面の作り直しでも、ページを読み込み直さない
 - 幅 600dp 以上は横並び、未満は 1 カラム。横並びのカラムの幅は、1 本 300dp 以上で画面にちょうど収まる数に割る（Windows 版の `width_px` は使わない）。横並びで最後に触ったカラムを、閉じたときに見せる
 - 画面の作り直しでは、新しい Activity の `onStart` が古いほうの `onStop` より先に来ることがある。表に出ているかは数で数える
-- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact のカラムだけ `setAcceptThirdPartyCookies` をオンにする
+- Service Worker の通信では、自分のサイトの Cookie も「よそのサイト」の扱いになり、既定では捨てられる。Chiact はログインの照合の Cookie（`oauth_state`）をそこで受け取るので、Chiact と、URL を指定したカラムだけ `setAcceptThirdPartyCookies` をオンにする
 - パスワードの入力補助は、WebView を作ったときの Context の画面とだけつながる。アプリの Context で作ると、候補は出ても、指紋などの確認のあとに入らない。画面があるときは、必ずその画面の Context で作る
 - 入力補助は、画面にある WebView を全部読む。いま使っているカラムだけが中身を渡す（`onProvideAutofillVirtualStructure`）
 - 拡大率：WebView には設定がないので、ページの `meta viewport` を差し替えて、計算上の幅を「カラムの幅 ÷ 拡大率」にする（`PageZoom`）。幅を省くと 980 とみなされるので、必ず伝える。幅が変わったら計算し直す。100% のときはサイトに何もしない
 - 再読み込みの間は、前の画面の写しを WebView の上に重ねる（`ReloadCover`）。写しは `PixelCopy` で撮る。外す決まりは Windows 版と同じ（§2.4）。触れた指は、そのまま下のサイトに渡る
-- サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
+- サイトの上の横スワイプでカラムを切り替える。指を置いた場所の横の動きをサイトが使うかを、アダプタの `swipeFree(x, y)`（`adapters/src/common/swipe.ts`）に聞く。`touch-action` の宣言、横スクロールできる箱、`transform` で送る部品、ダイアログ、入力欄、動画の上では、サイトに任せる。動画は、シークバーなどが重なっていても分かるように、位置で見分ける。画像や動画を大きく開いている間は、どこに触れてもサイトに任せる（URL で見分ける）。はっきり横に動いたときだけ引き取り、サイトには「取り消し」を渡す（`SwipeTracker`）
 - 画面を消すと CPU も眠るので、`AlarmManager.setAndAllowWhileIdle` で短く起こす。OS は頼んだ時間の最大 75% まで遅らせるので、間隔の 4/7 で頼み、いちばん遅れても間隔に収める。眠っている間は、OS が間隔を 9 分ほどに延ばすことがある
+- 投稿の本文：長押しのとき、`resolveAt` と一緒に `textAt` を呼ぶ。サイトが受け取ったデータの全文を優先し（X と Chiact は、一覧では長い本文を途中までしか見せない）、なければ画面の文字を読む。長すぎる文字（10 万字超）は、クリップボードに渡すとアプリが落ちるので捨てる
 - 保存先は `Destination` が受け持つ。選んだフォルダ（`ACTION_OPEN_DOCUMENT_TREE` の URI を `save_root` に入れ、許可を持ち続ける）か、空なら `Pictures/snacchi`（MediaStore）。MediaStore では、同じ名前の判定は、自分が保存したファイルだけが対象（入れ直すと見えなくなる）
 - 新着の通知がオンのカラムがある間だけ、常駐サービスを動かす。自動更新だけのカラムは、アプリが裏に回ったら止める。常駐中は通知が 1 つ出る（OS の決まり）。払えば消え、サービスが動いている間は出し直さない。押すと snacchi が開く。端末の設定で通知の種類「新着チェック中の表示」をオフにすれば、ずっと出ない（アプリからはオフにできない）。どちらでもサービスは動き続ける
 - 通知がオンのカラムは、見えなくなって「休止するまで」の時間（既定は 5 分）が過ぎたら、読んでいる途中でも読み込み直し、投稿を開いていれば一覧に戻る。そうしないと、更新が見送られ続けて新着を数えられない。書きかけの文がある間は、どちらもしない
@@ -438,6 +476,8 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 流れは §4.8 と同じ。違うのは次の点。
 
 - 新着の通知のための常駐があるとアプリが終わらないので、起動時だけでなく、画面を開いたときにも 6 時間以上あけて確かめる
+- 新しい版を知らせるダイアログは、設定やメニューなど、ほかのものを開いている間は待つ。OS の確認でやめたあとは、項目と点だけが残る
+- 更新の項目は、設定のほかに「…」のメニューと、カラムが無いときの画面にも出す。点は、スマホの幅ではツールバーの「…」、広い幅ではサイドバーの設定のボタンに付ける
 - APK は `PackageInstaller` のセッションに直接書き、hash が合ったものだけを OS に渡す。OS は、パッケージ名と署名が同じで、版が新しいものだけを入れる
 - OS の確認：`UPDATE_PACKAGES_WITHOUT_USER_ACTION` と `USER_ACTION_NOT_REQUIRED` を付けると、自分の更新では省ける（[公式の条件](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int))）。最初の 1 回だけ「このアプリからのインストールを許可」と更新の確認が出る
 - **Google Play プロテクトは別に止めることがある。** Play ストア入りの Android 17 のエミュレーターでは、2 回目以降もそのたびに「この開発者のアプリは初めて見る」と出て、「詳細」から進む必要があった（2026-12-25、デバッグ用の鍵）。アプリからは省けない
@@ -449,6 +489,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - **見本データの共有**：`adapters/fixtures/` に次を置き、Rust と Kotlin の両方のテストで読む
   - `resolve/*.json`：アダプタが返す結果の見本。両 OS の型に変換できること、検査で弾くべきものが弾かれること
   - `filename-cases.json`：ファイル名の組み立ての入力と期待する結果
+  - `web-addresses.json`：カラムの追加で入れた URL の読み取り
   - `update-cases.json`：リリースの応答から選ぶ版と、`SHA256SUMS.txt` の読み方
 - **Rust**：`workspace::apply`、`lifecycle::step`、`render_filename`、`adapter_bridge` の検査は純粋な関数なのでユニットテストで確かめる。`site_host` は試作で実機を動かして確かめる
 

@@ -6,6 +6,8 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
+import settingsFile from "../../../adapters/fixtures/settings-file/windows.json";
+import type { SettingsFile } from "../bindings/SettingsFile";
 import type { Backend, ShellEvents } from "../ipc";
 
 type Handler = (p: never) => void;
@@ -15,25 +17,26 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
   const columns: Column[] = [
     ...base.columns,
-    { id: "c3", site: "x", profile: "p3", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+    { id: "c6", site: "x", profile: "p5", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
     { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
     { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false },
   ];
   const profiles = [
     ...base.profiles,
-    { id: "p3", name: "X 趣味アカ", site: "x" as const },
+    { id: "p5", name: "X 趣味アカ", site: "x" as const },
     { id: "p4", name: "Chiact 新規", site: "chiact" as const },
   ];
   const theme = params.get("theme");
   const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
-  return { columns, profiles, profile_seq: 4, settings };
+  return { columns, profiles, profile_seq: 5, settings };
 }
 
 function sampleStatuses(ws: Workspace): ColumnStatus[] {
   const by: Record<string, Partial<ColumnStatus>> = {
     c1: { new_items: 0, title: "ホーム / X" },
     c2: { new_items: 12, title: "Pommu" },
-    c3: { new_items: 3, loading: true, title: "ホーム / X" },
+    c3: { title: "Bluesky" },
+    c6: { new_items: 3, loading: true, title: "ホーム / X" },
     c4: { title: "ログイン" },
     c5: { lifecycle: "discarded", title: "Pommu" },
   };
@@ -50,9 +53,10 @@ export function createMockBackend(): Backend {
   const handlers = new Map<keyof ShellEvents, Set<Handler>>();
   const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
   let seq = 100;
-  // `?update=available`、`downloading`、`draft`、`failed`
+  // `?update=available`、`later`（「あとで」を押したあと）、`downloading`、`draft`、`failed`
   const updates: Record<string, UpdateState> = {
-    available: { type: "available", version: "0.2.0" },
+    available: { type: "available", version: "0.2.0", ask: true },
+    later: { type: "available", version: "0.2.0", ask: false },
     downloading: { type: "downloading", version: "0.2.0", percent: 42 },
     draft: { type: "draft", version: "0.2.0" },
     failed: { type: "failed", version: "0.2.0", message: "ダウンロードしたファイルが、リリースのものと一致しません" },
@@ -63,6 +67,8 @@ export function createMockBackend(): Backend {
     switch (cmd.type) {
       case "add_column":
         return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+      case "add_web_column":
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
       case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
       case "move_column": {
         const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
@@ -77,6 +83,8 @@ export function createMockBackend(): Backend {
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
       case "update_settings": return { ...ws, settings: cmd.settings };
+      // 入れ替えの本物は `apply.rs`
+      case "import": return { ...ws, columns: ws.columns.slice(0, cmd.file.columns.length) };
     }
   }
 
@@ -120,10 +128,20 @@ export function createMockBackend(): Backend {
       return { type: "opening" };
     },
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    // 読み取りの本物は `web_address.rs`
+    parseWebAddress: async (text) => {
+      if (text.includes("x.com")) return { type: "supported", site: "x", url: "https://x.com/sample" };
+      if (!text.includes(".")) return { type: "invalid" };
+      const url = new URL(text.includes("://") ? text : `https://${text}`);
+      return { type: "web", url: url.href, host: url.host };
+    },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
+    exportSettings: async () => emit("notice", { column: null, message: "書き出しました：C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
+    pickSettingsFile: async () => settingsFile as SettingsFile,
     getVersion: async () => "0.1.0",
     getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
+    postponeUpdate: async () => emit("update", updates.later ?? { type: "none" }),
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));

@@ -4,7 +4,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,17 +34,29 @@ import app.snacchi.workspace.ZOOM_MAX
 import app.snacchi.workspace.ZOOM_MIN
 import kotlinx.coroutines.delay
 
+@Composable
+fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) =
+    SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
+
+/** URL を指定したカラムは、どれも同じマークにならないように、ホストの頭文字を出す */
+private fun hostInitial(url: String): String = url.substringAfter("://").removePrefix("www.").take(1).uppercase()
+
 /** サイトの丸いアイコン。新着があれば右上に点を付ける */
 @Composable
-fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false, mono: String = site.mono) {
     val p = LocalPalette.current
     Box(modifier.size(size)) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(siteColor(site, LocalDark.current)), Alignment.Center) {
-            Text(site.mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+            Text(mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
         }
         if (unread) Box(Modifier.align(Alignment.TopEnd).size(size * 0.36f).clip(CircleShape).background(p.surface).padding(2.dp).clip(CircleShape).background(p.accent))
     }
 }
+
+/** 横に払うと閉じる知らせ。`notice` が別のものに変わったら、位置を戻す。横並びのカラムのスクロールには渡さない */
+@Composable
+fun SwipeAway(notice: Any, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    key(notice) { SwipeToDismissBox(rememberSwipeToDismissBoxState(), backgroundContent = {}, modifier, onDismiss = { onDismiss() }, content = content) }
 
 /** 保存の進み具合と、結果や失敗の知らせ。サイトの上に少しだけ重ねる */
 @Composable
@@ -70,8 +84,8 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
             }
         }
     } else if (notice != null) {
-        Row(
-            modifier.fillMaxWidth().background(if (notice.failed) p.surface else p.successBg).padding(start = 16.dp, end = 4.dp)
+        SwipeAway(notice, { host.state.notice = null }, modifier) { Row(
+            Modifier.fillMaxWidth().background(if (notice.failed) p.surface else p.successBg).padding(start = 16.dp, end = 4.dp)
                 .heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
         ) {
@@ -79,7 +93,7 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
             GlyphIcon(if (notice.failed) Glyph.Warn else Glyph.Check, null, Modifier.size(18.dp), tint)
             Text(notice.message, Modifier.weight(1f).padding(vertical = 8.dp), color = tint, fontSize = 13.sp)
             if (notice.failed) IconButton({ host.state.notice = null }) { GlyphIcon(Glyph.Close, "閉じる", Modifier.size(18.dp)) }
-        }
+        } }
     }
 }
 
@@ -153,6 +167,7 @@ fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
 
 @Composable
 fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
+    if (!column.site.countsNew) return
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("新着を通知する", color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
         Switch(column.notify && column.canNotify, onChange, enabled = column.canNotify)
@@ -180,9 +195,9 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
     val index = app.workspace.columns.indexOfFirst { it.id == column.id }
     val last = app.workspace.columns.lastIndex
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SiteMark(column.site, 36.dp)
+                SiteMark(column, 36.dp)
                 Column(Modifier.weight(1f)) {
                     Text(name, fontWeight = FontWeight.Bold)
                     Text(host.state.url.removePrefix("https://").removeSuffix("/"), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -192,7 +207,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 IconButton({ host.back() }, enabled = host.state.canGoBack) { GlyphIcon(Glyph.Back, "戻る", tint = LocalContentColor.current) }
                 IconButton({ host.forward() }, enabled = host.state.canGoForward) { GlyphIcon(Glyph.Forward, "進む", tint = LocalContentColor.current) }
                 IconButton({ host.reload(); onClose() }) { GlyphIcon(Glyph.Reload, "再読み込み") }
-                TextButton({ host.navigate(column.site.home); onClose() }) { Text("ホーム") }
+                TextButton({ host.navigate(column.homeUrl); onClose() }) { Text("ホーム") }
             }
             HorizontalDivider()
             Text("自動更新", color = LocalPalette.current.textMuted, fontSize = 13.sp)
@@ -211,6 +226,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                 Text("コピーした URL を開く", Modifier.padding(start = 8.dp))
             }
+            UpdateItem(app, onPressed = onClose)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text("カラムを追加") }
                 OutlinedButton({ onClose(); onSettings() }, Modifier.weight(1f)) { Text("設定") }

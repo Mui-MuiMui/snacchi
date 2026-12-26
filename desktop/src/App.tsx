@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
+import type { SettingsFile } from "./bindings/SettingsFile";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
@@ -15,7 +16,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; file: SettingsFile } | null;
 
 export function App() {
   const shell = useShell();
@@ -36,6 +37,10 @@ export function App() {
   const startUpdate = (loseDrafts: boolean) => {
     setClosedUpdate(update);
     void getBackend().then((b) => b.startUpdate(loseDrafts));
+  };
+  const postponeUpdate = () => {
+    setClosedUpdate(update);
+    void getBackend().then((b) => b.postponeUpdate());
   };
   const updateDialog = dialog === null && update !== closedUpdate ? update : null;
 
@@ -64,6 +69,18 @@ export function App() {
     void getBackend().then((b) => b.openUrl(column, url));
   }, []);
 
+  const importFile = useCallback(async (file: SettingsFile) => {
+    setDialog(null);
+    await apply({ type: "import", file });
+    setSettingsOpen(false);
+  }, [apply]);
+  const pickImport = async () => {
+    const file = await (await getBackend()).pickSettingsFile();
+    if (!file) return;
+    if (workspace?.columns.length) setDialog({ kind: "import", file });
+    else await importFile(file);
+  };
+
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
     let off: (() => void) | undefined;
@@ -87,7 +104,7 @@ export function App() {
     // 途中で別のサイトを選び直したら、その URL は開かない
     const addColumn = async (profile: string) => {
       const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
-      await apply({ type: "add_column", site: choice.site, profile });
+      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile } : { type: "add_column", site: choice.site, profile });
       const column = (await added).columns.find((c) => !had.has(c.id));
       if (column && url && choice.site === urlSite) open({ column: column.id, url });
     };
@@ -116,24 +133,38 @@ export function App() {
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
-        onUpdate={() => startUpdate(false)}
       />
       <div className="main">
-        {settingsOpen && <SettingsView workspace={workspace} onApply={(c) => void apply(c)} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
         {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
+        {(settingsOpen || columns.length === 0) && shell.globalNotice && (
+          <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
+        )}
         {!settingsOpen && columns.length > 0 && (
           <BottomBar scroller={scroller} columnCount={columns.length} suspendedCount={suspended} notice={shell.globalNotice} />
         )}
       </div>
       {dialog?.kind === "add" && (
-        <AddColumnDialog profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)} onClose={() => setDialog(null)} />
+        <AddColumnDialog
+          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
+          onSupported={(site, url) => setDialog({ kind: "add", site, url })} onClose={() => setDialog(null)}
+        />
       )}
       {dialog?.kind === "choose" && (
         <ChooseColumnDialog columns={columns.filter((c) => c.site === dialog.site)} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "import" && (
+        <ConfirmDialog
+          title="カラムと設定を入れ替えますか？" text={`今の ${columns.length} カラムを閉じて、ファイルの ${dialog.file.columns.length} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
+          onConfirm={() => void importFile(dialog.file)} onClose={() => setDialog(null)}
+        />
+      )}
+      {updateDialog?.type === "available" && updateDialog.ask && (
+        <ConfirmDialog title={`新しい版 ${updateDialog.version}`} text="更新すると、アプリを開き直します。" action="更新する" later={{ label: "あとで", onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "draft" && (
         <ConfirmDialog title="書きかけの文があります" text="更新すると消えます。" action="更新" onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />

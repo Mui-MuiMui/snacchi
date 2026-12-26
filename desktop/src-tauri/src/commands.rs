@@ -3,17 +3,22 @@
 //! 同期のコマンドは Tauri がメインスレッドで動かす。`site_host` はメインスレッド専用なので、
 //! WebView に触るコマンドは `async` にしない。
 
-use tauri::{AppHandle, Emitter, State};
-use tauri_plugin_dialog::DialogExt;
+use std::io::Read;
+use std::path::Path;
+
+use tauri::{AppHandle, Emitter, Manager, State, Wry};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
 use crate::ipc::{
     event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, Rect, UpdateState,
 };
+use crate::media;
 use crate::post_link;
 use crate::site_host;
 use crate::state::AppState;
 use crate::update;
-use crate::workspace::{ColumnId, Workspace, WorkspaceCommand};
+use crate::web_address::{self, WebAddress};
+use crate::workspace::{self, ColumnId, SettingsFile, Workspace, WorkspaceCommand};
 
 fn notify(app: &AppHandle, message: String) {
     let _ = app.emit(
@@ -136,6 +141,12 @@ pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
 }
 
+/// カラムの追加で入れた URL を読み取る
+#[tauri::command]
+pub fn parse_web_address(text: String) -> WebAddress {
+    web_address::parse(&text)
+}
+
 /// 起動時の確認の結果。UI が聞き始める前に終わっていることがあるので、取りに来てもらう
 #[tauri::command]
 pub fn get_update(updater: State<update::Updater>) -> UpdateState {
@@ -148,16 +159,112 @@ pub fn start_update(app: AppHandle, lose_drafts: bool) {
     update::start(&app, lose_drafts);
 }
 
+/// 新しい版を知らせるダイアログで「あとで」を押した
+#[tauri::command]
+pub fn postpone_update(app: AppHandle) {
+    update::postpone(&app);
+}
+
 /// 保存先フォルダを選ぶ。選ばなかったら `None`
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Option<String> {
-    use tauri::Manager;
-    let mut dialog = app.dialog().file();
-    if let Some(window) = app.get_webview_window("main") {
-        dialog = dialog.set_parent(&window);
-    }
-    dialog
+    file_dialog(&app)
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// カラムと設定を、選んだ場所に書き出す
+#[tauri::command]
+pub async fn export_settings(app: AppHandle) {
+    let picked = settings_dialog(&app)
+        .set_file_name(format!("snacchi-settings-{}.json", media::today()))
+        .blocking_save_file()
+        .and_then(|p| p.into_path().ok());
+    let Some(path) = picked else { return };
+    let file = SettingsFile::of(&app.state::<AppState>().snapshot());
+    let result = file
+        .to_json()
+        .map_err(|e| e.to_string())
+        .and_then(|json| workspace::write_atomically(&path, &json).map_err(|e| e.to_string()));
+    notify(
+        &app,
+        match result {
+            Ok(()) => format!("書き出しました：{}", path.display()),
+            Err(e) => format!("書き出せませんでした：{e}"),
+        },
+    );
+}
+
+/// 書き出したファイルを選んで読む。まだ何も変えない（UI が確かめてから `Import` を送る）。
+/// 選ばなかったときと、読み込めないファイルのときは `None`（知らせは出してある）
+#[tauri::command]
+pub async fn pick_settings_file(app: AppHandle) -> Option<SettingsFile> {
+    let path = settings_dialog(&app)
+        .blocking_pick_file()
+        .and_then(|p| p.into_path().ok())?;
+    match read_settings_file(&path, app.state::<AppState>().snapshot()) {
+        Ok(file) => Some(file),
+        Err(e) => {
+            notify(&app, format!("読み込めませんでした：{e}"));
+            None
+        }
+    }
+}
+
+/// 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする
+const MAX_SETTINGS_FILE_BYTES: u64 = 1024 * 1024;
+
+fn read_settings_file(path: &Path, mut now: Workspace) -> Result<SettingsFile, String> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(MAX_SETTINGS_FILE_BYTES).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    let mut file =
+        SettingsFile::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| e.to_string())?;
+    // 別の PC で書き出したものなど、ここにないフォルダは使わない
+    file.settings.windows_save_root = file
+        .settings
+        .windows_save_root
+        .filter(|root| Path::new(root).is_dir());
+    now.apply(WorkspaceCommand::Import { file: file.clone() })
+        .map_err(|e| e.to_string())?;
+    Ok(file)
+}
+
+fn settings_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
+    file_dialog(app).add_filter("snacchi の設定", &["json"])
+}
+
+fn file_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
+    let dialog = app.dialog().file();
+    match app.get_webview_window("main") {
+        Some(window) => dialog.set_parent(&window),
+        None => dialog,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_from_another_pc_is_not_used() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-settings-file");
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |root: &Path| {
+            let mut ws = Workspace::default();
+            ws.settings.save_root = root.to_string_lossy().into_owned();
+            let path = dir.join("settings.json");
+            workspace::write_atomically(&path, &SettingsFile::of(&ws).to_json().unwrap()).unwrap();
+            read_settings_file(&path, Workspace::default())
+                .unwrap()
+                .settings
+                .windows_save_root
+        };
+        assert_eq!(read(&dir), Some(dir.to_string_lossy().into_owned()));
+        assert_eq!(read(&dir.join("ない")), None);
+    }
 }
