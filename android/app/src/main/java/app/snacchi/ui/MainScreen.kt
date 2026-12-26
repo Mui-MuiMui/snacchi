@@ -133,10 +133,9 @@ fun MainScreen(app: AppState) {
     // 設定の中で起きたことも見えるように、設定より後に描く
     Box(Modifier.fillMaxSize()) {
         app.message?.let { text ->
-            Snackbar(
-                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
-                action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) },
-            )
+            SwipeAway(text, { app.message = null }, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
+                Snackbar(action = { TextButton({ app.message = null }) { Text("閉じる", color = p.surface) } }, content = { Text(text) })
+            }
         }
     }
     app.fullscreen?.let { (view, _) ->
