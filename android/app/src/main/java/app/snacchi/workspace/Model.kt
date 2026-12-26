@@ -48,7 +48,7 @@ enum class SiteId(
 
     @SerialName("mixi2")
     Mixi2(
-        "mixi2", "mixi2", "m", "https://mixi.social/home", listOf("mixi.social"), "mixi.social", emptyList(),
+        "mixi2", "mixi2", "m", "https://mixi.social/home", listOf("mixi.social"), "mixi.social", listOf("media.mixi.social"),
         listOf(LoginEntrance("mixi.com")), outsideHosts = listOf("support.mixi.social"),
     ),
 
@@ -60,8 +60,8 @@ enum class SiteId(
     /** 新着を数えられるサイトか */
     val countsNew: Boolean get() = this != Web && this != Mixi2
 
-    /** 画像と動画を保存できるか */
-    val savesMedia: Boolean get() = mediaHosts.isNotEmpty()
+    /** 保存できるのが、画像の 1 枚ずつだけか。まとめての保存と動画は使えない */
+    val savesSingleImagesOnly: Boolean get() = this == Mixi2
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
     val countsOwnUnread: Boolean get() = this == X || this == Bluesky

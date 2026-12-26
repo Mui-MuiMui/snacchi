@@ -10,12 +10,13 @@ import { resolveAt, textAt } from "./resolve";
 // 投稿のページの構造をまねた合成データ
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
+const image = (n: string, size = "s"): string => `https://media.mixi.social/images/00000000-0000-4000-8000-0000000000ff/${size}/00000000-0000-4000-8000-0000000000${n}`;
+const picture = (n: string): string => `<div data-large-image-url="${image(n, "l")}"><div id="over-${n}"></div><img id="image-${n}" src="${image(n)}"></div>`;
 const post = (id: string, user: string, inner = "") => `<div><div>
   <a href="/@reposter">リポストした人</a>
   <a href="/@${user}"><img src="https://media.mixi.social/avatars/1/icons/2"></a>
   <div><a href="/@${user}"><span id="name-${user}">名前</span></a><form><input type="hidden" name="postId" value="${id}"></form></div>
   <div><p id="text-${user}">${user} の<br>本文</p></div>${inner}
-  <div data-large-image-url="https://media.mixi.social/images/1/l/3"><img id="image-${user}" src="https://media.mixi.social/images/1/s/3"></div>
   </div><div><form><input type="hidden" name="postId" value="${id}"><button id="like-${user}">いいねする</button></form></div></div>`;
 
 const at = (id: string): void => {
@@ -30,9 +31,9 @@ beforeEach(() => {
 });
 
 describe("resolveAt", () => {
-  it("一覧のどこに触れても、その投稿になる。画像は渡さない", () => {
+  it("一覧のどこに触れても、その投稿になる", () => {
     document.body.innerHTML = `<main id="list">${post(A, "alice")}${post(B, "bob")}</main>`;
-    for (const part of ["text", "image", "name", "like"]) {
+    for (const part of ["text", "name", "like"]) {
       at(`${part}-alice`);
       expect(resolveAt(document, 0, 0)).toEqual(fixture("mixi2-post"));
       expect(textAt(document, 0, 0)).toBe("alice の\n本文");
@@ -48,6 +49,34 @@ describe("resolveAt", () => {
       expect(resolveAt(document, 0, 0)).toEqual({ ok: false, reason: "no_post" });
       expect(textAt(document, 0, 0)).toBeNull();
     }
+  });
+
+  it("画像の上なら hit。重なった箱の上でも当てる。画像の外なら null", () => {
+    document.body.innerHTML = `<main>${post(A, "alice", `<div>${picture("01")}${picture("02")}</div>`)}${post(B, "bob", picture("03"))}</main>`;
+    for (const id of ["image-02", "over-02"]) {
+      at(id);
+      expect(resolveAt(document, 0, 0)).toEqual(fixture("mixi2-image"));
+    }
+    at("text-alice");
+    expect(resolveAt(document, 0, 0)).toMatchObject({ hit: null, post: { postId: A, media: [{ index: 0 }, { index: 1 }] } });
+  });
+
+  it("大きく開いた画像の上では、後ろの同じ画像の投稿。見えていない隣の画像は数えない", () => {
+    const viewer = (n: string) => `<section role="dialog"><div id="veil"></div><ul><li aria-hidden="true"><img src="${image("01", "l")}"></li><li aria-hidden="false"><img src="${image(n, "l")}"></li></ul></section>`;
+    document.body.innerHTML = `<main>${post(A, "alice", picture("01") + picture("02"))}${post(B, "bob")}</main>${viewer("02")}`;
+    at("veil");
+    expect(resolveAt(document, 0, 0)).toEqual(fixture("mixi2-image"));
+    expect(textAt(document, 0, 0)).toBe("alice の\n本文");
+    document.querySelector("section")!.outerHTML = viewer("09");
+    at("veil");
+    expect(resolveAt(document, 0, 0)).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("引用された投稿の画像は混ぜない", () => {
+    document.body.innerHTML = post(A, "alice", `${picture("01")}<div><a href="/@bob/posts/${B}">引用</a>${picture("03")}</div>`);
+    at("text-alice");
+    const r = resolveAt(document, 0, 0);
+    expect(r.ok && r.post.media.map((m) => m.mediaId)).toEqual(["00000000-0000-4000-8000-000000000001"]);
   });
 
   it("フォームがなければ、投稿へのリンクから決める", () => {

@@ -82,9 +82,9 @@ impl SiteId {
         matches!(self, SiteId::X | SiteId::Bluesky)
     }
 
-    /// 画像と動画を保存できるか
-    pub fn saves_media(&self) -> bool {
-        !self.media_hosts().is_empty()
+    /// 保存できるのが、画像の 1 枚ずつだけか。まとめての保存と動画は使えない
+    pub fn saves_single_images_only(&self) -> bool {
+        matches!(self, SiteId::Mixi2)
     }
 
     /// ログインの入口（ホストとパスの先頭）。サイトのホストの外にあるが、ここへの移動はカラムの中で開く。
@@ -122,7 +122,8 @@ impl SiteId {
             SiteId::Bluesky => &["cdn.bsky.app", "bsky.social"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
-            SiteId::Mixi2 | SiteId::Web => &[],
+            SiteId::Mixi2 => &["media.mixi.social"],
+            SiteId::Web => &[],
         }
     }
 
