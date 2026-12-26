@@ -9,7 +9,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::ipc::event;
 use crate::state::AppState;
 use crate::tray;
-use crate::workspace::{ColumnId, SiteId};
+use crate::workspace::{ColumnId, SiteId, Workspace};
 
 /// 押されたときに開くカラムを覚えておく通知の数
 const KEEP: usize = 32;
@@ -69,42 +69,112 @@ pub(crate) fn listen_for_clicks(app: &AppHandle) {
         if performed.action_id() != "tap" {
             return;
         }
-        let Some(column) = performed.notification().and_then(|n| recall(n.id())) else {
-            return;
-        };
+        let column = performed.notification().and_then(|n| recall(n.id()));
         // ここは通知ごとのスレッド。`site_host` はメインスレッドだけで動く
         let app = handle.clone();
         let _ = handle.run_on_main_thread(move || {
             tray::open_window(&app);
-            let _ = app.emit(event::FOCUS_COLUMN, column);
+            if let Some(column) = column {
+                let _ = app.emit(event::FOCUS_COLUMN, column);
+            }
         });
     });
 }
 
-pub(crate) fn show(app: &AppHandle, column: &ColumnId, site: SiteId, count: u32) {
+/// 今の時刻。0:00 からの分
+pub(crate) fn minutes_now() -> u32 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    u32::from(t.wHour) * 60 + u32::from(t.wMinute)
+}
+
+/// 見出しと、新着の数。カラムがもうなければ `None`
+fn describe(ws: &Workspace, column: &ColumnId, count: u32) -> Option<(String, String)> {
+    let c = ws.columns.iter().find(|c| &c.id == column)?;
+    let profile = ws.profiles.iter().find(|p| p.id == c.profile);
+    Some((
+        headline(c.site, profile.map(|p| p.name.as_str())),
+        format!("{} {count} 件", count_label(c.site)),
+    ))
+}
+
+pub(crate) fn show(app: &AppHandle, column: &ColumnId, count: u32) {
     let ws = app.state::<AppState>().snapshot();
-    let profile = ws
-        .columns
+    if let Some((title, body)) = describe(&ws, column, count) {
+        send(app, Some(column), title, body);
+    }
+}
+
+/// まとめた通知に並べるカラムの数。Windows の通知に出るのは 4 行まで
+const HELD_LINES: usize = 3;
+
+/// 通知を止めていた間の新着。カラムが 1 つなら、ふつうの通知と同じにする
+pub(crate) fn show_held(app: &AppHandle, unseen: &[(ColumnId, u32)]) {
+    match unseen {
+        [] => {}
+        [(column, count)] => show(app, column, *count),
+        many => {
+            let ws = app.state::<AppState>().snapshot();
+            send(app, None, HELD_TITLE.into(), held_body(&ws, many));
+        }
+    }
+}
+
+const HELD_TITLE: &str = "通知を止めていた間の新着";
+
+fn held_body(ws: &Workspace, unseen: &[(ColumnId, u32)]) -> String {
+    let mut lines: Vec<String> = unseen
         .iter()
-        .find(|c| &c.id == column)
-        .and_then(|c| ws.profiles.iter().find(|p| p.id == c.profile))
-        .map(|p| p.name.as_str());
+        .take(HELD_LINES)
+        .filter_map(|(id, count)| describe(ws, id, *count))
+        .map(|(title, count)| format!("{title}：{count}"))
+        .collect();
+    if unseen.len() > HELD_LINES {
+        lines.push(format!("ほか {} カラム", unseen.len() - HELD_LINES));
+    }
+    lines.join("\n")
+}
+
+/// `column` は、押したときに見せるカラム
+fn send(app: &AppHandle, column: Option<&ColumnId>, title: String, body: String) {
     // 通知の ID は押されたときに通知を見分けるために使う。i32 に収まる範囲で回す
     static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) & 0x7fff_ffff;
-    remember(id, column.clone());
+    if let Some(column) = column {
+        remember(id, column.clone());
+    }
     let _ = app
         .notification()
         .builder()
         .id(id)
-        .title(headline(site, profile))
-        .body(format!("{} {count} 件", count_label(site)))
+        .title(title)
+        .body(body)
         .show();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_news_fits_in_one_notification() {
+        let ws: Workspace = serde_json::from_str(include_str!(
+            "../../../../adapters/fixtures/ipc/workspace.json"
+        ))
+        .unwrap();
+        let of = |id: &str, n| (ColumnId(id.into()), n);
+        assert_eq!(
+            held_body(&ws, &[of("c1", 3), of("c2", 5)]),
+            "X X 本アカ：通知 3 件\nPommu Pommu：新着 5 件"
+        );
+        let many = [
+            of("c1", 1),
+            of("c1", 1),
+            of("c1", 1),
+            of("c1", 1),
+            of("c1", 1),
+        ];
+        assert!(held_body(&ws, &many).ends_with("\nほか 2 カラム"));
+    }
 
     #[test]
     fn headline_adds_the_profile_name() {

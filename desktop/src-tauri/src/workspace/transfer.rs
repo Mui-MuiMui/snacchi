@@ -6,7 +6,8 @@ use ts_rs::TS;
 
 use super::kept::put_back;
 use super::{
-    KeptItem, ProfileId, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+    KeptItem, ProfileId, QuietHours, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT,
+    ZOOM_DEFAULT,
 };
 
 const FORMAT: &str = "snacchi-settings";
@@ -85,6 +86,9 @@ pub struct FileSettings {
     pub suspend_after_secs: u32,
     pub discard_after_secs: u32,
     pub theme: Theme,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet_hours: Option<QuietHours>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -162,6 +166,7 @@ impl SettingsFile {
                 suspend_after_secs: s.suspend_after_secs,
                 discard_after_secs: s.discard_after_secs,
                 theme: s.theme,
+                quiet_hours: Some(s.quiet_hours),
             },
         }
     }
@@ -242,18 +247,23 @@ mod tests {
     }
 
     #[test]
-    fn staying_in_the_tray_moves_to_another_pc_and_old_files_do_not_change_it() {
+    fn settings_added_later_move_too_and_old_files_do_not_change_them() {
         let mut from = base();
         from.settings.close_to_tray = true;
+        from.settings.quiet_hours.on = true;
+        from.settings.quiet_hours.end_mins = 480;
         let mut to = Workspace::default();
         let file = SettingsFile::of(&from);
         to.apply(WorkspaceCommand::Import { file: file.clone() })
             .unwrap();
-        assert!(to.settings.close_to_tray);
+        let imported = to.settings.clone();
+        assert!(imported.close_to_tray);
+        assert_eq!(imported.quiet_hours, from.settings.quiet_hours);
         let mut old = file;
         old.settings.windows_close_to_tray = None;
+        old.settings.quiet_hours = None;
         to.apply(WorkspaceCommand::Import { file: old }).unwrap();
-        assert!(to.settings.close_to_tray);
+        assert_eq!(to.settings, imported);
     }
 
     #[test]
