@@ -1,5 +1,7 @@
 package app.snacchi
 
+import app.snacchi.site.Announcements
+import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
@@ -45,17 +47,19 @@ class SetsTest {
         two.refuses(Command.CopyColumnToSet("c1", "s9"))
     }
 
-    @Test fun copiesOfAColumnNotifyOnlyOnce() {
-        fun Workspace.who() = columns.filter(::notifies).map { it.id }
-        val one = Workspace().run(Command.CreateProfile(SiteId.X, "本アカ"), column, Command.SetNotify("c1", true), Command.AddSet("コピー", true))
-        assertEquals(listOf("c1"), one.who())
-        val sooner = one.run(Command.SetAutoRefresh("c2", 60))
-        assertEquals(listOf("c2"), sooner.who())
-        assertEquals(listOf("c1"), sooner.run(Command.RemoveColumn("c2")).who())
-        // 一覧の投稿を数えるサイトでは、ページが違えば別の新着
-        val pages = Workspace().run(Command.CreateProfile(SiteId.Pommu, "a"), Command.AddColumn(SiteId.Pommu, "p1"), Command.SetNotify("c1", true), Command.SetAutoRefresh("c1", 60), Command.AddSet("コピー", true))
-        assertEquals(listOf("c1"), pages.who())
-        assertEquals(listOf("c1", "c2"), pages.copy(columns = pages.columns.map { if (it.id == "c2") it.copy(url = it.url + "2") else it }).who())
+    @Test fun copiesOfAColumnAnnounceTheSameNewsOnce() {
+        val told = Announcements()
+        val a = Column("a", SiteId.X, "p1", "https://x.com/home", autoRefreshSecs = 60, notify = true)
+        val copy = a.copy(id = "copy")
+        val got = listOf(told.admit(a, 3, 0), told.admit(copy, 3, 10_000), told.admit(copy, 4, 20_000), told.admit(a, 4, 30_000), told.admit(a, 5, 40_000), told.admit(copy, 1, 340_000))
+        assertEquals(listOf(true, false, true, false, true, true), got)
+        val list = a.copy(site = SiteId.Pommu, url = "https://ch.dlsite.com/pommu/")
+        val listCopy = list.copy(id = "copy")
+        val pages = Announcements()
+        assertTrue(pages.admit(list, 1, 0))
+        assertEquals(false, pages.admit(listCopy, 5, 59_000))
+        assertTrue(pages.admit(listCopy.copy(url = listCopy.url + "tag"), 1, 59_000))
+        assertTrue(pages.admit(listCopy, 5, 120_000))
     }
 
     @Test fun deletingASetClosesItsColumnsAndShowsANeighbor() {

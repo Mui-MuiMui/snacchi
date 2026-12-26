@@ -114,7 +114,7 @@ data class Column(
 
     val canNotify: Boolean get() = site.countsNew && (site.countsOwnUnread || autoRefreshSecs != null)
 
-    /** 新着を通知する設定か。実際に通知するのは `Workspace.notifies` */
+    /** 新着を通知するカラム。アプリが裏に回っても止めない */
     val notifies: Boolean get() = notify && canNotify
 
     /** 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う */
@@ -185,13 +185,6 @@ data class Workspace(
 
     /** セットを使っていないか。このときは、保存ファイルと書き出すファイルにセットのことを書かない */
     val hasOnlyTheDefaultSet: Boolean get() = sets.size == 1 && sets[0].name == DEFAULT_SET_NAME && sets[0].unknown.isEmpty()
-
-    /**
-     * 通知を出す役のカラムか。同じ新着を数えるカラムがいくつあっても、通知は 1 つにする（セットの間でコピーしたとき）。
-     * 役は、自動更新の間隔がいちばん短いもの、同じなら先にあるもの。それが消えれば、次のカラムが自動で引き継ぐ
-     */
-    fun notifies(column: Column): Boolean =
-        column.notifies && columns.filter { it.notifies && it.hasSameNews(column) }.minByOrNull { it.autoRefreshSecs ?: Int.MAX_VALUE }?.id == column.id
 
     fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
 }

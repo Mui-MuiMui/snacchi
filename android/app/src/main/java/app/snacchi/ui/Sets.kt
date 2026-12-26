@@ -67,7 +67,7 @@ fun SetList(app: AppState) {
         if (ws.shown.isNotEmpty()) OutlinedButton({ adding = true }) { Text("「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加", maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     editing?.let { SetDialog(app, it) { editing = null } }
-    adding?.let { copy -> SetNameDialog("セットを追加", ws.freeSetName(), "追加", { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
+    adding?.let { copy -> SetNameDialog(if (copy) "「${ws.sets.first { it.id == ws.currentSet }.name}」をコピーして追加" else "セットを追加", ws.freeSetName(), "追加", { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
 }
 
 @Composable

@@ -50,6 +50,7 @@ export function App() {
   useEffect(() => applyTheme(theme), [theme]);
 
   const current = workspace?.current_set;
+  const columnsShown = !settingsOpen && !!workspace?.columns.some((c) => c.set === current);
   /** 別のセットを見ている間の、横スクロールの位置 */
   const scrolled = useRef<Record<string, number>>({});
   const switchSet = useCallback((id: string) => {
@@ -57,13 +58,13 @@ export function App() {
   }, [apply]);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (!current || !el) return;
+    if (!current || !el || !columnsShown) return;
     el.scrollTo({ left: scrolled.current[current] ?? 0 });
     // 切り替えは Rust からも起きるので、動かすたびに覚えておく
     const keep = () => { scrolled.current[current] = el.scrollLeft; };
     el.addEventListener("scroll", keep, { passive: true });
     return () => el.removeEventListener("scroll", keep);
-  }, [current]);
+  }, [current, columnsShown]);
 
   /** 見せるカラム。別のセットにあれば切り替え、描かれてからスクロールする */
   const [target, setTarget] = useState<string | null>(null);

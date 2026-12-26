@@ -1150,57 +1150,6 @@ mod tests {
     }
 
     #[test]
-    fn copies_of_a_column_notify_only_once() {
-        let (mut ws, p) = ws_with_profile();
-        let a = add(&mut ws, &p);
-        let on = WorkspaceCommand::SetNotify { id: a, on: true };
-        ws.apply(on).unwrap();
-        ws.apply(WorkspaceCommand::AddSet {
-            name: "写し".into(),
-            copy_current: true,
-        })
-        .unwrap();
-        let who = |ws: &Workspace| -> Vec<bool> {
-            let of = |c| crate::workspace::notifies(c, ws.columns.iter());
-            ws.columns.iter().map(of).collect()
-        };
-        assert_eq!(who(&ws), [true, false]);
-        // 未読の数はアカウントに 1 つなので、別のページを開いていても同じ
-        let copy = ws.columns[1].id.clone();
-        ws.set_column_url(&copy, "https://x.com/notifications");
-        assert_eq!(who(&ws), [true, false]);
-        // 短い間隔で確かめるほうが知らせる
-        ws.apply(WorkspaceCommand::SetAutoRefresh {
-            id: copy.clone(),
-            every_secs: Some(60),
-        })
-        .unwrap();
-        assert_eq!(who(&ws), [false, true]);
-        // 知らせていたカラムを閉じたら、残ったほうが引き継ぐ
-        ws.apply(WorkspaceCommand::RemoveColumn { id: copy })
-            .unwrap();
-        assert_eq!(who(&ws), [true]);
-        // 一覧の投稿を数えるサイトでは、ページが違えば別の新着
-        for c in 0..2 {
-            let mut c = Column {
-                id: ColumnId(format!("p{c}")),
-                site: SiteId::Pommu,
-                url: format!("https://ch.dlsite.com/pommu/{c}"),
-                auto_refresh_secs: Some(60),
-                ..ws.columns[0].clone()
-            };
-            c.notify = true;
-            ws.columns.push(c);
-        }
-        assert_eq!(who(&ws), [true, true, true]);
-        ws.columns[2].url = ws.columns[1].url.clone();
-        assert_eq!(who(&ws), [true, true, false]);
-        // 自動更新がなく新着を数えられないカラムには、任せない
-        ws.columns[1].auto_refresh_secs = None;
-        assert!(who(&ws)[2]);
-    }
-
-    #[test]
     fn columns_move_within_their_own_set() {
         let (mut ws, p) = ws_with_profile();
         let a = add(&mut ws, &p);

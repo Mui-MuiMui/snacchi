@@ -45,9 +45,9 @@ use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
-use crate::scheduler::{pinned, Timer};
+use crate::scheduler::{pinned, Announcements, Timer};
 use crate::state::AppState;
-use crate::workspace::{self, Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
+use crate::workspace::{Change, Column, ColumnId, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
@@ -199,6 +199,7 @@ pub(crate) struct Host {
     pub entries: Vec<Entry>,
     /// 画面に出しているセット
     current_set: SetId,
+    announced: Announcements,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
     pub cfg: LifecycleConfig,
@@ -221,6 +222,7 @@ impl Host {
             placement: None,
             entries: Vec::new(),
             current_set: SetId::default(),
+            announced: Announcements::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
@@ -245,13 +247,6 @@ impl Host {
     pub fn in_current_set(&self, id: &ColumnId) -> bool {
         self.entry(id)
             .is_some_and(|e| e.column.set == self.current_set)
-    }
-
-    /// このカラムの新着を通知するか
-    pub fn notifies(&self, id: &ColumnId) -> bool {
-        let all = self.entries.iter().map(|e| &e.column);
-        self.entry(id)
-            .is_some_and(|e| workspace::notifies(&e.column, all))
     }
 
     pub fn env_ready(&self) -> Option<ICoreWebView2Environment> {
@@ -702,7 +697,6 @@ pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
     let effects = with(|h| {
         let mut cfg = h.cfg;
         let in_current_set = h.in_current_set(id);
-        let notifies = h.notifies(id);
         let e = h.entry_mut(id)?;
         // 隠れる直前に打った文はまだ聞けていないので、次に聞くまでは、あるものとして扱う
         if matches!(
@@ -714,12 +708,7 @@ pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
         if e.draft {
             cfg.discard_after = Duration::MAX; // 休止はしても、書きかけの文を消さない
         }
-        let (next, effects) = step(
-            &e.life,
-            pinned(&e.column, notifies, in_current_set),
-            ev,
-            &cfg,
-        );
+        let (next, effects) = step(&e.life, pinned(&e.column, in_current_set), ev, &cfg);
         e.life = next;
         Some(effects)
     })

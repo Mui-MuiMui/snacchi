@@ -98,18 +98,6 @@ impl Column {
     pub fn home_url(&self) -> Option<&str> {
         self.site.home_url().or(self.home.as_deref())
     }
-
-    /// 新着を数えられて、通知がオンか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない
-    fn can_tell_news(&self) -> bool {
-        self.notify && (self.site.counts_own_unread() || self.auto_refresh_secs.is_some())
-    }
-
-    /// 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う
-    fn has_same_news(&self, other: &Column) -> bool {
-        self.site == other.site
-            && self.profile == other.profile
-            && (self.site.counts_own_unread() || self.url == other.url)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -221,16 +209,6 @@ impl Default for Workspace {
             unknown: UnknownFields::new(),
         }
     }
-}
-
-/// 通知を出す役のカラムか。同じ新着を数えるカラムがいくつあっても、通知は 1 つにする（セットの間でコピーしたとき）。
-/// 役は、自動更新の間隔がいちばん短いもの、同じなら先にあるもの。それが消えれば、次のカラムが自動で引き継ぐ
-pub fn notifies<'a>(column: &Column, all: impl Iterator<Item = &'a Column>) -> bool {
-    column.notify
-        && all
-            .filter(|c| c.can_tell_news() && c.has_same_news(column))
-            .min_by_key(|c| c.auto_refresh_secs.unwrap_or(u32::MAX))
-            .is_none_or(|first| first.id == column.id)
 }
 
 /// 枠の UI からの命令。ワークスペースを変える手段はこれだけ

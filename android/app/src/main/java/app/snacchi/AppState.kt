@@ -26,6 +26,7 @@ import androidx.webkit.ProfileStore
 import app.snacchi.media.PostAction
 import app.snacchi.media.Saver
 import app.snacchi.media.actionsFor
+import app.snacchi.site.Announcements
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.FailReason
 import app.snacchi.site.HostEvents
@@ -115,6 +116,8 @@ class AppState(private val app: Application) : HostEvents {
         private set
     var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
         private set
+
+    private val announced = Announcements()
 
     /** セットごとの、最後に見ていたカラム */
     private val lastShown = mutableMapOf<String, String>()
@@ -324,8 +327,6 @@ class AppState(private val app: Application) : HostEvents {
 
     override fun inCurrentSet(column: Column): Boolean = column.set == workspace.currentSet
 
-    override fun notifies(column: Column): Boolean = workspace.notifies(column)
-
     fun moveToSet(column: Column, set: ColumnSet) {
         if (dispatch(Command.MoveColumnToSet(column.id, set.id))) message = "「${set.name}」に移動しました"
     }
@@ -426,7 +427,7 @@ class AppState(private val app: Application) : HostEvents {
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
         val looking = !column.site.countsOwnUnread && foreground && workspace.shown.any { it.hasSameNews(column) && (wide || currentId == it.id) }
-        if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+        if (!looking && announced.admit(column, count, SystemClock.elapsedRealtime())) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
     }
 
     override fun allRead(column: Column) = Notifier.cancel(app, column.id)
