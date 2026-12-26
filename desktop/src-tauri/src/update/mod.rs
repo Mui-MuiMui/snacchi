@@ -2,6 +2,7 @@
 
 mod exe;
 mod fetch;
+mod later;
 mod release;
 
 use std::path::PathBuf;
@@ -11,6 +12,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::ipc::{event, UpdateState};
+use crate::paths;
 use crate::state::AppState;
 use exe::ExePaths;
 use fetch::Source;
@@ -81,10 +83,12 @@ pub fn init(app: &AppHandle) {
         }
         if let Ok(Some(version)) = source.latest(Version::current()) {
             app.state::<Updater>().lock().found = Some(version);
+            let postponed = later_path(&app).and_then(|p| later::load(&p));
             set(
                 &app,
                 UpdateState::Available {
                     version: version.to_string(),
+                    ask: postponed != Some(version),
                 },
             );
         }
@@ -94,6 +98,28 @@ pub fn init(app: &AppHandle) {
             let _ = exe::remove(&p.old);
         }
     });
+}
+
+fn later_path(app: &AppHandle) -> Option<PathBuf> {
+    paths::config_root(app).ok().map(|root| later::path(&root))
+}
+
+/// 「あとで」。この版は、もうダイアログで知らせない。更新のボタンは残る
+pub fn postpone(app: &AppHandle) {
+    let (version, state) = {
+        let updater = app.state::<Updater>();
+        let mut g = updater.lock();
+        let Some(version) = g.found else { return };
+        let UpdateState::Available { ask, .. } = &mut g.state else {
+            return;
+        };
+        *ask = false;
+        (version, g.state.clone())
+    };
+    if let Some(path) = later_path(app) {
+        let _ = later::save(&path, version); // 書けなければ、次の起動でまた出るだけ
+    }
+    let _ = app.emit(event::UPDATE, state);
 }
 
 /// 更新する。書きかけの文があれば `Draft` にして止まり、`lose_drafts` で呼び直されたら続ける

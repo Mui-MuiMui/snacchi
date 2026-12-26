@@ -114,7 +114,7 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
-    UpdateDialogs(app)
+    UpdateDialogs(app, busy = adding || settings || menu != null)
     if (settings) SettingsScreen(app) { settings = false }
     app.fullscreen?.let { (view, _) ->
         BackHandler { app.closeFullscreen() }

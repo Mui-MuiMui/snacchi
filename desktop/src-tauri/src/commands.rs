@@ -148,6 +148,12 @@ pub fn start_update(app: AppHandle, lose_drafts: bool) {
     update::start(&app, lose_drafts);
 }
 
+/// 新しい版を知らせるダイアログで「あとで」を押した
+#[tauri::command]
+pub fn postpone_update(app: AppHandle) {
+    update::postpone(&app);
+}
+
 /// 保存先フォルダを選ぶ。選ばなかったら `None`
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Option<String> {

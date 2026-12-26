@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import app.snacchi.BuildConfig
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -24,7 +25,8 @@ import java.util.concurrent.Executors
 sealed interface UpdateState {
     /** 新しい版はない（確かめられなかったときも） */
     data object None : UpdateState
-    data class Available(val version: Version) : UpdateState
+    /** `ask` が真なら、ダイアログで知らせる。その版で「あとで」を押していたら偽 */
+    data class Available(val version: Version, val ask: Boolean = false) : UpdateState
     data class Downloading(val version: Version, val percent: Int) : UpdateState
 
     /** 入れ替える準備はできたが、書きかけの文がある。`install` で続ける */
@@ -50,12 +52,16 @@ class Updater(
     private val main = Handler(Looper.getMainLooper())
     private var checkedAt: Long? = null
     private var found: Version? = null
+    private val later = LaterFile(File(app.filesDir, "update-later.txt"))
 
     private class UpdateException(message: String) : Exception(message)
 
+    /** 確かめてよいか。ダイアログの答えを待っている間は、遅れて届いた結果が答えを消さないように、確かめない */
+    private val idle get() = state.let { it == UpdateState.None || (it is UpdateState.Available && !it.ask) }
+
     /** 通知のための常駐があるとアプリは終わらないので、起動時だけでなく、画面を開いたときにも間を置いて確かめる */
     fun check() {
-        if (!ENABLED || state != UpdateState.None) return
+        if (!ENABLED || !idle) return
         val now = SystemClock.elapsedRealtime()
         if (checkedAt?.let { now - it < CHECK_EVERY_MS } == true) return
         checkedAt = now
@@ -68,11 +74,22 @@ class Updater(
                 main.post { checkedAt = null } // つながっていない。次に開いたときにまた試す
                 null
             }
-            if (newer != null) main.post {
-                found = newer
-                state = UpdateState.Available(newer)
+            if (newer != null) {
+                val ask = later.read() != newer
+                main.post {
+                    if (!idle) return@post // 待っている間に、ボタンが押された
+                    found = newer
+                    state = UpdateState.Available(newer, ask)
+                }
             }
         }
+    }
+
+    /** 「あとで」。この版は、もうダイアログで知らせない。更新のボタンは残る */
+    fun postpone() {
+        val s = state as? UpdateState.Available ?: return
+        state = s.copy(ask = false)
+        worker.execute { later.write(s.version) }
     }
 
     fun start() {
@@ -100,6 +117,7 @@ class Updater(
     /** 知らせを閉じる。更新のボタンは残す */
     fun dismiss() {
         when (val s = state) {
+            is UpdateState.Available -> state = s.copy(ask = false)
             is UpdateState.Failed -> state = UpdateState.Available(s.version)
             is UpdateState.Draft -> {
                 abandonAll()

@@ -42,6 +42,8 @@ export interface Backend {
   getUpdate(): Promise<UpdateState>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
   startUpdate(loseDrafts: boolean): Promise<void>;
+  /** 見つけた版を後回しにする。その版は、もうダイアログで知らせない */
+  postponeUpdate(): Promise<void>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -62,6 +64,7 @@ async function tauriBackend(): Promise<Backend> {
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
+    postponeUpdate: () => invoke("postpone_update"),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

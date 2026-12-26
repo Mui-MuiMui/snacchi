@@ -3,4 +3,8 @@
 /**
  * `update` イベントと `get_update()` の結果。アプリの更新
  */
-export type UpdateState = { "type": "none" } | { "type": "available", version: string, } | { "type": "downloading", version: string, percent: number, } | { "type": "draft", version: string, } | { "type": "failed", version: string, message: string, };
+export type UpdateState = { "type": "none" } | { "type": "available", version: string, 
+/**
+ * ダイアログで知らせる。その版で「あとで」を押していたら偽
+ */
+ask: boolean, } | { "type": "downloading", version: string, percent: number, } | { "type": "draft", version: string, } | { "type": "failed", version: string, message: string, };
