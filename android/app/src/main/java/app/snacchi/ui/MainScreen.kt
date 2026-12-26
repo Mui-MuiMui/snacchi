@@ -107,7 +107,15 @@ fun MainScreen(app: AppState) {
         )
         null -> Unit
     }
-    UpdateDialogs(app, busy = adding || settings || menu != null)
+    app.pendingImport?.let { file ->
+        AlertDialog(
+            { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
+            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
+            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) settings = false }) { Text("入れ替える") } },
+            dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
+        )
+    }
+    UpdateDialogs(app, busy = adding || settings || menu != null || app.pendingImport != null)
     if (settings) SettingsScreen(app) { settings = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
     Box(Modifier.fillMaxSize()) {

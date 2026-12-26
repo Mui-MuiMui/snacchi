@@ -64,7 +64,7 @@ data class FileColumn(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
     @SerialName("width_px") val widthPx: Int,
     @SerialName("zoom_percent") val zoomPercent: Int,
-    @SerialName("auto_refresh_secs") val autoRefreshSecs: Int?,
+    @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean,
 )
 

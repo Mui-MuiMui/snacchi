@@ -108,14 +108,6 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Text("snacchi ${BuildConfig.VERSION_NAME}", color = p.textMuted, fontSize = 12.sp)
         }
     }
-    app.pendingImport?.let { file ->
-        AlertDialog(
-            { app.pendingImport = null }, title = { Text("カラムと設定を入れ替えますか？") },
-            text = { Text("今の ${app.workspace.columns.size} カラムを閉じて、ファイルの ${file.columns.size} カラムを開きます。書きかけの文があれば消えます。") },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(file))) onClose() }) { Text("入れ替える") } },
-            dismissButton = { TextButton({ app.pendingImport = null }) { Text("キャンセル") } },
-        )
-    }
     editing?.let { ProfileDialog(app, it) { editing = null } }
 }
 

@@ -97,6 +97,8 @@ sealed interface PendingOpen {
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val writer = Executors.newSingleThreadExecutor()
+    /** 利用者が選んだファイルの読み書き。クラウドのファイルは待たされることがあるので、設定の保存とは分ける */
+    private val files = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val saver = Saver(app)
     private val hosts = mutableMapOf<String, ColumnHost>()
@@ -318,7 +320,7 @@ class AppState(private val app: Application) : HostEvents {
 
     fun exportSettings(to: Uri) {
         val json = SettingsFile.of(workspace).toJson()
-        writer.execute {
+        files.execute {
             val saved = runCatching { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(json.toByteArray()) } }
             main.post { message = if (saved.isSuccess) "書き出しました" else "書き出せませんでした" }
         }
@@ -326,7 +328,7 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 選んだファイルを読む。今のカラムがあれば、入れ替える前に確かめる */
     fun readSettingsFile(from: Uri) {
-        writer.execute {
+        files.execute {
             val file = runCatching {
                 val bytes = (app.contentResolver.openInputStream(from) ?: throw IOException()).use { it.readAtMost(MAX_SETTINGS_FILE_BYTES) }
                 SettingsFile.parse(bytes.decodeToString())

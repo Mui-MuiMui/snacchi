@@ -126,6 +126,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         }
         if ((home == null) == (profile.site.home == null)) fail("カラムのサイトと最初の URL が合いません")
         if (c.autoRefreshSecs != null && c.autoRefreshSecs < 1) fail("自動更新の間隔は 1 秒以上にしてください")
+        if (c.widthPx < 0 || c.zoomPercent < 0) fail("幅か拡大率が不正です")
         Column("c${first + i}", profile.site, profile.id, profile.site.home ?: home.orEmpty(), home, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify)
     }
     val settings = file.settings.run { settings.copy(filenameTemplate = filenameTemplate, suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme) }
