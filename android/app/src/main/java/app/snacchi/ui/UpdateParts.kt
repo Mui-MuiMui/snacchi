@@ -13,24 +13,47 @@ import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
 import app.snacchi.update.UpdateState
 
-/** 新しい版があるときだけ出すボタン。更新中は、進み具合に変わる */
-@Composable
-fun UpdateButton(app: AppState) {
-    val percent = when (val s = app.updater.state) {
-        is UpdateState.Available -> null
-        is UpdateState.Downloading -> s.percent
+/** 押して更新を始められる版。無いときと更新中は null */
+private val UpdateState.offered
+    get() = when (this) {
+        is UpdateState.Available -> version
+        is UpdateState.Draft -> version
+        is UpdateState.Failed -> version
+        else -> null
+    }
+
+private val UpdateState.progress
+    get() = when (this) {
+        is UpdateState.Downloading -> percent
         is UpdateState.Installing -> 100
-        else -> return
+        else -> null
     }
-    if (percent != null) {
-        Box(Modifier.size(48.dp), Alignment.Center) { Text("$percent%", color = LocalPalette.current.textMuted, fontSize = 13.sp) }
-        return
+
+val UpdateState.busy get() = progress != null
+
+@Composable
+fun UpdateItem(app: AppState, modifier: Modifier = Modifier, onPressed: () -> Unit = {}) {
+    val version = app.updater.state.offered ?: return
+    Button({ onPressed(); app.updater.start() }, modifier.fillMaxWidth()) { Text("アプリを $version に更新") }
+}
+
+@Composable
+fun UpdateProgress(app: AppState, modifier: Modifier = Modifier) {
+    val percent = app.updater.state.progress ?: return
+    Column(modifier.defaultMinSize(48.dp, 48.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        val color = LocalPalette.current.textMuted
+        Text("更新中", color = color, fontSize = 12.sp, lineHeight = 16.sp, softWrap = false)
+        Text("$percent%", color = color, fontSize = 12.sp, lineHeight = 16.sp)
     }
-    IconButton({ app.updater.start() }, Modifier.size(48.dp)) {
-        Box {
-            GlyphIcon(Glyph.Update, "アプリを更新")
-            Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(LocalPalette.current.accent))
-        }
+}
+
+/** 「あとで」のあとも見失わないように、更新の項目へたどるアイコンに点を付ける */
+@Composable
+fun UpdateDotIcon(app: AppState, glyph: Glyph, label: String) {
+    val offered = app.updater.state.offered != null
+    Box {
+        GlyphIcon(glyph, if (offered) "$label（アプリの更新あり）" else label)
+        if (offered) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(LocalPalette.current.accent))
     }
 }
 
