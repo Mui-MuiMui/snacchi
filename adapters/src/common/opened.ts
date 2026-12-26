@@ -6,21 +6,45 @@ export const OVERLAY = 'dialog, [role="dialog"], [aria-modal="true"]';
 // 最初からその投稿のページだったカラムは、戻る先の一覧がないので数えない
 export function watchOpened(win: Window, postOf: (loc: Location) => string | null): () => boolean {
   const landed = postOf(win.location);
+  const coverOpened = watchCover(win);
   return () => {
     const now = postOf(win.location);
-    return (now !== null && now !== landed) || isCovered(win);
+    return (now !== null && now !== landed) || coverOpened();
+  };
+}
+
+// 利用者が開いたもので、画面が覆われているか。ページに触る前から出ていたもの（サイトのお知らせなど）は数えない。
+// 数えると、見ていないカラムの自動更新が、閉じるまで止まる
+export function watchCover(win: Window, counts?: (cover: Element) => boolean): () => boolean {
+  let touched = false;
+  let notice: Element | null = null; // 触る前から出ていたもの
+  const touch = (): void => {
+    const cover = coverOf(win, counts);
+    if (!touched) notice = cover;
+    else if (cover !== notice) notice = null; // 閉じたあと、サイトが同じ要素を使い回しても数える
+    touched = true;
+  };
+  for (const type of ["pointerdown", "keydown"]) win.addEventListener(type, touch, { capture: true, passive: true });
+  return () => {
+    const cover = coverOf(win, counts);
+    return touched && cover !== null && cover !== notice;
   };
 }
 
 // 画面の真ん中に、ページ全体を覆うものかダイアログが出ているか。URL を変えずに開く画像や投稿欄のため
 // counts: 覆っているものを、上に開いたものとみなすか
-export function isCovered(win: Window, counts: (cover: Element) => boolean = () => true): boolean {
+export function isCovered(win: Window, counts?: (cover: Element) => boolean): boolean {
+  return coverOf(win, counts) !== null;
+}
+
+function coverOf(win: Window, counts: (cover: Element) => boolean = () => true): Element | null {
   const hit = win.document.elementFromPoint(win.innerWidth / 2, win.innerHeight / 2);
-  if (hit?.closest(OVERLAY)) return true;
+  const dialog = hit?.closest(OVERLAY);
+  if (dialog) return dialog;
   for (let e = hit; e && e !== win.document.body; e = e.parentElement) {
     if (win.getComputedStyle(e).position !== "fixed") continue;
     const r = e.getBoundingClientRect();
-    if (r.width >= win.innerWidth * 0.9 && r.height >= win.innerHeight * 0.9 && counts(e)) return true;
+    if (r.width >= win.innerWidth * 0.9 && r.height >= win.innerHeight * 0.9 && counts(e)) return e;
   }
-  return false;
+  return null;
 }

@@ -11,6 +11,8 @@ const center = (html: string, size = 1) => {
   document.elementFromPoint = () => document.getElementById("t");
 };
 
+const press = () => document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+
 describe("watchOpened", () => {
   beforeEach(() => {
     go("/home");
@@ -42,14 +44,29 @@ describe("watchOpened", () => {
 
   it("URL が変わらなくても、画面を覆うものやダイアログが出ていれば true", () => {
     const opened = watchOpened(window, postOf);
+    press();
     center('<div style="position: fixed"><img id="t"></div>');
     expect(opened()).toBe(true);
     center('<div role="dialog"><p id="t"></p></div>', 0.4);
     expect(opened()).toBe(true);
   });
 
+  it("触る前から出ているサイトのお知らせは、触っても数えない。閉じたあとに開いたものは、同じ要素でも数える", () => {
+    const opened = watchOpened(window, postOf);
+    center('<dialog open><p id="t">お知らせ</p></dialog>');
+    const dialog = document.body.firstElementChild!;
+    expect(opened()).toBe(false);
+    press();
+    expect(opened()).toBe(false);
+    center('<main><p id="t">投稿</p></main>');
+    press();
+    document.body.replaceChildren(dialog);
+    expect(opened()).toBe(true);
+  });
+
   it("一部だけの固定の部品は数えない。真ん中に何もなくてもよい", () => {
     const opened = watchOpened(window, postOf);
+    press();
     center('<div style="position: fixed"><p id="t"></p></div>', 0.4);
     expect(opened()).toBe(false);
     center("<p></p>");
