@@ -121,6 +121,7 @@ export function createMockBackend(): Backend {
     },
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
+    getVersion: async () => "0.1.0",
     getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
     listen: async (event, handler) => {
