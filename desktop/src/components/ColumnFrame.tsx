@@ -6,7 +6,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, startPageHint, xRefreshWarning, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, refreshWarning, startPageHint, type ColumnKind } from "../columnView";
 import { tr } from "../lang";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
@@ -19,7 +19,7 @@ type Props = {
   onActivate?: () => void;
   /** このカラムを移動・コピーできるセット */
   otherSets?: ColumnSet[];
-  /** X のカラムをたくさん更新している（注意を出す） */
+  /** カラムをたくさん更新している（注意を出す） */
   refreshesOften?: boolean;
   status: ColumnStatus | undefined;
   notice?: Notice;
@@ -177,7 +177,7 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
           <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
         ))}
       </div>
-      {refreshesOften && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{xRefreshWarning()}</span></div>}
+      {refreshesOften && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{refreshWarning()}</span></div>}
       {notifyLabel(column.site) && (
         <label className="menu-check">
           <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />{notifyLabel(column.site)}

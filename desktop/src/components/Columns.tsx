@@ -4,7 +4,7 @@ import type { ColumnId } from "../bindings/ColumnId";
 import type { Shell } from "../state/useShell";
 import { useColumnScroll } from "../state/useColumnScroll";
 import { useLayoutReport } from "../state/useLayoutReport";
-import { clampColumnWidth, refreshesXOften } from "../columnView";
+import { clampColumnWidth, refreshesOften } from "../columnView";
 import { getBackend } from "../ipc";
 import { tr } from "../lang";
 import { ColumnFrame } from "./ColumnFrame";
@@ -114,7 +114,7 @@ export function Columns({ shell, columns, scroller, visible, active, onActivate 
             onActivate={() => onActivate(c.id)}
             otherSets={(workspace?.sets ?? []).filter((s) => s.id !== c.set)}
             profileName={workspace?.profiles.find((p) => p.id === c.profile)?.name ?? ""}
-            refreshesOften={refreshesXOften(c, workspace?.columns ?? [])}
+            refreshesOften={refreshesOften(c, workspace?.columns ?? [])}
             status={statuses[c.id]}
             notice={notices[c.id]}
             onCloseNotice={() => closeNotice(c.id)}

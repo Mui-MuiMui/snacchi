@@ -12,7 +12,7 @@ import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
 import type { Language } from "../bindings/Language";
-import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, columnCount, notifyLabel, profileMono, refreshesXOften, refreshOptions, xRefreshWarning } from "../columnView";
+import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, columnCount, notifyLabel, profileMono, refreshesOften, refreshOptions, refreshWarning } from "../columnView";
 import { plural, tr } from "../lang";
 import { IconWarn } from "./Icons";
 import { useOverlay } from "../state/useOverlay";
@@ -147,7 +147,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
           <section aria-labelledby="s-auto">
             <h2 id="s-auto">{tr("自動更新と通知", "Auto-refresh and notifications")}</h2>
             <QuietHoursRow hours={s.quiet_hours} onChange={(quiet_hours) => update({ quiet_hours })} />
-            {workspace.columns.some((c) => refreshesXOften(c, workspace.columns)) && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{xRefreshWarning()}</span></div>}
+            {workspace.columns.some((c) => refreshesOften(c, workspace.columns)) && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{refreshWarning()}</span></div>}
             {workspace.columns.length === 0 && <div className="hint">{tr("カラムがありません", "No columns")}</div>}
             <ul className="setting-columns">
               <BySet workspace={workspace}>
