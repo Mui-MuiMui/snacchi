@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::lang::{self, tr};
 use crate::workspace::{
     self, Change, ColumnId, SaveError, Workspace, WorkspaceCommand, WorkspaceError,
 };
@@ -27,7 +28,9 @@ impl AppState {
     pub fn load(config_root: &Path) -> Self {
         let path = workspace::workspace_path(config_root);
         let (workspace, startup_notice) = match workspace::load(&path) {
-            Ok(ws) => {
+            Ok(mut ws) => {
+                ws.return_to_start_pages();
+                lang::follow(ws.settings.language);
                 let notice = ws.kept_notice();
                 (ws, notice)
             }
@@ -40,8 +43,12 @@ impl AppState {
                     let _ = workspace::save(&path, &empty);
                 }
                 let msg = match moved {
-                    Some(to) => format!("{e}。{} に移して、空の状態で始めます", to.display()),
-                    None => format!("{e}。空の状態で始めます"),
+                    Some(to) => tr!(
+                        "{e}。{} に移動して、初期状態で起動します",
+                        "{e}. Moved it to {} and started fresh.",
+                        to.display()
+                    ),
+                    None => tr!("{e}。初期状態で起動します", "{e}. Started fresh."),
                 };
                 (empty, Some(msg))
             }
@@ -167,6 +174,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p,
+                set: None,
             })
             .unwrap();
 
@@ -184,6 +192,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p,
+                set: None,
             })
             .unwrap();
         let id = ws.columns[0].id.clone();

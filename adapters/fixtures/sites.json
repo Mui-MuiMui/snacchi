@@ -1,0 +1,72 @@
+[
+  {
+    "site": "x",
+    "home": "https://x.com/home",
+    "navigation_hosts": ["x.com", "twitter.com"],
+    "outside_hosts": [],
+    "login_entrances": [],
+    "post_hosts": ["x.com"],
+    "media_hosts": ["pbs.twimg.com", "video.twimg.com"],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "bluesky",
+    "home": "https://bsky.app/",
+    "navigation_hosts": ["bsky.app"],
+    "outside_hosts": ["go.bsky.app"],
+    "login_entrances": [],
+    "post_hosts": ["bsky.app"],
+    "media_hosts": ["cdn.bsky.app", "bsky.social"],
+    "media_redirect_hosts": ["host.bsky.network", "r2.cloudflarestorage.com"]
+  },
+  {
+    "site": "pommu",
+    "home": "https://ch.dlsite.com/pommu/",
+    "navigation_hosts": ["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"],
+    "outside_hosts": [],
+    "login_entrances": [],
+    "post_hosts": ["ch.dlsite.com"],
+    "media_hosts": ["ch.dlsite.com"],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "chiact",
+    "home": "https://chiact.net/home",
+    "navigation_hosts": ["chiact.net"],
+    "outside_hosts": [],
+    "login_entrances": ["accounts.clip-studio.com", "accounts.google.com", "x.com/i/oauth2/"],
+    "post_hosts": ["chiact.net"],
+    "media_hosts": ["cdn.private.chiact.net"],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "mixi2",
+    "home": "https://mixi.social/home",
+    "navigation_hosts": ["mixi.social"],
+    "outside_hosts": ["support.mixi.social"],
+    "login_entrances": ["mixi.com"],
+    "post_hosts": ["mixi.social"],
+    "media_hosts": ["media.mixi.social"],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "crepu",
+    "home": "https://crepu.net/",
+    "navigation_hosts": ["crepu.net"],
+    "outside_hosts": ["terms.crepu.net"],
+    "login_entrances": [],
+    "post_hosts": ["crepu.net"],
+    "media_hosts": [],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "web",
+    "home": null,
+    "navigation_hosts": [],
+    "outside_hosts": [],
+    "login_entrances": [],
+    "post_hosts": [],
+    "media_hosts": [],
+    "media_redirect_hosts": []
+  }
+]

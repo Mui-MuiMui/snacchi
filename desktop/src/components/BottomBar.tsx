@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { columnCount as columns } from "../columnView";
+import { tr } from "../lang";
 
 type Props = { scroller: RefObject<HTMLElement | null>; columnCount: number; suspendedCount: number; notice: string | null };
 
@@ -8,7 +10,7 @@ export function BottomBar({ scroller, columnCount, suspendedCount, notice }: Pro
     <footer className="bottom-bar">
       <ScrollTrack scroller={scroller} />
       <span className="bottom-text" role={notice ? "status" : undefined}>
-        {notice ?? `${columnCount} カラム · 休止中 ${suspendedCount}`}
+        {notice ?? `${columns(columnCount)} · ${tr(`休止中 ${suspendedCount}`, `${suspendedCount} paused`)}`}
       </span>
     </footer>
   );
@@ -52,7 +54,7 @@ function ScrollTrack({ scroller }: { scroller: RefObject<HTMLElement | null> }) 
 
   const overflow = m.width < 0.999;
   return (
-    <div className="scroll-track" ref={track} onPointerDown={overflow ? onDown : undefined} role="scrollbar" aria-orientation="horizontal" aria-label="カラムの横スクロール" aria-controls="columns" aria-valuenow={Math.round(m.left * 100)} data-overflow={overflow}>
+    <div className="scroll-track" ref={track} onPointerDown={overflow ? onDown : undefined} role="scrollbar" aria-orientation="horizontal" aria-label={tr("カラムの横スクロール", "Scroll columns")} aria-controls="columns" aria-valuenow={Math.round(m.left * 100)} data-overflow={overflow}>
       {overflow && <div className="scroll-thumb" data-thumb style={{ left: `${m.left * 100}%`, width: `${m.width * 100}%` }} />}
     </div>
   );

@@ -12,6 +12,7 @@
 //! | `view` | 1 カラム分の WebView の作成・休止・破棄とイベント |
 //! | `cover` | 再読み込みの間、前の画面を重ねておく |
 //! | `context_menu`、`menu` | 右クリックからアダプタを呼び、項目を足す |
+//! | `keys` | キーボード操作 |
 //! | `policy` | リンクの行き先の振り分け（純粋） |
 
 mod adapters;
@@ -20,6 +21,7 @@ mod context_menu;
 mod cookies;
 mod cover;
 mod env;
+mod keys;
 pub mod layout;
 mod login_history;
 mod menu;
@@ -37,21 +39,29 @@ use tauri::{AppHandle, Emitter, Manager};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::{
     core::HSTRING,
-    Win32::{Foundation::HWND, UI::HiDpi::GetDpiForWindow},
+    Win32::{
+        Foundation::HWND,
+        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::GetForegroundWindow},
+    },
 };
 
 use crate::adapter_bridge::COLUMNS_MOVING_SCRIPT;
 use crate::ipc::{
-    event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
+    event, ColumnStatus, ConfirmOpen, HomeList, LayoutReport, LifecycleState, NavigateAction,
+    Notice,
 };
+use crate::lang::tr;
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
-use crate::scheduler::{pinned, Timer};
+use crate::scheduler::{once_per_news, pinned, Announcements, Timer};
 use crate::state::AppState;
-use crate::workspace::{Change, Column, ColumnId, Settings, SiteId, Workspace};
+use crate::tray;
+use crate::workspace::{Change, Column, ColumnId, QuietHours, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
+pub use keys::TRACK_COMPOSING_SCRIPT;
 use layout::{Placement, PxCutout, PxRect};
+pub(crate) use notify::site_name;
 pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
@@ -92,6 +102,8 @@ pub(crate) struct Page {
     pub loading: bool,
     pub account: Option<String>,
     pub logged_in: Option<bool>,
+    /// X のホームのタブで出しているリスト
+    pub home_list: Option<HomeList>,
     pub load_error: Option<String>,
     /// アダプタが数えた新着の数（`newItems()`）。自動更新も通知もオフなら 0
     pub new_items: u32,
@@ -113,6 +125,8 @@ pub(crate) struct Entry {
     pub suspended: bool,
     /// WebView を 1 度でも作ったか。まだなら「閉じた」のではなく「まだ開いていない」
     pub ever_created: bool,
+    /// 書きかけの文があるか、まだ分からないか（休止する前に、最後に聞いたとき）。このときは破棄しない
+    pub draft: bool,
     pub page: Page,
     pub timer: Timer,
     /// 再読み込みの間、上に重ねている前の画面
@@ -136,6 +150,7 @@ impl Entry {
             own_navigation: None,
             suspended: false,
             ever_created: false,
+            draft: false,
             page: Page::default(),
             cover: None,
             reload_asked: None,
@@ -175,6 +190,7 @@ impl Entry {
             new_items: self.page.new_items,
             account: self.page.account.clone(),
             logged_in: self.page.logged_in,
+            home_list: self.page.home_list.clone(),
             load_error: self.page.load_error.clone(),
         }
     }
@@ -192,13 +208,26 @@ pub(crate) struct Host {
     /// 最後に反映した、見える範囲のウィンドウの領域
     region_applied: Option<Region>,
     placement: Option<Placement>,
+    /// すべてのセットのカラム
     pub entries: Vec<Entry>,
+    /// 画面に出しているセット
+    current_set: SetId,
+    /// ウィンドウを閉じて、タスクトレイに残っている
+    in_tray: bool,
+    quiet_hours: QuietHours,
+    /// 通知を止めている間に新着があったカラム。時間帯が終わったら、まとめて知らせる
+    pub held: Vec<ColumnId>,
+    announced: Announcements,
     /// WebView2 のプロファイルの操作口。プロファイルを消すときに使う（プロファイル ID が鍵）
     pub profiles: std::collections::HashMap<String, ICoreWebView2Profile>,
     pub cfg: LifecycleConfig,
     pub overlay: bool,
     /// 最後に入力先だったカラム。最小化から戻したときに入力先を戻す
     pub last_focus: Option<ColumnId>,
+    /// 見えたら入力先にするカラム（`focus_column`）
+    want_focus: Option<ColumnId>,
+    /// 枠の UI の WebView
+    shell: Option<ICoreWebView2Controller>,
     next_generation: u64,
     save_failed: bool,
 }
@@ -214,10 +243,17 @@ impl Host {
             region_applied: None,
             placement: None,
             entries: Vec::new(),
+            current_set: SetId::default(),
+            in_tray: false,
+            quiet_hours: QuietHours::default(),
+            held: Vec::new(),
+            announced: Announcements::default(),
             profiles: Default::default(),
             cfg: lifecycle_config(&Settings::default()),
             overlay: false,
             last_focus: None,
+            want_focus: None,
+            shell: None,
             next_generation: 0,
             save_failed: false,
         }
@@ -225,6 +261,7 @@ impl Host {
 
     pub fn focused(&mut self, id: &ColumnId) {
         self.last_focus = Some(id.clone());
+        self.want_focus = None;
     }
 
     pub fn entry(&self, id: &ColumnId) -> Option<&Entry> {
@@ -233,6 +270,29 @@ impl Host {
 
     pub fn entry_mut(&mut self, id: &ColumnId) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| &e.column.id == id)
+    }
+
+    /// タスクトレイに残っていて、しばらく見ていない、一覧の新着を数えるカラムか。
+    /// 読んでいる途中でも一覧を読み込み直す。そうしないと、更新が見送られ続けて新着を数えられない
+    pub fn is_away(&self, id: &ColumnId) -> bool {
+        self.in_tray
+            && self.entry(id).is_some_and(|e| {
+                e.column.notify
+                    && !e.column.site.counts_own_unread()
+                    && matches!(e.life, Lifecycle::Hidden { since } if since.elapsed() >= self.cfg.suspend_after)
+            })
+    }
+
+    /// 今のセットのカラムか。ウィンドウを閉じている間は、どのセットも出していないものとして扱う
+    pub fn in_open_set(&self, id: &ColumnId) -> bool {
+        !self.in_tray
+            && self
+                .entry(id)
+                .is_some_and(|e| e.column.set == self.current_set)
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.quiet_hours.contains(notify::minutes_now())
     }
 
     pub fn env_ready(&self) -> Option<ICoreWebView2Environment> {
@@ -340,6 +400,8 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
         h.app = Some(app.clone());
         h.main = main;
         h.cfg = lifecycle_config(&ws.settings);
+        h.quiet_hours = ws.settings.quiet_hours;
+        h.current_set = ws.current_set.clone();
         h.entries = ws.columns.iter().cloned().map(Entry::new).collect();
     });
     let app = app.clone();
@@ -357,6 +419,9 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
                     tick()
                 } else {
                     view::recheck_badges()
+                }
+                if let Some(app) = self::app() {
+                    tray::show_news(&app, has_news());
                 }
             };
             if app.run_on_main_thread(job).is_err() {
@@ -393,7 +458,31 @@ pub fn apply_changes(changes: &[Change]) {
             }
             Change::ProfileRemoved { id } => view::delete_profile(&id.0),
             Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
-            Change::SettingsUpdated { settings } => with(|h| h.cfg = lifecycle_config(settings)),
+            Change::SettingsUpdated { settings } => with(|h| {
+                h.cfg = lifecycle_config(settings);
+                h.quiet_hours = settings.quiet_hours;
+                // 設定を変えて止めるのをやめたときは、画面を見ているので知らせない
+                if !h.is_quiet() {
+                    h.held.clear();
+                }
+            }),
+            Change::SetsUpdated { current } => {
+                // 空のセットに切り替えると、枠の UI は位置を知らせてこない。ここで隠す
+                let hidden = with(|h| {
+                    h.current_set = current.clone();
+                    let others = h.entries.iter_mut().filter(|e| &e.column.set != current);
+                    others
+                        .map(|e| {
+                            e.on_screen = false;
+                            e.column.id.clone()
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let now = Instant::now();
+                for id in hidden {
+                    drive(&id, LifecycleEvent::Hidden(now));
+                }
+            }
             Change::ColumnMoved { .. } | Change::ProfileRenamed { .. } => {}
         }
     }
@@ -413,7 +502,10 @@ pub(crate) fn ensure_container() -> Option<Container> {
         Err(e) => {
             notice(
                 None,
-                format!("サイトを表示する場所を作れませんでした（{e}）"),
+                tr!(
+                    "サイトの表示領域を作成できませんでした（{e}）",
+                    "Couldn’t create the area for showing sites ({e})"
+                ),
             );
             None
         }
@@ -433,22 +525,44 @@ pub fn report_layout(report: LayoutReport) {
         return;
     };
     let placement = layout::place(&report, dpi_scale(with(|h| h.main)));
+    with(|h| h.placement = Some(placement));
+    apply_container(container);
+    place_columns();
+}
+
+/// ウィンドウを閉じてタスクトレイに残した（`true`）か、また開いた
+pub fn set_in_tray(in_tray: bool) {
+    if with(|h| std::mem::replace(&mut h.in_tray, in_tray)) != in_tray {
+        place_columns();
+    }
+}
+
+/// バッジの付いたカラムがあるか
+fn has_news() -> bool {
+    with(|h| h.entries.iter().any(|e| e.page.new_items > 0))
+}
+
+/// 枠の UI が最後に知らせた位置に、カラムを出し入れする
+fn place_columns() {
     let now = Instant::now();
     let on_screen = with(|h| {
+        let Some(placement) = &h.placement else {
+            return vec![];
+        };
         for e in &mut h.entries {
             let p = placement.column(&e.column.id);
-            e.on_screen = p.is_some_and(|c| c.visible);
+            // セットを切り替える前に枠の UI が送った位置が、切り替えたあとに届くことがある
+            e.on_screen =
+                !h.in_tray && e.column.set == h.current_set && p.is_some_and(|c| c.visible);
             if let Some(c) = p {
                 e.bounds = c.bounds;
             }
         }
-        h.placement = Some(placement.clone());
         h.entries
             .iter()
             .map(|e| (e.column.id.clone(), e.on_screen))
             .collect::<Vec<_>>()
     });
-    apply_container(container);
     for (id, visible) in on_screen {
         drive(
             &id,
@@ -480,28 +594,58 @@ pub fn set_overlay(open: bool) {
     reconcile_all();
 }
 
+/// そのサイトのカラム。今のセットになければ、ほかのセットから探す
 pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
     with(|h| {
         let mine = h.entries.iter().filter(|e| e.column.site == site);
-        mine.map(|e| e.column.id.clone()).collect()
+        let (here, elsewhere): (Vec<_>, Vec<_>) = mine.partition(|e| e.column.set == h.current_set);
+        let found = if here.is_empty() { elsewhere } else { here };
+        found.into_iter().map(|e| e.column.id.clone()).collect()
     })
+}
+
+/// カラムのサイト。カラムがなければ `None`
+pub fn site_of(id: &ColumnId) -> Option<SiteId> {
+    with(|h| h.entry(id).map(|e| e.column.site))
 }
 
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
-    let id = id.clone();
-    let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
+    let column = id.clone();
+    ask_draft(id, move |draft| {
+        if !draft {
+            open_in(&column, url);
+        } else if let Some(app) = app() {
+            let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column, url });
+        }
+    });
+}
+
+/// 再読み込みする。書きかけの文があればせずに、`confirm_reload` で利用者に確かめる（キーは押し間違えやすいため）
+pub fn reload_checked(id: &ColumnId) {
+    let column = id.clone();
+    ask_draft(id, move |draft| {
+        if !draft {
+            navigate(&column, NavigateAction::Reload);
+        } else if let Some(app) = app() {
+            let _ = app.emit(event::CONFIRM_RELOAD, column);
+        }
+    });
+}
+
+/// カラムに書きかけの文があるかを聞く。WebView がなければ、ない
+fn ask_draft(id: &ColumnId, done: impl FnOnce(bool) + 'static) {
+    let (wv, known) = with(|h| {
+        let e = h.entry(id);
+        (
+            e.and_then(|e| e.view().map(|v| v.wv.clone())),
+            e.is_some_and(|e| e.suspended && e.draft),
+        )
+    });
+    view::resume(id); // 休止中のページは答えられない
     match wv {
-        Some(wv) => view::check_draft(&wv, move |draft| {
-            if draft {
-                if let Some(app) = app() {
-                    let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column: id, url });
-                }
-            } else {
-                open_in(&id, url);
-            }
-        }),
-        None => open_in(&id, url),
+        Some(wv) => view::check_draft(&wv, move |draft| done(draft || known)),
+        None => done(false),
     }
 }
 
@@ -538,7 +682,10 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
         (NavigateAction::Reload, Some(v)) => cover::reload(id, v.generation, &v.wv),
         (NavigateAction::Open { url }, ready) => {
             let Some(url) = policy::openable(&url) else {
-                notice(Some(id.clone()), "開けない URL です".into());
+                notice(
+                    Some(id.clone()),
+                    tr("開けない URL です", "This URL can’t be opened").into(),
+                );
                 return;
             };
             view::remember_url(id, url.as_str());
@@ -589,7 +736,70 @@ fn scroll_columns(id: &ColumnId, generation: u64, dx: f64) {
 
 /// 枠の UI がクリックされた。最小化から戻したときに、サイトへ入力先を戻さない
 pub fn shell_clicked() {
-    with(|h| h.last_focus = None);
+    with(|h| {
+        h.last_focus = None;
+        h.want_focus = None;
+    });
+    // メニューを開いたとき、前のタブのリストを出さない
+    for id in ids() {
+        view::poll_page_status(&id);
+    }
+}
+
+fn column_focused(app: &AppHandle, id: &ColumnId) {
+    let _ = app.emit(event::COLUMN_FOCUSED, id);
+}
+
+/// 枠の UI の WebView を受け取り、キーを受け始める
+pub fn adopt_shell(ctl: ICoreWebView2Controller) {
+    if let Err(e) = keys::listen(&ctl) {
+        notice(
+            None,
+            tr!(
+                "キーボードショートカットを使えません（{e}）",
+                "Keyboard shortcuts aren’t available ({e})"
+            ),
+        );
+    }
+    with(|h| h.shell = Some(ctl));
+}
+
+pub fn focus_shell() {
+    shell_clicked();
+    if let Some(ctl) = with(|h| h.shell.clone()) {
+        move_focus(&ctl);
+    }
+}
+
+/// カラムを入力先にする。まだ見えていなければ、見えるまで枠の UI に置いておく（隠れた WebView に残ると、キーが届かない）
+pub fn focus_column(id: &ColumnId) {
+    let visible = with(|h| {
+        let e = h.entry(id).filter(|e| e.applied_visible)?;
+        e.view().map(|v| v.ctl.clone())
+    });
+    match visible {
+        Some(ctl) => move_focus(&ctl),
+        None => {
+            focus_shell();
+            with(|h| h.want_focus = Some(id.clone()));
+        }
+    }
+}
+
+/// 入力先のカラムが隠れる前に、枠の UI へ移す。また見えたら戻す。
+/// ウィンドウが前面にないときは触らない（戻ってきたときに `window_focused` が決める）
+fn leave_hidden(id: &ColumnId) {
+    let (focused, main) = with(|h| (h.last_focus.as_ref() == Some(id), h.main));
+    if focused && unsafe { GetForegroundWindow() } == main {
+        focus_shell();
+        with(|h| h.want_focus = Some(id.clone()));
+    }
+}
+
+fn move_focus(ctl: &ICoreWebView2Controller) {
+    unsafe {
+        let _ = ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
 }
 
 /// ウィンドウが前面に来た。wry は入力先を枠の UI に移すので、直前に入力先だったカラムへ戻す（architecture.md §2.2.1）
@@ -607,9 +817,7 @@ pub fn window_focused() {
         e.view().map(|v| v.ctl.clone())
     });
     if let Some(ctl) = target {
-        unsafe {
-            let _ = ctl.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-        }
+        move_focus(&ctl);
     }
 }
 
@@ -636,14 +844,40 @@ pub fn tick() {
         view::poll_page_status(&id);
         view::run_scheduler(&id);
     }
+    tell_held();
     if let Some(app) = app() {
         let failed = app.state::<AppState>().flush().err();
         let first = with(|h| failed.is_some() && !std::mem::replace(&mut h.save_failed, true));
         if first {
-            notice(None, "設定を保存できませんでした".into());
+            notice(
+                None,
+                tr("設定を保存できませんでした", "Couldn’t save your settings").into(),
+            );
         } else if failed.is_none() {
             with(|h| h.save_failed = false);
         }
+    }
+}
+
+/// 通知を止める時間帯が終わっていれば、その間の新着のうち、まだ見ていないものを 1 つの通知で知らせる
+fn tell_held() {
+    let unseen = with(|h| {
+        if h.is_quiet() {
+            return vec![];
+        }
+        let held = std::mem::take(&mut h.held);
+        held.iter()
+            .filter_map(|id| h.entry(id))
+            .filter(|e| e.column.notify && e.page.new_items > 0)
+            .map(|e| (e.column.clone(), e.page.new_items))
+            .collect::<Vec<_>>()
+    });
+    let unseen: Vec<_> = once_per_news(unseen)
+        .into_iter()
+        .map(|(c, count)| (c.id, count))
+        .collect();
+    if let Some(app) = app() {
+        notify::show_held(&app, &unseen);
     }
 }
 
@@ -652,9 +886,20 @@ pub fn tick() {
 /// 休止と破棄の状態遷移（`lifecycle::step`）に出来事を渡して、出た効果を実行する
 pub(crate) fn drive(id: &ColumnId, ev: LifecycleEvent) {
     let effects = with(|h| {
-        let cfg = h.cfg;
+        let mut cfg = h.cfg;
+        let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
-        let (next, effects) = step(&e.life, pinned(&e.column), ev, &cfg);
+        // 隠れる直前に打った文はまだ聞けていないので、次に聞くまでは、あるものとして扱う
+        if matches!(
+            (e.life, ev),
+            (Lifecycle::Visible, LifecycleEvent::Hidden(_))
+        ) {
+            e.draft = true;
+        }
+        if e.draft {
+            cfg.discard_after = Duration::MAX; // 休止はしても、書きかけの文を消さない
+        }
+        let (next, effects) = step(&e.life, pinned(&e.column, in_open_set), ev, &cfg);
         e.life = next;
         Some(effects)
     })
@@ -704,6 +949,9 @@ fn reconcile_view(id: &ColumnId) {
     if bounds.is_some() || vis.is_some() {
         cover::lift(id);
     }
+    if vis == Some(false) {
+        leave_hidden(id);
+    }
     unsafe {
         if let Some(b) = bounds {
             let _ = ctl.SetBounds(windows::Win32::Foundation::RECT {
@@ -716,6 +964,9 @@ fn reconcile_view(id: &ColumnId) {
         if let Some(v) = vis {
             let _ = ctl.SetIsVisible(v);
         }
+    }
+    if vis == Some(true) && with(|h| h.want_focus.as_ref() == Some(id)) {
+        move_focus(&ctl);
     }
 }
 

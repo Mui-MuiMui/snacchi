@@ -3,10 +3,12 @@ import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
+import type { Lang } from "./bindings/Lang";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
 import type { PickedSettings } from "./bindings/PickedSettings";
+import type { Shortcut } from "./bindings/Shortcut";
 import type { UpdateState } from "./bindings/UpdateState";
 import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
@@ -17,8 +19,14 @@ export type ShellEvents = {
   workspace_changed: Workspace;
   column_status: ColumnStatus;
   notice: Notice;
+  /** `snacchi.exe <URL>` で URL を渡された。`takeLaunchUrl` で取りに行く */
+  launch_url: null;
   focus_column: ColumnId;
   confirm_open: ConfirmOpen;
+  confirm_reload: ColumnId;
+  /** サイトが入力先になったカラム */
+  column_focused: ColumnId;
+  shortcut: Shortcut;
   /** サイトの上の横スクロール。カラムの列を動かす幅（px） */
   scroll_columns: number;
   download_progress: DownloadProgress;
@@ -34,8 +42,16 @@ export interface Backend {
   setOverlay(open: boolean): Promise<void>;
   /** 枠の UI がクリックされたことを知らせる。最小化から戻したとき、サイトへ入力先を戻すかどうかの判断に使う */
   shellClicked(): Promise<void>;
+  /** 再読み込みする。書きかけの文があれば `confirm_reload` が届く */
+  reloadColumn(column: ColumnId): Promise<void>;
+  /** カラムのサイトへ入力先を移す */
+  focusColumn(column: ColumnId): Promise<void>;
+  /** 枠の UI へ入力先を移す。キーでダイアログを開く前に呼ぶ */
+  focusShell(): Promise<void>;
   /** コピーしてある URL を、そのサイトのカラムで開く */
   openCopiedUrl(): Promise<CopiedUrl>;
+  /** 起動のときに渡された URL を 1 つ、そのサイトのカラムで開く。もうなければ null */
+  takeLaunchUrl(): Promise<CopiedUrl | null>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
@@ -46,12 +62,18 @@ export interface Backend {
   exportSettings(): Promise<void>;
   /** 書き出したファイルを選んで読む。まだ何も変えない。選ばなかったときと、読めないとき（`notice` が届く）は null */
   pickSettingsFile(): Promise<PickedSettings | null>;
+  /** 設定が「OS に合わせる」のときの言語 */
+  getOsLang(): Promise<Lang>;
   getVersion(): Promise<string>;
   getUpdate(): Promise<UpdateState>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
   startUpdate(loseDrafts: boolean): Promise<void>;
   /** 見つけた版を後回しにする。その版は、もうダイアログで知らせない */
   postponeUpdate(): Promise<void>;
+  /** PC の起動時に開くか。持ち主は Windows（レジストリ）なので、`Settings` には入れない */
+  getAutostart(): Promise<boolean>;
+  /** 変えたあとの状態を返す。変えられなければ `notice` が届く */
+  setAutostart(on: boolean): Promise<boolean>;
   listen<E extends keyof ShellEvents>(event: E, handler: (payload: ShellEvents[E]) => void): Promise<() => void>;
 }
 
@@ -66,16 +88,23 @@ async function tauriBackend(): Promise<Backend> {
     navigate: (column, action) => invoke("navigate", { column, action }),
     setOverlay: (open) => invoke("set_overlay", { open }),
     shellClicked: () => invoke("shell_clicked"),
+    reloadColumn: (column) => invoke("reload_column", { column }),
+    focusColumn: (column) => invoke("focus_column", { column }),
+    focusShell: () => invoke("focus_shell"),
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
+    takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),
     pickSettingsFile: () => invoke<PickedSettings | null>("pick_settings_file"),
+    getOsLang: () => invoke<Lang>("get_os_lang"),
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
     postponeUpdate: () => invoke("postpone_update"),
+    getAutostart: () => invoke<boolean>("get_autostart"),
+    setAutostart: (on) => invoke<boolean>("set_autostart", { on }),
     listen: async (event, handler) => listen(event, (e) => handler(e.payload as never)),
   };
 }

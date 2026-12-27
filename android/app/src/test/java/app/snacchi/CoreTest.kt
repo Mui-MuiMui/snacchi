@@ -30,6 +30,26 @@ class CoreTest {
         assertEquals("p2", w.apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
     }
 
+    @Test fun aListShownOnHomeBecomesItsOwnPage() {
+        assertEquals(HomeList("https://x.com/i/lists/1234567890"), Adapter.parseHomeList("""{"id":"1234567890"}"""))
+        for (id in listOf("null", "12", "\"\"", "\"12/../34\"", "\"123456789012345678901\"")) assertEquals(HomeList(null), Adapter.parseHomeList("""{"id":$id}"""))
+        for (raw in listOf(null, "null", "", "3")) assertEquals(null, Adapter.parseHomeList(raw))
+    }
+
+    @Test fun aColumnGoesBackToItsStartPageUntilItIsCleared() {
+        val list = "https://x.com/i/lists/1"
+        fun Workspace.elsewhere() = copy(columns = columns.map { it.copy(url = "https://x.com/a/status/1") })
+        val chosen = ws().apply(Command.SetStartPage("c1", list))
+        assertEquals("https://x.com/home", chosen.columns.single().url) // 選んだだけでは移動しない
+        val copied = chosen.elsewhere().apply(Command.AddSet("b", copyCurrent = true)).atStartPages()
+        assertEquals(listOf(list, list), copied.columns.map { it.url }) // セットにコピーしても持っていく
+        assertEquals(list, copied.columns[0].homeUrl)
+        rejected { chosen.apply(Command.SetStartPage("c1", "https://bsky.app/")) }
+        val cleared = chosen.apply(Command.SetStartPage("c1", null)).elsewhere().atStartPages().columns.single()
+        assertEquals("https://x.com/a/status/1", cleared.url)
+        assertEquals("https://x.com/home", cleared.homeUrl)
+    }
+
     @Test fun badSettingsAreRejected() {
         rejected { ws().apply(Command.UpdateSettings(Settings(filenameTemplate = "{nope}"))) }
         rejected { ws().apply(Command.UpdateSettings(Settings(suspendAfterSecs = 60, discardAfterSecs = 30))) }
@@ -154,10 +174,48 @@ class CoreTest {
         assertNull(due(600, ready = false))
         assertEquals(Action.Refresh, due(601))
         s.postpone()
-        assertEquals(Action.CheckNewItems, due(640))
-        assertEquals(Action.Refresh, due(641))
+        assertEquals(Action.CheckNewItems, due(625))
+        assertEquals(Action.Refresh, due(626))
         assertNull(due(700, refresh = null))
         assertNull(due(701)) // オフにしたら基準から取り直す
+    }
+
+    @Test fun columnsWithTheSameIntervalTakeTurns() {
+        val all = List(5) { Scheduler(phase = Scheduler.nextPhase()) }
+        fun refreshes(from: Int, to: Int, catchUpMs: Int = 60_000) = (from..to step 5).flatMap { k ->
+            all.indices.filter { all[it].due(60, false, true, k * 1000L, catchUpMs) == Action.Refresh }.map { it to k }
+        }
+        val found = refreshes(0, 600)
+        assertEquals("$found", found.size, found.distinctBy { it.second }.size) // どの回も重ならない
+        for (i in all.indices) {
+            val mine = found.filter { it.first == i }.map { it.second }
+            assertTrue("$mine", mine[0] in 60..120)
+            assertTrue("$mine", mine.zipWithNext().all { (a, b) -> b - a == 60 }) // 間隔は選んだとおり
+        }
+        // ほかのセットを出していて、全部の番が過ぎてから戻った
+        val back = refreshes(6000, 6060).distinctBy { it.first }
+        assertEquals("$back", 5, back.distinctBy { it.second }.size)
+        // 眠っている端末は 40 秒だけ起きる。どのカラムも、その前半に更新する
+        val woken = refreshes(9000, 9040, Scheduler.CATCH_UP_ASLEEP_MS)
+        assertEquals("$woken", all.indices.toSet(), woken.map { it.first }.toSet())
+        assertTrue("$woken", woken.all { it.second <= 9020 })
+    }
+
+    @Test fun manyFrequentRefreshesOfOneSiteAreWarnedAbout() {
+        fun x(id: String, secs: Int?, site: SiteId = SiteId.X, set: String = "s1", notify: Boolean = false) = Column(id, site, "p1", "", autoRefreshSecs = secs, set = set, notify = notify)
+        fun warned(vararg c: Column) = c.first().refreshesOften(c.toList())
+        assertTrue(warned(x("c1", 60)))
+        assertFalse(warned(x("c1", 300), x("c2", 300)))
+        assertTrue(warned(x("c1", 900), x("c2", 300), x("c3", 300)))
+        assertFalse(warned(x("c1", null), x("c2", 60), x("c3", 60), x("c4", 60)))
+        assertTrue(warned(x("c1", 60, SiteId.Bluesky)))
+        assertTrue(warned(x("c1", 300, SiteId.Pommu), x("c2", 300, SiteId.Pommu), x("c3", 300, SiteId.Pommu)))
+        assertFalse(warned(x("c1", 300), x("c2", 300), x("c3", 300, SiteId.Bluesky))) // 違うサイトは一緒に数えない
+        fun web(id: String, home: String) = x(id, 300, SiteId.Web).copy(home = home)
+        assertTrue(warned(web("c1", "https://a.example/"), web("c2", "https://www.a.example/x"), web("c3", "https://a.example/y")))
+        assertFalse(warned(web("c1", "https://a.example/"), web("c2", "https://b.example/"), web("c3", "https://c.example/")))
+        assertFalse(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2"))) // ほかのセットを出している間は止まる
+        assertTrue(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2", notify = true)))
     }
 
     @Test fun aPostponedRefreshIsRetriedEvenWhenThePageCannotBeCounted() {
@@ -206,13 +264,13 @@ class CoreTest {
         assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
         assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
         val post = PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", emptyList())
-        assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選んでコピー"), actionsFor(post, null, "本文").map { it.label })
+        assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選択してコピー"), actionsFor(post, null, "本文").map { it.label })
         val mixi2 = PostRef(SiteId.Mixi2, "1", "a", "https://mixi.social/@a/posts/1", emptyList())
         assertTrue(actionsFor(mixi2, null, null).last() is PostAction.Unavailable)
         val two = mixi2.copy(media = List(2) { MediaRef(MediaKind.Image, it, "m$it", "https://media.mixi.social/$it", "webp") })
         assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存（mixi2 では使えません）"), actionsFor(two, 1, null).map { it.label })
         val crepu = PostRef(SiteId.Crepu, "unknown", "a", null, emptyList())
-        assertEquals(listOf("本文をコピー", "本文を選んでコピー"), actionsFor(crepu, null, "本文").map { it.label })
+        assertEquals(listOf("本文をコピー", "本文を選択してコピー"), actionsFor(crepu, null, "本文").map { it.label })
         val movie = mixi2.copy(media = listOf(MediaRef(MediaKind.Video, 0, "m", "https://media.mixi.social/playlist.m3u8", "mp4")))
         assertTrue("動画を保存" in actionsFor(movie, 0, null).map { it.label })
     }

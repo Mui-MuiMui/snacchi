@@ -8,7 +8,8 @@
       "width_px": 380,
       "zoom_percent": 100,
       "auto_refresh_secs": 300,
-      "notify": true
+      "notify": true,
+      "set": "s1"
     },
     {
       "id": "c2",
@@ -18,7 +19,8 @@
       "width_px": 480,
       "zoom_percent": 125,
       "auto_refresh_secs": null,
-      "notify": false
+      "notify": false,
+      "set": "s1"
     },
     {
       "id": "c3",
@@ -29,9 +31,14 @@
       "width_px": 380,
       "zoom_percent": 100,
       "auto_refresh_secs": 300,
-      "notify": false
+      "notify": false,
+      "set": "s1"
     }
   ],
+  "sets": [
+    { "id": "s1", "name": "セット 1" }
+  ],
+  "current_set": "s1",
   "profiles": [
     { "id": "p1", "name": "X 本アカ", "site": "x" },
     { "id": "p2", "name": "Pommu", "site": "pommu" },
@@ -43,6 +50,9 @@
     "filename_template": "{account}_{mediaId}",
     "suspend_after_secs": 300,
     "discard_after_secs": 1800,
-    "theme": "system"
+    "theme": "system",
+    "close_to_tray": false,
+    "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 },
+    "language": "system"
   }
 }

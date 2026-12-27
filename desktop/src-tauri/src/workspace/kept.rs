@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::{SiteId, Workspace};
+use crate::lang::{plural, tr};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Kept {
@@ -60,9 +61,10 @@ impl Workspace {
     pub fn kept_notice(&self) -> Option<String> {
         match self.kept.columns.len() {
             0 => None,
-            n => Some(format!(
-                "この版では開けないカラムが {n} つあります。新しい版の snacchi で開けます"
-            )),
+            n => {
+                let columns = plural(n, "column");
+                Some(tr!("このバージョンでは開けないカラムが {n} 個あります。新しいバージョンの snacchi で開けます", "{columns} can’t be opened in this version. Update snacchi to use them."))
+            }
         }
     }
 }

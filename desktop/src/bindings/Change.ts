@@ -3,9 +3,10 @@ import type { Column } from "./Column";
 import type { ColumnId } from "./ColumnId";
 import type { Profile } from "./Profile";
 import type { ProfileId } from "./ProfileId";
+import type { SetId } from "./SetId";
 import type { Settings } from "./Settings";
 
 /**
  * `site_host` と UI が見る変更の通知。WebView の作成・破棄はこれを見て行う
  */
-export type Change = { "type": "column_added", column: Column, index: number, } | { "type": "column_removed", id: ColumnId, } | { "type": "column_moved", id: ColumnId, to: number, } | { "type": "column_updated", column: Column, } | { "type": "profile_added", profile: Profile, } | { "type": "profile_renamed", id: ProfileId, name: string, } | { "type": "profile_removed", id: ProfileId, } | { "type": "settings_updated", settings: Settings, };
+export type Change = { "type": "column_added", column: Column, index: number, } | { "type": "column_removed", id: ColumnId, } | { "type": "column_moved", id: ColumnId, to: number, } | { "type": "column_updated", column: Column, } | { "type": "profile_added", profile: Profile, } | { "type": "profile_renamed", id: ProfileId, name: string, } | { "type": "profile_removed", id: ProfileId, } | { "type": "settings_updated", settings: Settings, } | { "type": "sets_updated", current: SetId, };

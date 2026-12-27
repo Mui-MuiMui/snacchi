@@ -31,6 +31,11 @@ export interface Drawn {
   amount: number;
 }
 
+// id：リストの番号。まだ分からなければ null
+export interface HomeList {
+  id: string | null;
+}
+
 // アダプタが window.__snacchi に置くもの。すべて同期関数
 export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
@@ -42,5 +47,6 @@ export interface AdapterApi {
   hasDraft(): boolean; // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean; // その場所の横の動きを、サイトが使わないか。座標は CSS ピクセル
   columnsMoving(): void; // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
+  homeList?(): HomeList | null; // ホーム上部のタブで出しているリスト。リストでなければ null。URL から分からないサイト（X）だけが持つ
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
 }

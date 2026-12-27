@@ -12,6 +12,10 @@ it("window.__snacchi に約束の形で置かれ、二重に入れても同じ�
   expect(JSON.stringify((api as { resolveAt: (x: number, y: number) => unknown }).resolveAt(0, 0))).toContain('"ok":false');
 });
 
+it("隠れたページにも見えていると伝える。隠れていると、X は通知の数を取りに行かない", () => {
+  expect([document.visibilityState, document.hidden]).toEqual(["visible", false]);
+});
+
 it("一覧から投稿や画像を開いている間は、更新を見送る", () => {
   const { refresh } = (window as unknown as { __snacchi: { refresh(): string } }).__snacchi;
   expect(refresh()).toBe("reload");

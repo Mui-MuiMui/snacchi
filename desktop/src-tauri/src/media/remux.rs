@@ -1,6 +1,8 @@
 //! MPEG-TS から mp4 への詰め替え。H.264 の映像と AAC の音声だけを読み、中身は作り直さない。
 //! Windows の Media Foundation は、実際の動画のコマを途中で切って渡してくるので使わない。
 
+use crate::lang::tr;
+
 /// TS の時刻の単位（1 秒 = 90000）。映像と mp4 全体の時刻にも使う
 const CLOCK: u32 = 90_000;
 const PACKET: usize = 188;
@@ -72,10 +74,13 @@ fn demux(ts: &[u8]) -> Result<Streams, &'static str> {
     let (mut pmt, mut video, mut audio) = (None, None, None);
     for packet in ts.as_chunks::<PACKET>().0 {
         if packet[0] != 0x47 {
-            return Err("動画の並びが壊れています");
+            return Err(tr(
+                "動画のデータが壊れています",
+                "the video data is corrupted",
+            ));
         }
         if packet[3] & 0xc0 != 0 {
-            return Err("暗号化された動画です");
+            return Err(tr("暗号化された動画です", "the video is encrypted"));
         }
         let starts = packet[1] & 0x40 != 0;
         let pid = u16::from(packet[1] & 0x1f) << 8 | u16::from(packet[2]);
@@ -129,7 +134,10 @@ fn append(list: &mut Vec<Pes>, body: &[u8], starts: bool) -> Result<(), &'static
         }
         return Ok(());
     }
-    let pes = parse_pes(body).ok_or("時刻のない動画です")?;
+    let pes = parse_pes(body).ok_or(tr(
+        "タイムスタンプのない動画です",
+        "the video has no timestamps",
+    ))?;
     list.push(pes);
     Ok(())
 }
@@ -173,7 +181,10 @@ fn video_track(list: &[Pes]) -> Result<Track, &'static str> {
                 }
             };
             if set.get_or_insert(nal) != &nal {
-                return Err("途中で映像の形式が変わる動画です");
+                return Err(tr(
+                    "途中で映像の形式が変わる動画です",
+                    "the video format changes partway through",
+                ));
             }
         }
         if !data.is_empty() {
@@ -187,14 +198,17 @@ fn video_track(list: &[Pes]) -> Result<Track, &'static str> {
         }
     }
     let (Some(sps), Some(pps)) = (sps, pps) else {
-        return Err("H.264 の映像がありません");
+        return Err(tr("H.264 の映像がありません", "no H.264 video found"));
     };
-    let size = picture_size(sps).ok_or("映像の大きさが分かりません")?;
+    let size = picture_size(sps).ok_or(tr("映像のサイズが分かりません", "unknown video size"))?;
     if samples.windows(2).any(|w| w[1].dts <= w[0].dts) {
-        return Err("映像の時刻が戻っています");
+        return Err(tr(
+            "映像のタイムスタンプが逆行しています",
+            "video timestamps go backward",
+        ));
     }
     let tail = match samples.as_slice() {
-        [] => return Err("H.264 の映像がありません"),
+        [] => return Err(tr("H.264 の映像がありません", "no H.264 video found")),
         [_] => i64::from(CLOCK) / 30,
         [.., a, b] => b.dts - a.dts,
     };
@@ -350,7 +364,7 @@ fn audio_track(list: &[Pes]) -> Result<Option<Track>, &'static str> {
         let mut at = 0;
         while let Some(h) = rest.get(at..at + 7) {
             if h[0] != 0xff || h[1] & 0xf6 != 0xf0 {
-                return Err("AAC ではない音声です");
+                return Err(tr("AAC ではない音声です", "the audio isn’t AAC"));
             }
             let this = (
                 (h[2] >> 6) + 1,
@@ -358,15 +372,22 @@ fn audio_track(list: &[Pes]) -> Result<Option<Track>, &'static str> {
                 (h[2] & 1) << 2 | h[3] >> 6,
             );
             if *format.get_or_insert(this) != this {
-                return Err("途中で音声の形式が変わる動画です");
+                return Err(tr(
+                    "途中で音声の形式が変わる動画です",
+                    "the audio format changes partway through",
+                ));
             }
-            let rate = *AAC_RATES
-                .get(usize::from(this.1))
-                .ok_or("音声の速さが分かりません")?;
+            let rate = *AAC_RATES.get(usize::from(this.1)).ok_or(tr(
+                "音声のサンプリング周波数が分かりません",
+                "unknown audio sample rate",
+            ))?;
             let len = usize::from(h[3] & 3) << 11 | usize::from(h[4]) << 3 | usize::from(h[5]) >> 5;
             let head = if h[1] & 1 == 0 { 9 } else { 7 };
             if len <= head {
-                return Err("音声の並びが壊れています");
+                return Err(tr(
+                    "音声のデータが壊れています",
+                    "the audio data is corrupted",
+                ));
             }
             let Some(frame) = rest.get(at + head..at + len) else {
                 break;
@@ -383,7 +404,10 @@ fn audio_track(list: &[Pes]) -> Result<Option<Track>, &'static str> {
                 (None, None) => 0,
             };
             if samples.last().is_some_and(|s| dts <= s.dts) {
-                return Err("音声の時刻が戻っています");
+                return Err(tr(
+                    "音声のタイムスタンプが逆行しています",
+                    "audio timestamps go backward",
+                ));
             }
             samples.push(Sample {
                 data: frame.to_vec(),

@@ -1,7 +1,8 @@
 import { useEffect, useId } from "react";
+import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
 
-type Props = { title: string; text: string; action: string; later?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void };
+type Props = { title: string; text?: string; action: string; later?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void };
 
 const focus = (el: HTMLElement | null) => el?.focus();
 
@@ -22,9 +23,9 @@ export function ConfirmDialog({ title, text, action, later, onConfirm, onClose }
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" ref={later && focus} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{title}</h2>
-        <p>{text}</p>
+        {text && <p>{text}</p>}
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={later?.onClick ?? onClose} autoFocus={!later}>{later?.label ?? "キャンセル"}</button>
+          <button type="button" className="secondary" onClick={later?.onClick ?? onClose} autoFocus={!later}>{later?.label ?? tr("キャンセル", "Cancel")}</button>
           <button type="button" className="primary" onClick={onConfirm}>{action}</button>
         </div>
       </div>

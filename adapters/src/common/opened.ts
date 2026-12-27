@@ -1,16 +1,22 @@
 export const OVERLAY = 'dialog, [role="dialog"], [aria-modal="true"]';
 
+// 「戻る」のあと、自動更新を見送る時間
+const SETTLE_MS = 60_000;
+
 // 一覧の上に、投稿や画像を開いているか。このとき再読み込みすると、閉じて戻る先の一覧が先頭からになる。
 // 一覧の位置は scrollY では分からない（Pommu は、開いている間 0 になる）。
 // postOf: そのページが開いている投稿や画像の見分け。一覧なら null。
 // 最初からその投稿のページだったカラムは、戻る先の一覧がないので数えない
+// 開いている間に見送った更新は、戻ったとたんに番が来る。読んでいた位置が先頭に戻らないように、「戻る」のあともしばらく開いているとみなす
 // counts: watchCover と同じ
 export function watchOpened(win: Window, postOf: (loc: Location) => string | null, counts?: (cover: Element) => boolean): () => boolean {
   const landed = postOf(win.location);
   const coverOpened = watchCover(win, counts);
+  let cameBack = -Infinity;
+  win.addEventListener("popstate", () => (cameBack = Date.now()));
   return () => {
     const now = postOf(win.location);
-    return (now !== null && now !== landed) || coverOpened();
+    return (now !== null && now !== landed) || Date.now() - cameBack < SETTLE_MS || coverOpened();
   };
 }
 

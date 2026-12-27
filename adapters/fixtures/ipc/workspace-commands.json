@@ -1,5 +1,6 @@
 [
   { "type": "add_column", "site": "x", "profile": "p1" },
+  { "type": "add_column", "site": "x", "profile": "p1", "set": "s2" },
   { "type": "add_web_column", "url": "https://bsky.app/", "profile": "p3" },
   { "type": "remove_column", "id": "c1" },
   { "type": "move_column", "id": "c1", "to": 2 },
@@ -17,7 +18,10 @@
       "filename_template": "{account}_{mediaId}",
       "suspend_after_secs": 60,
       "discard_after_secs": 600,
-      "theme": "dark"
+      "theme": "dark",
+      "close_to_tray": true,
+      "quiet_hours": { "on": true, "start_mins": 1380, "end_mins": 420 },
+      "language": "en"
     }
   },
   {
@@ -42,5 +46,12 @@
         "theme": "dark"
       }
     }
-  }
+  },
+  { "type": "add_set", "name": "交流用", "copy_current": true },
+  { "type": "move_column_to_set", "id": "c1", "set": "s2" },
+  { "type": "copy_column_to_set", "id": "c1", "set": "s2" },
+  { "type": "rename_set", "id": "s2", "name": "交流" },
+  { "type": "move_set", "id": "s2", "to": 0 },
+  { "type": "switch_set", "id": "s1" },
+  { "type": "delete_set", "id": "s2" }
 ]

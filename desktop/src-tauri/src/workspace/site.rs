@@ -1,8 +1,9 @@
 //! サイトごとの決まりごと：最初に開く URL、アダプタが返す URL のホストの許可リスト（architecture.md §3）。
 //!
-//! Pommu と Chiact のホストは実サイトで確かめた値。
+//! Pommu と Chiact のホストは実サイトで確かめた値。Android 版の `SiteId` と `adapters/fixtures/sites.json` で突き合わせる。
 
 use super::SiteId;
+use crate::lang::tr;
 
 /// ログインの入口。`host` はサブドメインも含み、`path_prefix` が空ならパスは問わない
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +97,10 @@ impl SiteId {
     /// この項目があるサイトで使える保存は、1 つずつだけ
     pub fn unavailable_saving(&self) -> Option<&'static str> {
         match self {
-            SiteId::Mixi2 => Some("snacchi: すべての画像を保存（mixi2 では使えません）"),
+            SiteId::Mixi2 => Some(tr(
+                "snacchi: すべての画像を保存（mixi2 では使えません）",
+                "snacchi: Save all images (not available for mixi2)",
+            )),
             SiteId::X
             | SiteId::Bluesky
             | SiteId::Pommu
@@ -165,6 +169,30 @@ impl SiteId {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rules_match_the_shared_sample() {
+        let text = include_str!("../../../../adapters/fixtures/sites.json");
+        for c in serde_json::from_str::<Vec<serde_json::Value>>(text).unwrap() {
+            let s: SiteId = serde_json::from_value(c["site"].clone()).unwrap();
+            let entrances: Vec<_> = s
+                .login_entrances()
+                .iter()
+                .map(|e| format!("{}{}", e.host, e.path_prefix))
+                .collect();
+            let got = serde_json::json!({
+                "site": s.as_str(),
+                "home": s.home_url(),
+                "navigation_hosts": s.navigation_hosts(),
+                "outside_hosts": s.outside_hosts(),
+                "login_entrances": entrances,
+                "post_hosts": s.post_hosts(),
+                "media_hosts": s.media_hosts(),
+                "media_redirect_hosts": s.media_redirect_hosts(),
+            });
+            assert_eq!(c, got);
+        }
+    }
 
     #[test]
     fn pommu_hosts_are_the_real_ones() {

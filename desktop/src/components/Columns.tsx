@@ -4,11 +4,12 @@ import type { ColumnId } from "../bindings/ColumnId";
 import type { Shell } from "../state/useShell";
 import { useColumnScroll } from "../state/useColumnScroll";
 import { useLayoutReport } from "../state/useLayoutReport";
-import { clampColumnWidth } from "../columnView";
+import { clampColumnWidth, refreshesOften } from "../columnView";
 import { getBackend } from "../ipc";
+import { tr } from "../lang";
 import { ColumnFrame } from "./ColumnFrame";
 
-type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean };
+type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean; active: ColumnId | undefined; onActivate: (id: ColumnId) => void };
 
 /** これだけ動かすまでは、ヘッダーを押しただけ（メニューのボタンなど）として扱う */
 const DRAG_START_PX = 5;
@@ -19,7 +20,7 @@ const DRAG_START_PX = 5;
  * `dragDropEnabled` が既定で有効で、HTML5 のドラッグが WebView に届かない）。ポインタをキャプチャするので、
  * サイトの WebView（別の HWND）の上に出ても、離すまでイベントを受け続ける。
  */
-export function Columns({ shell, columns, scroller, visible }: Props) {
+export function Columns({ shell, columns, scroller, visible, active, onActivate }: Props) {
   const { workspace, statuses, notices, closeNotice, progress, apply } = shell;
   const [live, setLive] = useState<{ id: string; px: number } | null>(null);
   const [reorder, setReorder] = useState<{ id: string; to: number } | null>(null);
@@ -109,7 +110,11 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
         <Fragment key={c.id}>
           <ColumnFrame
             column={c}
+            active={c.id === active}
+            onActivate={() => onActivate(c.id)}
+            otherSets={(workspace?.sets ?? []).filter((s) => s.id !== c.set)}
             profileName={workspace?.profiles.find((p) => p.id === c.profile)?.name ?? ""}
+            refreshesOften={refreshesOften(c, workspace?.columns ?? [])}
             status={statuses[c.id]}
             notice={notices[c.id]}
             onCloseNotice={() => closeNotice(c.id)}
@@ -120,7 +125,7 @@ export function Columns({ shell, columns, scroller, visible }: Props) {
             onApply={(cmd) => void apply(cmd)}
             onNavigate={(a) => navigate(c.id, a)}
           />
-          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label="幅を変える" data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
+          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label={tr("幅を変更", "Resize column")} data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
         </Fragment>
       ))}
     </div>

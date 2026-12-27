@@ -13,6 +13,9 @@ data class Progress(val fileName: String, val received: Long, val total: Long?)
 /** 画面が見る、1 カラムの実行中の状態。書くのは `ColumnHost` と保存の処理だけ。メインスレッドで触る */
 class ColumnState {
     var url by mutableStateOf("")
+
+    /** X のホーム上部のタブで出しているリスト。リストでなければ null。メニューを開いたときに調べる */
+    var homeList by mutableStateOf<HomeList?>(null)
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
     var loading by mutableStateOf(false)

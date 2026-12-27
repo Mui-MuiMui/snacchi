@@ -5,3 +5,6 @@
 [data-mock] .column-body:empty::after, [data-mock] .column[data-kind="login"] .column-body::after {
   content: "サイトのページがここに入る"; position: absolute; top: 12px; left: 12px; font: var(--font-small); color: var(--color-text-muted);
 }
+:lang(en)[data-mock] .column-body:empty::after, :lang(en)[data-mock] .column[data-kind="login"] .column-body::after {
+  content: "The site’s page goes here";
+}

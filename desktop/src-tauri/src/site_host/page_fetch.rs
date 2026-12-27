@@ -9,6 +9,7 @@ use url::Url;
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use windows::core::{w, HSTRING};
 
+use crate::lang::tr;
 use crate::workspace::ColumnId;
 
 use super::with;
@@ -68,7 +69,9 @@ fn parse(json: &str) -> Result<Vec<u8>, PageFetchError> {
     let failed = |m: String| PageFetchError::Failed(m);
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| failed(e.to_string()))?;
     let Some(value) = v["result"]["value"].as_str() else {
-        let why = v["result"]["description"].as_str().unwrap_or("応答なし");
+        let why = v["result"]["description"]
+            .as_str()
+            .unwrap_or(tr("応答なし", "no response"));
         return Err(failed(why.lines().next().unwrap_or_default().to_string()));
     };
     let f: Fetched = serde_json::from_str(value).map_err(|e| failed(e.to_string()))?;
@@ -88,7 +91,11 @@ pub(crate) fn run_in_page(column: &ColumnId, job: &PageJob, done: Done) {
     });
     let Some(wv) = wv else {
         return done(Err(PageFetchError::Failed(
-            "カラムのページが開いていません".into(),
+            tr(
+                "カラムのページが開いていません",
+                "the column’s page isn’t open",
+            )
+            .into(),
         )));
     };
     let slot = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));

@@ -5,7 +5,47 @@ on:
   push:
     branches: [dev, main]
 
+# PR に続けて push したら、前のコミットの検査はやめる
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
+  # Windows と同時に動かす。エミュレーターは使わない（時間がかかり、不安定になりやすいため）
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # APK に入れるアダプタ。ないと Gradle が止まる
+      - run: pnpm --filter @snacchi/adapters build
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Android（単体テスト・Lint）
+        working-directory: android
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon --console=plain --continue :app:testDebugUnitTest :app:lintDebug
+
   windows:
     runs-on: windows-latest
     # 既定の pwsh は、複数行の run の途中で失敗しても、最後のコマンドが通れば成功にしてしまう
@@ -21,6 +61,12 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+
+      - name: 利用者向けの日本語（使わない言葉が残っていないか）
+        run: node scripts/wording/check.mjs
+
+      - name: 日本語と英語（片方だけの文が残っていないか）
+        run: node scripts/wording/pairs.mjs
 
       - run: pnpm install --frozen-lockfile
 

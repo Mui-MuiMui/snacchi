@@ -4,7 +4,8 @@ import type { SiteId } from "../bindings/SiteId";
 import { freeName } from "../columnView";
 import { getBackend } from "../ipc";
 import { useOverlay } from "../state/useOverlay";
-import { SITE_NAME } from "../theme";
+import { tr } from "../lang";
+import { siteName } from "../theme";
 import { SiteMark } from "./SiteMark";
 
 const SITES: SiteId[] = ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"];
@@ -19,6 +20,8 @@ type Props = {
   onSubmit: (c: AddColumnChoice) => void;
   /** 入れた URL が対応サイトのものだった。そのサイトのカラムとして追加し直す */
   onSupported: (site: SiteId, url: string) => void;
+  /** あれば、登録済みのカラムとプロファイルから選ぶ画面に切り替えられる */
+  onReuse?: () => void;
   onClose: () => void;
 };
 
@@ -26,7 +29,7 @@ type Props = {
 const firstProfile = (profiles: Profile[], site: SiteId): string => (site === "web" ? undefined : profiles.find((p) => p.site === site)?.id) ?? NEW;
 
 /** サイトとプロファイルを 1 画面で選ぶ。開いている間はサイトのページを隠す */
-export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSupported, onClose }: Props) {
+export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSupported, onReuse, onClose }: Props) {
   useOverlay(true);
   const titleId = useId();
   const [site, setSite] = useState<SiteId>(initialSite);
@@ -67,14 +70,14 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <form className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <h2 id={titleId}>カラムを追加</h2>
+        <h2 id={titleId}>{tr("カラムを追加", "Add column")}</h2>
         <fieldset>
-          <legend>サイト</legend>
+          <legend>{tr("サイト", "Site")}</legend>
           <div className="site-grid">
             {SITES.map((s) => (
               <button key={s} type="button" className="site-card" aria-pressed={site === s} onClick={() => pickSite(s)} autoFocus={s === site}>
                 <SiteMark site={s} size={28} />
-                <span>{SITE_NAME[s]}</span>
+                <span>{siteName(s)}</span>
               </button>
             ))}
           </div>
@@ -83,11 +86,11 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
           <label className="field">
             <span>URL</span>
             <input type="text" inputMode="url" className="text-input" placeholder="https://" value={address} aria-invalid={badAddress} autoFocus onChange={(e) => { setAddress(e.target.value); setBadAddress(false); }} />
-            {badAddress && <span className="field-error" role="alert">開けない URL です</span>}
+            {badAddress && <span className="field-error" role="alert">{tr("開けない URL です", "This URL can’t be opened")}</span>}
           </label>
         )}
         <fieldset>
-          <legend>プロファイル（アカウント）</legend>
+          <legend>{tr("プロファイル（アカウント）", "Profile (account)")}</legend>
           <div className="radio-list">
             {mine.map((p) => (
               <label key={p.id} className="radio-row">
@@ -97,14 +100,15 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
             ))}
             <label className="radio-row">
               <input type="radio" name="profile" checked={choice === NEW} onChange={() => setPicked(NEW)} />
-              <span>新しいプロファイル</span>
-              <input type="text" className="text-input" aria-label="新しいプロファイルの名前" placeholder={web ? "名前（省略できます）" : "名前（例：仕事用）"} value={name} onFocus={() => setPicked(NEW)} onChange={(e) => setName(e.target.value)} />
+              <span>{tr("新しいプロファイル", "New profile")}</span>
+              <input type="text" className="text-input" aria-label={tr("新しいプロファイルの名前", "New profile name")} placeholder={web ? tr("名前（省略可）", "Name (optional)") : tr("名前（例：仕事用）", "Name (e.g. Work)")} value={name} onFocus={() => setPicked(NEW)} onChange={(e) => setName(e.target.value)} />
             </label>
           </div>
         </fieldset>
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>キャンセル</button>
-          <button type="submit" className="primary" disabled={!canSubmit}>カラムを追加</button>
+          {onReuse && <><button type="button" className="secondary" onClick={onReuse}>{tr("登録済みから選ぶ", "Choose existing")}</button><span className="spacer" /></>}
+          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
+          <button type="submit" className="primary" disabled={!canSubmit}>{tr("カラムを追加", "Add column")}</button>
         </div>
       </form>
     </div>

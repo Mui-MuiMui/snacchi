@@ -1,0 +1,6 @@
+[
+  { "name": "夜をまたぐ", "start_mins": 1380, "end_mins": 420, "inside": [1380, 1439, 0, 419], "outside": [420, 720, 1379] },
+  { "name": "日中", "start_mins": 540, "end_mins": 1020, "inside": [540, 1019], "outside": [0, 539, 1020, 1439] },
+  { "name": "0 時まで", "start_mins": 1320, "end_mins": 0, "inside": [1320, 1439], "outside": [0, 1319] },
+  { "name": "同じ時刻なら 1 日中", "start_mins": 600, "end_mins": 600, "inside": [0, 599, 600, 1439], "outside": [] }
+]

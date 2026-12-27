@@ -9,17 +9,23 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import settingsFile from "../../../adapters/fixtures/settings-file/windows.json";
 import type { SettingsFile } from "../bindings/SettingsFile";
 import type { Backend, ShellEvents } from "../ipc";
+import { tr } from "../lang";
 
 type Handler = (p: never) => void;
 
+const ENGLISH_NAMES: Record<string, string> = { "X 本アカ": "X main", "X 趣味アカ": "X hobby", "Chiact 新規": "Chiact new", "絵を見る用": "Art", 交流用: "Friends", "セット 1": "Set 1" };
+
 function sampleWorkspace(params: URLSearchParams): Workspace {
   const base = fixture as Workspace;
-  if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
+  if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [], settings: { ...base.settings, language: params.get("lang") === "en" ? "en" : base.settings.language } };
+  // `?sets=2` で、セットを使っているところを見せる
+  const many = params.get("sets") !== null;
+  const other = many ? "s2" : "s1";
   const columns: Column[] = [
     ...base.columns,
-    { id: "c6", site: "x", profile: "p5", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
-    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false },
-    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false },
+    { id: "c6", site: "x", profile: "p5", url: "https://x.com/home", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
+    { id: "c4", site: "chiact", profile: "p4", url: "https://chiact.example/login", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
+    { id: "c5", site: "pommu", profile: "p2", url: "https://pommu.example/old", width_px: 300, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: other },
   ];
   const profiles = [
     ...base.profiles,
@@ -27,8 +33,12 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
     { id: "p4", name: "Chiact 新規", site: "chiact" as const },
   ];
   const theme = params.get("theme");
-  const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
-  return { columns, profiles, profile_seq: 5, settings };
+  // `?lang=en` で、英語の画面と見本を出す
+  const english = params.get("lang") === "en";
+  const settings = { ...base.settings, language: english ? ("en" as const) : base.settings.language, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
+  const sets = many ? [{ id: "s1", name: "絵を見る用" }, { id: "s2", name: "交流用" }] : base.sets;
+  const named = <T extends { name: string }>(list: T[]): T[] => (english ? list.map((x) => ({ ...x, name: ENGLISH_NAMES[x.name] ?? x.name })) : list);
+  return { columns, sets: named(sets), current_set: "s1", profiles: named(profiles), profile_seq: 5, settings };
 }
 
 function sampleStatuses(ws: Workspace): ColumnStatus[] {
@@ -42,7 +52,7 @@ function sampleStatuses(ws: Workspace): ColumnStatus[] {
   };
   return ws.columns.map((c) => ({
     column: c.id, url: c.url, title: "", can_go_back: true, can_go_forward: false,
-    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...by[c.id],
+    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null, ...by[c.id],
   }));
 }
 
@@ -54,31 +64,51 @@ export function createMockBackend(): Backend {
   const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
   let seq = 100;
   // `?update=available`、`later`（「あとで」を押したあと）、`downloading`、`draft`、`failed`
-  const updates: Record<string, UpdateState> = {
+  const updates = (): Record<string, UpdateState> => ({
     available: { type: "available", version: "0.2.0", ask: true },
     later: { type: "available", version: "0.2.0", ask: false },
     downloading: { type: "downloading", version: "0.2.0", percent: 42 },
     draft: { type: "draft", version: "0.2.0" },
-    failed: { type: "failed", version: "0.2.0", message: "ダウンロードしたファイルが、リリースのものと一致しません" },
-  };
+    failed: { type: "failed", version: "0.2.0", message: tr("ダウンロードしたファイルが、リリースのものと一致しません", "The downloaded file doesn’t match the release") },
+  });
 
   function reduce(cmd: WorkspaceCommand): Workspace {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
     switch (cmd.type) {
       case "add_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set ?? ws.current_set }] };
       case "add_web_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set ?? ws.current_set }] };
       case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
       case "move_column": {
         const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
-        const [m] = list.splice(i, 1); if (m) list.splice(cmd.to, 0, m);
+        const to = list.indexOf(list.filter((c) => c.set === list[i]?.set)[cmd.to]!);
+        const [m] = list.splice(i, 1); if (m) list.splice(to, 0, m);
         return { ...ws, columns: list };
       }
       case "set_column_width": return { ...ws, columns: cols((c) => ({ ...c, width_px: cmd.width_px }), cmd.id) };
       case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
+      case "set_start_page": return { ...ws, columns: cols(({ start_url: _, ...c }) => (cmd.url === null ? c : { ...c, start_url: cmd.url }), cmd.id) };
+      case "move_column_to_set": return { ...ws, columns: cols((c) => ({ ...c, set: cmd.set }), cmd.id) };
+      case "copy_column_to_set": return { ...ws, columns: [...ws.columns, ...ws.columns.filter((c) => c.id === cmd.id).map((c) => ({ ...c, id: `c${++seq}`, set: cmd.set }))] };
+      case "add_set": {
+        const id = `s${++seq}`;
+        const copies = cmd.copy_current ? ws.columns.filter((c) => c.set === ws.current_set).map((c) => ({ ...c, id: `c${++seq}`, set: id })) : [];
+        return { ...ws, sets: [...ws.sets, { id, name: cmd.name }], current_set: id, columns: [...ws.columns, ...copies] };
+      }
+      case "rename_set": return { ...ws, sets: ws.sets.map((s) => (s.id === cmd.id ? { ...s, name: cmd.name } : s)) };
+      case "move_set": {
+        const list = ws.sets.filter((s) => s.id !== cmd.id);
+        list.splice(cmd.to, 0, ...ws.sets.filter((s) => s.id === cmd.id));
+        return { ...ws, sets: list };
+      }
+      case "delete_set": {
+        const sets = ws.sets.filter((s) => s.id !== cmd.id);
+        return { ...ws, sets, current_set: ws.current_set === cmd.id ? sets[0]!.id : ws.current_set, columns: ws.columns.filter((c) => c.set !== cmd.id) };
+      }
+      case "switch_set": return { ...ws, current_set: cmd.id };
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
@@ -94,14 +124,14 @@ export function createMockBackend(): Backend {
       setTimeout(() => {
         sampleStatuses(ws).forEach((s) => emit("column_status", s));
         if (params.get("scenario") !== "empty") {
-          emit("notice", { column: "c1", message: "URL をコピーしました", failed: false });
+          emit("notice", { column: "c1", message: tr("URL をコピーしました", "URL copied"), failed: false });
           emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
         }
         // 動画の保存が終わったところ（?scenario=saved）。進み具合の最後と結果の知らせは続けて届く
         if (params.get("scenario") === "saved") {
           setTimeout(() => {
             emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 30_000_000, total_bytes: 30_000_000 });
-            emit("notice", { column: "c2", message: "保存しました：video.mp4", failed: false });
+            emit("notice", { column: "c2", message: tr("保存しました：video.mp4", "Saved: video.mp4"), failed: false });
           }, 1500);
         }
       }, 50);
@@ -112,21 +142,25 @@ export function createMockBackend(): Backend {
       emit("workspace_changed", ws);
       if (cmd.type === "add_column") {
         const c = ws.columns[ws.columns.length - 1];
-        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null });
+        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null });
       }
     },
     reportLayout: async (r) => { Object.assign(window, { __lastLayout: r }); },
     navigate: async () => {},
     setOverlay: async () => {},
     shellClicked: async () => {},
+    reloadColumn: async (column) => emit("confirm_reload", column),
+    focusColumn: async (column) => emit("column_focused", column),
+    focusShell: async () => {},
     openCopiedUrl: async () => {
       const url = "https://x.com/sample/status/1";
       const mine = ws.columns.filter((c) => c.site === "x");
-      if (mine.length > 1) return { type: "choose", site: "x", url };
+      if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id), reason: null };
       if (!mine[0]) return { type: "no_column", site: "x", url };
       emit("confirm_open", { column: mine[0].id, url });
       return { type: "opening" };
     },
+    takeLaunchUrl: async () => null,
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
     // 読み取りの本物は `web_address.rs`
     parseWebAddress: async (text) => {
@@ -136,12 +170,15 @@ export function createMockBackend(): Backend {
       return { type: "web", url: url.href, host: url.host };
     },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
-    exportSettings: async () => emit("notice", { column: null, message: "書き出しました：C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
+    exportSettings: async () => emit("notice", { column: null, message: tr("書き出しました：", "Exported: ") + "C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
     pickSettingsFile: async () => ({ file: settingsFile as SettingsFile, opens: settingsFile.columns.length, closes: ws.columns.length, closes_hidden: 0 }),
+    getOsLang: async () => "ja",
     getVersion: async () => "0.1.0",
-    getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
-    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
-    postponeUpdate: async () => emit("update", updates.later ?? { type: "none" }),
+    getUpdate: async () => updates()[params.get("update") ?? ""] ?? { type: "none" },
+    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates().downloading : updates().draft) ?? { type: "none" }),
+    postponeUpdate: async () => emit("update", updates().later ?? { type: "none" }),
+    getAutostart: async () => false,
+    setAutostart: async (on) => on,
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));

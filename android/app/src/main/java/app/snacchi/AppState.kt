@@ -3,10 +3,12 @@ package app.snacchi
 import android.animation.ValueAnimator
 import android.app.Application
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -21,11 +23,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.animation.doOnEnd
+import androidx.core.net.toUri
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
 import app.snacchi.media.PostAction
 import app.snacchi.media.Saver
 import app.snacchi.media.actionsFor
+import app.snacchi.site.Announcements
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.FailReason
 import app.snacchi.site.HostEvents
@@ -35,7 +39,10 @@ import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
+import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.Language
+import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
@@ -43,11 +50,14 @@ import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
+import app.snacchi.workspace.withDefaultSetNamed
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalTime
 import java.util.concurrent.Executors
 
 /** 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする */
@@ -71,7 +81,16 @@ class SnacchiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        Langs.readOs()
+        Langs.follow(Language.System)
         state = AppState(this)
+    }
+
+    /** OS の言語が変わったとき。アプリは生きたまま、画面だけが作り直される */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Langs.readOs()
+        state.applyLanguage()
     }
 }
 
@@ -80,7 +99,7 @@ val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 /** 長押しで開いたシート */
 data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
 
-/** コピーや共有で渡された URL を開く前に、利用者に決めてもらうこと */
+/** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
     val link: PostLink
 
@@ -112,8 +131,19 @@ class AppState(private val app: Application) : HostEvents {
     var message by mutableStateOf<String?>(null)
     var workspace by mutableStateOf(load())
         private set
-    var currentId by mutableStateOf(workspace.columns.firstOrNull()?.id)
+    var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
         private set
+
+    private val announced = Announcements()
+
+    /** 通知を止めている間に新着があったカラム。時間帯が終わったら、まとめて知らせる */
+    private val held = linkedSetOf<String>()
+
+    /** まとめた通知に出ているカラム */
+    private val inHeldNotice = mutableSetOf<String>()
+
+    /** セットごとの、最後に見ていたカラム */
+    private val lastShown = mutableMapOf<String, String>()
 
     /** 横並びで出しているか。横並びの間は、すべてのカラムが見えているとみなす */
     var wide by mutableStateOf(false)
@@ -128,6 +158,9 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
     var pendingImport by mutableStateOf<PendingImport?>(null)
+
+    /** 設定の画面を出しているか */
+    var settingsOpen by mutableStateOf(false)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -166,9 +199,12 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun load(): Workspace = try {
-        store.load().also { message = it.keptNotice }
+        store.load().also {
+        Langs.follow(it.settings.language)
+        message = it.keptNotice
+    }.atStartPages()
     } catch (_: Exception) {
-        message = "設定を読めなかったので、新しく始めます"
+        message = tr("設定を読み込めなかったので、初期状態で起動します", "Couldn’t read your settings, so snacchi started fresh")
         store.setAside()
     }
 
@@ -183,27 +219,50 @@ class AppState(private val app: Application) : HostEvents {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.UpdateSettings || cmd is Command.Import) {
+            applyTheme()
+            applyLanguage()
+            // 設定を変えて止めるのをやめたときは、画面を見ているので知らせない
+            if (!quiet) held.clear()
+        }
         if (cmd is Command.Import) next.keptNotice?.let { message = it }
-        if (cmd is Command.UpdateSettings || cmd is Command.Import) applyTheme()
         return true
     }
 
-    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL */
-    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null): Boolean {
+    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL。`set` は足す先で、なければ今のセット */
+    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null, set: String? = null): Boolean {
         if (newName != null && !dispatch(Command.CreateProfile(site, newName))) return false
         val id = profileId ?: workspace.profiles.last().id
-        if (!dispatch(if (address != null) Command.AddWebColumn(address, id) else Command.AddColumn(site, id))) return false
-        show(workspace.columns.last().id)
+        if (!dispatch(if (address != null) Command.AddWebColumn(address, id, set) else Command.AddColumn(site, id, set))) return false
+        workspace.columns.last().let { if (it.set == workspace.currentSet) show(it.id) }
         return true
     }
 
+    /** ほかのセットのカラムのコピーと、カラムを閉じたプロファイルのカラムを、セットに足す */
+    fun addReused(picked: List<Reusable>, set: String) {
+        val had = workspace.columns.size
+        for (r in picked) if (!dispatch(if (r.column != null) Command.CopyColumnToSet(r.column.id, set) else Command.AddColumn(r.profile.site, r.profile.id, set))) return
+        workspace.columns.getOrNull(had)?.let { if (it.set == workspace.currentSet) show(it.id) }
+    }
+
+    /** 別のセットのカラムなら、そのセットに切り替える */
     fun show(id: String) {
-        if (workspace.columns.none { it.id == id }) return
+        val column = workspace.columns.find { it.id == id } ?: return
+        if (column.set != workspace.currentSet) switchSet(column.set)
         currentId = id
         barHidden = false
         reveal++
         updateVisibility()
     }
+
+    fun switchSet(id: String) {
+        barHidden = false
+        if (dispatch(Command.SwitchSet(id))) reveal++
+    }
+
+    /** そのサイトのカラム。今のセットになければ、ほかのセットから探す */
+    fun columnsOf(site: SiteId): List<Column> =
+        workspace.shown.filter { it.site == site }.ifEmpty { workspace.columns.filter { it.site == site } }
 
     /** コピーしてある URL を開く。クリップボードは、これが呼ばれたときだけ読む */
     fun openCopied() {
@@ -215,10 +274,27 @@ class AppState(private val app: Application) : HostEvents {
     fun openText(text: String) {
         val link = PostLink.find(text)
         if (link == null) {
-            message = "対応サイトの URL が見つかりません"
+            message = tr("対応サイトの URL が見つかりません", "No URL from a supported site was found")
             return
         }
-        val mine = workspace.columns.filter { it.site == link.site }
+        open(link)
+    }
+
+    /** ほかのアプリで押されたリンクを開く。ログインの画面と、カラムのないサイトは、ブラウザに渡す */
+    fun openPressed(url: Uri) {
+        PostLink.pressed(url.toString())?.takeIf { columnsOf(it.site).isNotEmpty() }?.let { return open(it) }
+        if (url.scheme != "https" && url.scheme != "http") return
+        // `https:` だけを開けるアプリ、つまり既定のブラウザを名指しする。ふつうに渡すと、また snacchi に届く
+        val browser = Intent(Intent.ACTION_VIEW, "https:".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+        try {
+            app.startActivity(Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { selector = browser })
+        } catch (_: ActivityNotFoundException) {
+            message = tr("開けるアプリがありません", "No app can open this")
+        }
+    }
+
+    private fun open(link: PostLink) {
+        val mine = columnsOf(link.site)
         when (mine.size) {
             0 -> pendingOpen = PendingOpen.NoColumn(link)
             1 -> openChecked(mine[0], link)
@@ -251,13 +327,14 @@ class AppState(private val app: Application) : HostEvents {
 
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
+        settingsOpen = false // 開いたままだと、リンクの行き先が見えない
         show(columnId)
         workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
 
     fun step(by: Int) {
-        val i = workspace.columns.indexOfFirst { it.id == currentId }
-        workspace.columns.getOrNull(i + by)?.let { show(it.id) }
+        val i = workspace.shown.indexOfFirst { it.id == currentId }
+        workspace.shown.getOrNull(i + by)?.let { show(it.id) }
     }
 
     fun setLayout(wide: Boolean) {
@@ -271,8 +348,8 @@ class AppState(private val app: Application) : HostEvents {
         sheet = null
         val host = hosts[s.columnId] ?: return
         when (action) {
-            is PostAction.CopyUrl -> copy(host, action.url, "URL をコピーしました")
-            is PostAction.CopyText -> copy(host, action.text, "本文をコピーしました")
+            is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
+            is PostAction.CopyText -> copy(host, action.text, tr("本文をコピーしました", "Text copied"))
             is PostAction.SelectText -> selecting = action.text
             is PostAction.Unavailable -> Unit
             is PostAction.Save -> saver.save(host, s.post, action.media, workspace.settings)
@@ -307,6 +384,16 @@ class AppState(private val app: Application) : HostEvents {
 
     override fun inUse(column: Column): Boolean = currentId == column.id
 
+    override fun inCurrentSet(column: Column): Boolean = column.set == workspace.currentSet
+
+    fun moveToSet(column: Column, set: ColumnSet) {
+        if (dispatch(Command.MoveColumnToSet(column.id, set.id))) message = tr("「${set.name}」に移動しました", "Moved to “${set.name}”")
+    }
+
+    fun copyToSet(column: Column, set: ColumnSet) {
+        if (dispatch(Command.CopyColumnToSet(column.id, set.id))) message = tr("「${set.name}」にコピーしました", "Copied to “${set.name}”")
+    }
+
     /** 作り直しのときは、新しい画面がもう使っているので触らない */
     fun activityDestroyed(activity: MainActivity) {
         if (screen !== activity) return
@@ -326,6 +413,8 @@ class AppState(private val app: Application) : HostEvents {
         dispatch(Command.UpdateSettings(workspace.settings.copy(saveRoot = folder?.toString() ?: "")))
     }
 
+    fun pickLinks() = screen?.pickLinks()
+
     fun pickExport() = screen?.pickExport()
 
     fun pickImport() = screen?.pickImport()
@@ -334,7 +423,7 @@ class AppState(private val app: Application) : HostEvents {
         val json = SettingsFile.of(workspace).toJson()
         files.execute {
             val saved = runCatching { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(json.toByteArray()) } }
-            main.post { message = if (saved.isSuccess) "書き出しました" else "書き出せませんでした" }
+            main.post { message = if (saved.isSuccess) tr("書き出しました", "Exported") else tr("書き出せませんでした", "Couldn’t export") }
         }
     }
 
@@ -348,7 +437,7 @@ class AppState(private val app: Application) : HostEvents {
             main.post {
                 file.mapCatching { PendingImport(it, workspace.apply(Command.Import(it)).columns.size) }
                     .onSuccess { if (workspace.columns.isEmpty() && workspace.kept.columns.isEmpty()) dispatch(Command.Import(it.file)) else pendingImport = it }
-                    .onFailure { message = "読み込めませんでした：" + ((it as? WorkspaceException)?.message ?: "ファイルを開けません") }
+                    .onFailure { val why = (it as? WorkspaceException)?.message ?: tr("ファイルを開けません", "the file can’t be opened"); message = tr("読み込めませんでした：$why", "Couldn’t import: $why") }
             }
         }
     }
@@ -369,6 +458,8 @@ class AppState(private val app: Application) : HostEvents {
             for (c in workspace.columns) {
                 if (c.pinned || hosts[c.id]?.web != null) host(c).tick(now, foreground, s.suspendAfterSecs, s.discardAfterSecs)
             }
+            tellHeld()
+            clearHeldNotice()
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
@@ -394,12 +485,44 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun unreadable(host: ColumnHost) =
-        notice(host, Notice("この投稿から情報を取れませんでした。サイトの仕様が変わった可能性があります", failed = true))
+        notice(host, Notice(tr("この投稿から情報を取得できませんでした。サイトの仕様が変わった可能性があります", "Couldn’t read this post. The site may have changed."), failed = true))
 
     override fun newItems(column: Column, count: Int) {
         // サイト自身の未読の数は、一覧の中身ではなく通知の数なので、一覧を見ていても知らせる
-        val looking = !column.site.countsOwnUnread && foreground && (wide || currentId == column.id)
-        if (!looking) Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+        val looking = !column.site.countsOwnUnread && foreground && workspace.shown.any { it.hasSameNews(column) && (wide || currentId == it.id) }
+        if (looking || !announced.admit(column, count, SystemClock.elapsedRealtime())) return
+        held -= column.id
+        if (quiet) held += column.id else Notifier.show(app, column, workspace.profileOf(column)?.name, count)
+    }
+
+    private val quiet: Boolean get() = LocalTime.now().let { workspace.settings.quietHours.contains(it.hour * 60 + it.minute) }
+
+    /** 通知を止める時間帯が終わっていれば、その間の新着のうち、まだ見ていないものを 1 つの通知で知らせる */
+    private fun tellHeld() {
+        if (held.isEmpty() || quiet) return
+        val unseen = held.mapNotNull { id ->
+            val column = workspace.columns.find { it.id == id && it.notifies }
+            val count = hosts[id]?.state?.newItems ?: 0
+            if (column == null || count == 0) null else Triple(column, workspace.profileOf(column)?.name, count)
+        }
+            // 同じ新着を数えるカラムは、はじめの 1 つだけにする
+            .fold(emptyList<Triple<Column, String?, Int>>()) { once, news -> if (once.any { it.first.hasSameNews(news.first) }) once else once + news }
+        held.clear()
+        if (unseen.size > 1) {
+            unseen.forEach { Notifier.cancel(app, it.first.id) } // 止める前に出した分は、まとめた通知に入っている
+            inHeldNotice.clear()
+            inHeldNotice += unseen.map { it.first.id }
+            Notifier.showHeld(app, unseen)
+        } else {
+            unseen.forEach { (column, profile, count) -> Notifier.show(app, column, profile, count) }
+        }
+    }
+
+    /** まとめた通知に出ている新着をすべて見たら、通知を消す */
+    private fun clearHeldNotice() {
+        if (inHeldNotice.isEmpty() || inHeldNotice.any { (hosts[it]?.state?.newItems ?: 0) > 0 }) return
+        inHeldNotice.clear()
+        Notifier.cancelHeld(app)
     }
 
     override fun allRead(column: Column) = Notifier.cancel(app, column.id)
@@ -422,7 +545,7 @@ class AppState(private val app: Application) : HostEvents {
         currentId = column.id
     }
 
-    override fun canSwipe() = settling == null && workspace.columns.size > 1 && (!wide || overflowing)
+    override fun canSwipe() = settling == null && workspace.shown.size > 1 && (!wide || overflowing)
 
     override fun swiping(dx: Float) {
         if (wide) return
@@ -444,13 +567,14 @@ class AppState(private val app: Application) : HostEvents {
             doOnEnd {
                 settling = null
                 drag = 0f
-                if (next != null) show(next.id) else updateVisibility()
+                // 動いている間に別のセットへ切り替えられていたら、戻さない
+                if (next != null && inCurrentSet(next)) show(next.id) else updateVisibility()
             }
             start()
         }
     }
 
-    private fun neighbor(by: Int): Column? = workspace.columns.getOrNull(workspace.columns.indexOfFirst { it.id == currentId } + by)
+    private fun neighbor(by: Int): Column? = workspace.shown.let { it.getOrNull(it.indexOfFirst { c -> c.id == currentId } + by) }
     private fun neighbors() = listOfNotNull(neighbor(-1), neighbor(1))
 
     // ---- 内部
@@ -464,11 +588,13 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     private fun commit(next: Workspace) {
+        currentId?.let { lastShown[workspace.currentSet] = it }
         workspace = next
         val ids = next.columns.map { it.id }.toSet()
         (hosts.keys - ids).forEach { hosts.remove(it)?.destroy() }
         next.columns.forEach { hosts[it.id]?.update(it) }
-        if (currentId !in ids) currentId = next.columns.firstOrNull()?.id
+        val shown = next.shown.map { it.id }
+        if (currentId !in shown) currentId = lastShown[next.currentSet]?.takeIf { it in shown } ?: shown.firstOrNull()
         updateVisibility()
         flush()
         if (foreground) WatchService.sync(app, watching)
@@ -477,7 +603,7 @@ class AppState(private val app: Application) : HostEvents {
     private fun updateVisibility() {
         if (!foreground) return
         for (c in workspace.columns) {
-            val visible = wide || c.id == currentId
+            val visible = inCurrentSet(c) && (wide || c.id == currentId)
             if (visible || hosts[c.id] != null) host(c).setVisible(visible)
         }
     }
@@ -499,6 +625,15 @@ class AppState(private val app: Application) : HostEvents {
             Theme.System -> UiModeManager.MODE_NIGHT_AUTO
         }
         app.getSystemService(UiModeManager::class.java).setApplicationNightMode(mode)
+    }
+
+    /** 画面は `tr` を読み直して変わる。出したままの常駐の通知だけ、出し直す */
+    fun applyLanguage() {
+        val before = Langs.now
+        Langs.follow(workspace.settings.language)
+        if (Langs.now == before) return
+        workspace = workspace.withDefaultSetNamed()
+        WatchService.renamed(app)
     }
 
     private fun forgetDeletedProfiles() {

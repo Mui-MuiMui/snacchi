@@ -1,5 +1,6 @@
 package app.snacchi.workspace
 
+import app.snacchi.tr
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -20,12 +21,15 @@ private const val VERSION = 1
  * 書き出すもの。形は Windows 版の `transfer.rs` と同じで、`adapters/fixtures/settings-file/` で突き合わせる。
  * ログイン情報と、最後に開いていたページは含めない
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SettingsFile(
     /** ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる */
     val profiles: List<FileProfile>,
     val columns: List<FileColumn>,
     val settings: FileSettings,
+    /** セットを使っていなければ書かない */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val sets: List<FileSet> = emptyList(),
 ) {
     fun toJson(): String {
         val header = mapOf("format" to JsonPrimitive(FORMAT), "version" to JsonPrimitive(VERSION))
@@ -37,23 +41,28 @@ data class SettingsFile(
 
         fun of(ws: Workspace) = SettingsFile(
             ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
-            ws.columns.map { FileColumn(it.profile, it.home, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify) }.putBack(ws.kept.columns, ::keptColumn),
-            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme) },
+            ws.columns.map { FileColumn(it.profile, it.home, it.startUrl, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
+            ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours, language) },
+            if (ws.hasOnlyTheDefaultSet) emptyList() else ws.sets.map { FileSet(it.id, it.name) },
         )
 
         /** 形だけを見る。中身の矛盾は `Command.Import` の適用が調べる */
         fun parse(text: String): SettingsFile = try {
             val all = lenient.parseToJsonElement(text).jsonObject
             require(all["format"]?.jsonPrimitive?.content == FORMAT)
-            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")
+            if (all.getValue("version").jsonPrimitive.int > VERSION) throw WorkspaceException(tr("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください", "This file was exported from a newer version of snacchi. Update this app first."))
             lenient.decodeFromJsonElement(serializer(), all)
         } catch (e: Exception) {
             // `SerializationException` は `IllegalArgumentException` の一種
-            if (e is IllegalArgumentException || e is NoSuchElementException) throw WorkspaceException("snacchi の設定ファイルではないか、壊れています")
+            if (e is IllegalArgumentException || e is NoSuchElementException) throw WorkspaceException(tr("snacchi の設定ファイルではないか、壊れています", "This isn’t a snacchi settings file, or it’s corrupted"))
             throw e
         }
     }
 }
+
+/** `id` はファイルの中だけの番号 */
+@Serializable
+data class FileSet(val id: String, val name: String)
 
 /** 新しい版で書き出したファイルには、この版の知らないサイトもある */
 @Serializable
@@ -61,8 +70,8 @@ data class FileProfile(val id: String, val name: String, val site: String)
 
 /** 新しい版が形を変えていても書き出せるように、読めない項目は既定の値にする */
 private fun keptColumn(k: KeptItem) = FileColumn(
-    k.text("profile"), k.text("home").ifEmpty { null }, k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, k.number("zoom_percent") ?: ZOOM_DEFAULT,
-    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true),
+    k.text("profile"), k.text("home").ifEmpty { null }, k.text("start_url").ifEmpty { null }, k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, k.number("zoom_percent") ?: ZOOM_DEFAULT,
+    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true), k.text("set").ifEmpty { null },
 )
 
 /** サイトはプロファイルで決まる */
@@ -72,10 +81,14 @@ data class FileColumn(
     val profile: String,
     /** `SiteId.Web` だけが持つ */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
+    /** 利用者が選んだ、最初に開くページ */
+    @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
     @SerialName("width_px") val widthPx: Int,
     @SerialName("zoom_percent") val zoomPercent: Int,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean,
+    /** セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val set: String? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -87,4 +100,6 @@ data class FileSettings(
     @SerialName("suspend_after_secs") val suspendAfterSecs: Int,
     @SerialName("discard_after_secs") val discardAfterSecs: Int,
     val theme: Theme,
+    @SerialName("quiet_hours") @EncodeDefault(EncodeDefault.Mode.NEVER) val quietHours: QuietHours? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val language: Language? = null,
 )

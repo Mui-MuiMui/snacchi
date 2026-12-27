@@ -10,11 +10,14 @@ function Svg({ children, size = 16, fill = "none", width = 1.5 }: { children: Re
 
 export const IconPlus = () => <Svg><path d="M8 3v10M3 8h10" /></Svg>;
 export const IconPaste = () => <Svg><path d="M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5M6 1.8h4v2.400H6zM5.800 9.200h4.400M8.300 7.200l2 2-2 2" /></Svg>;
+export const IconCopy = () => <Svg><path d="M6 5.5h6.500v8H6zM3.500 10.500v-8H10" /></Svg>;
 export const IconSettings = () => (
   <Svg><path d="M2 5h12M2 11h12" /><circle cx="6" cy="5" r="1.8" fill="var(--color-bg)" /><circle cx="10" cy="11" r="1.8" fill="var(--color-bg)" /></Svg>
 );
 export const IconBack = () => <Svg size={14} width={1.6}><path d="M10 3L5 8l5 5" /></Svg>;
 export const IconForward = () => <Svg size={14} width={1.6}><path d="M6 3l5 5-5 5" /></Svg>;
+export const IconUp = () => <Svg size={14} width={1.6}><path d="M3 10l5-5 5 5" /></Svg>;
+export const IconDown = () => <Svg size={14} width={1.6}><path d="M3 6l5 5 5-5" /></Svg>;
 export const IconReload = () => <Svg size={14} width={1.6}><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></Svg>;
 export const IconMore = () => <Svg fill="currentColor" width={0}><circle cx="3.5" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12.5" cy="8" r="1.2" /></Svg>;
 export const IconClock = () => <Svg size={12}><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.5 1.5" /></Svg>;

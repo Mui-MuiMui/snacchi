@@ -109,12 +109,72 @@ pub fn openable(uri: &str) -> Option<Url> {
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
 }
 
+/// 1 つの投稿や画像を開いているページか。一覧なら false。決まりは Android 版の `LinkPolicy.kt` と同じ
+pub fn is_post_page(url: &str) -> bool {
+    let Ok(url) = Url::parse(url) else {
+        return false;
+    };
+    let path: Vec<&str> = url.path().split('/').filter(|p| !p.is_empty()).collect();
+    match (url.host_str().unwrap_or_default(), &path[..]) {
+        ("x.com", [_, "status", _, ..])
+        | ("bsky.app", ["profile", _, "post", _, ..])
+        | ("mixi.social", [_, "posts", _, ..])
+        | ("crepu.net", ["post", _, ..])
+        | ("ch.dlsite.com", ["pommu", "posts", _, ..])
+        | ("chiact.net", ["posts", _, ..]) => true,
+        ("chiact.net", _) => url.query_pairs().any(|(k, v)| k == "post" && !v.is_empty()),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn ext(u: &str) -> LinkTarget {
         LinkTarget::External(Url::parse(u).unwrap())
+    }
+
+    /// 起動のときに渡された URL を既定のブラウザへ回すと、振り分けるツールがまた snacchi に渡して、繰り返しになる
+    #[test]
+    fn urls_that_can_be_handed_over_stay_in_the_column() {
+        for uri in [
+            "https://x.com/i/status/1",
+            "https://bsky.app/profile/a/post/1",
+            "https://ch.dlsite.com/pommu/posts/1",
+            "https://chiact.net/posts/1",
+            "https://mixi.social/@a/posts/1",
+            "https://crepu.net/post/1",
+        ] {
+            let (site, url) = crate::post_link::normalize(uri).unwrap();
+            for opens in [Opens::Here, Opens::NewWindow] {
+                assert_eq!(
+                    classify(site, Some(&url), &url, opens),
+                    LinkTarget::InColumn
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn post_pages_are_told_from_feeds() {
+        for post in [
+            "https://x.com/a/status/1",
+            "https://bsky.app/profile/a.bsky.social/post/3n5j",
+            "https://ch.dlsite.com/pommu/posts/12",
+            "https://chiact.net/posts/12",
+            "https://chiact.net/home?tab=a&post=12",
+        ] {
+            assert!(is_post_page(post), "{post}");
+        }
+        for feed in [
+            "https://x.com/home",
+            "https://ch.dlsite.com/pommu/",
+            "https://ch.dlsite.com/pommu/posts",
+            "https://chiact.net/home",
+        ] {
+            assert!(!is_post_page(feed), "{feed}");
+        }
     }
 
     #[test]

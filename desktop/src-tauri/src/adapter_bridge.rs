@@ -6,6 +6,8 @@
 use serde::Deserialize;
 use url::Url;
 
+use crate::ipc::HomeList;
+use crate::lang::tr;
 use crate::workspace::SiteId;
 
 const MAX_ID_LEN: usize = 128;
@@ -58,21 +60,30 @@ pub enum Resolved {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BridgeError {
-    #[error("アダプタの返した JSON を読めません: {0}")]
+    #[error("{}", tr!("アダプタの返した JSON を読めません: {0}", "Couldn’t read the adapter’s JSON: {0}", .0))]
     Malformed(String),
-    #[error("カラムのサイトと違う投稿です")]
+    #[error(
+        "{}",
+        tr("カラムのサイトと違う投稿です", "The post is from a different site")
+    )]
     SiteMismatch,
-    #[error("{field} に使えない文字があります")]
+    #[error("{}", tr!("{0} に使えない文字があります", "{0} contains invalid characters", .field))]
     BadId { field: &'static str },
-    #[error("{field} の URL が不正です")]
+    #[error("{}", tr!("{0} の URL が不正です", "{0} has an invalid URL", .field))]
     BadUrl { field: &'static str },
-    #[error("{host} は許可されていないホストです")]
+    #[error("{}", tr!("{0} は許可されていないホストです", "{0} is not an allowed host", .host))]
     HostNotAllowed { host: String },
-    #[error("メディアの index が並び順と合いません")]
+    #[error(
+        "{}",
+        tr(
+            "メディアの index が並び順と合いません",
+            "Media indexes are out of order"
+        )
+    )]
     BadMediaIndex,
-    #[error("拡張子が不正です")]
+    #[error("{}", tr("拡張子が不正です", "Invalid file extension"))]
     BadExt,
-    #[error("hit が範囲外です")]
+    #[error("{}", tr("hit が範囲外です", "hit is out of range"))]
     HitOutOfRange,
 }
 
@@ -161,10 +172,9 @@ pub const COLUMNS_MOVING_SCRIPT: &str =
 pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|e| BridgeError::Malformed(e.to_string()))?;
-    let ok = value
-        .get("ok")
-        .and_then(|v| v.as_bool())
-        .ok_or_else(|| BridgeError::Malformed("ok が真偽値ではありません".into()))?;
+    let ok = value.get("ok").and_then(|v| v.as_bool()).ok_or_else(|| {
+        BridgeError::Malformed(tr("ok が真偽値ではありません", "ok is not a boolean").into())
+    })?;
 
     if !ok {
         let raw: RawFail = from_value(value)?;
@@ -194,12 +204,13 @@ pub fn resolve_script(x: f64, y: f64) -> Option<String> {
 }
 
 /// ページの状態（ログイン中のアカウント名とログイン前かどうか）をアダプタから取るスクリプト。
-/// `account()` と `loggedIn()` はアダプタの任意の同期関数で、なければその項目は返さない
+/// `account()`、`loggedIn()`、`homeList()` はアダプタの任意の同期関数で、なければその項目は返さない
 pub const STATUS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
     if (!a || a.protocol !== 1) return JSON.stringify({}); \
     const r = {}; \
     try { if (typeof a.account === \"function\") r.account = a.account(); } catch (e) {} \
     try { if (typeof a.loggedIn === \"function\") r.loggedIn = a.loggedIn(); } catch (e) {} \
+    try { if (typeof a.homeList === \"function\") r.homeList = a.homeList(); } catch (e) {} \
     return JSON.stringify(r); })()";
 
 /// `STATUS_SCRIPT` の結果。取れなかった項目は `None`
@@ -207,6 +218,8 @@ pub const STATUS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
 pub struct PageStatus {
     pub account: Option<String>,
     pub logged_in: Option<bool>,
+    /// X のホームのタブで出しているリスト。リストでなければ `None`
+    pub home_list: Option<HomeList>,
 }
 
 /// 値はページの中で作られたものなので、アカウント名は `check_id` を通ったものだけを採る。
@@ -222,6 +235,18 @@ pub fn parse_status(json: &str) -> PageStatus {
             .filter(|s| check_id("account", s).is_ok())
             .map(str::to_string),
         logged_in: map.get("loggedIn").and_then(|v| v.as_bool()),
+        home_list: map
+            .get("homeList")
+            .and_then(|v| v.as_object())
+            .map(|v| HomeList {
+                url: v
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| {
+                        (1..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    .map(|id| format!("https://x.com/i/lists/{id}")),
+            }),
     }
 }
 
@@ -363,12 +388,17 @@ mod tests {
 
     #[test]
     fn status_keeps_only_values_that_pass_the_checks() {
-        let ok = parse_status(r#"{"account":"alice_01","loggedIn":true}"#);
+        let ok = parse_status(
+            r#"{"account":"alice_01","loggedIn":true,"homeList":{"id":"1234567890"}}"#,
+        );
         assert_eq!(
             ok,
             PageStatus {
                 account: Some("alice_01".into()),
-                logged_in: Some(true)
+                logged_in: Some(true),
+                home_list: Some(HomeList {
+                    url: Some("https://x.com/i/lists/1234567890".into())
+                }),
             }
         );
         let out = parse_status(r#"{"loggedIn":false}"#);
@@ -376,7 +406,8 @@ mod tests {
             out,
             PageStatus {
                 account: None,
-                logged_in: Some(false)
+                logged_in: Some(false),
+                home_list: None,
             }
         );
         // 表示やファイル名に使えない文字、型違い、壊れた JSON は取れなかったことにする
@@ -385,6 +416,16 @@ mod tests {
             PageStatus::default()
         );
         assert_eq!(parse_status(r#"{"account":null}"#), PageStatus::default());
+        for list in [
+            "null",
+            r#""""#,
+            r#""12/../34""#,
+            "12",
+            r#""123456789012345678901""#,
+        ] {
+            let got = parse_status(&format!(r#"{{"homeList":{{"id":{list}}}}}"#)).home_list;
+            assert_eq!(got, Some(HomeList { url: None }), "{list}");
+        }
         assert_eq!(parse_status("not json"), PageStatus::default());
         assert_eq!(parse_status("[]"), PageStatus::default());
     }

@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,8 +25,12 @@ import app.snacchi.BuildConfig
 import app.snacchi.media.FilenameVars
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
+import app.snacchi.plural
+import app.snacchi.tr
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.Language
 import app.snacchi.workspace.Profile
+import app.snacchi.workspace.QuietHours
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Theme
@@ -40,22 +47,23 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
     fun update(next: Settings) = app.dispatch(Command.UpdateSettings(next))
     var editing by remember { mutableStateOf<Profile?>(null) }
 
-    Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) {
+    // 何もしない入力の受け口。ないと、余白を触ったときに、後ろにあるセットの切り替えなどが押される
+    Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) {}.safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClose) { GlyphIcon(Glyph.Back, "戻る") }
-            Text("設定", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            IconButton(onClose) { GlyphIcon(Glyph.Back, tr("戻る", "Back")) }
+            Text(tr("設定", "Settings"), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
             UpdateItem(app)
             UpdateProgress(app, Modifier.fillMaxWidth())
-            Section("保存") {
+            Section(tr("保存", "Saving")) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("保存先", color = p.textMuted, fontSize = 13.sp)
+                        Text(tr("保存先", "Save to"), color = p.textMuted, fontSize = 13.sp)
                         Text(folderName(s.saveRoot))
                     }
-                    if (s.saveRoot.isNotEmpty()) TextButton({ app.setSaveFolder(null) }) { Text("元に戻す") }
-                    OutlinedButton({ app.pickSaveFolder() }) { Text("選ぶ") }
+                    if (s.saveRoot.isNotEmpty()) TextButton({ app.setSaveFolder(null) }) { Text(tr("元に戻す", "Reset")) }
+                    OutlinedButton({ app.pickSaveFolder() }) { Text(tr("選択", "Choose")) }
                 }
                 var template by remember(s.filenameTemplate) { mutableStateOf(s.filenameTemplate) }
                 val example = try {
@@ -64,24 +72,30 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                     null
                 }
                 OutlinedTextField(
-                    template, { template = it }, Modifier.fillMaxWidth(), label = { Text("ファイル名") }, singleLine = true, isError = example == null,
-                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: "この規則は使えません") },
+                    template, { template = it }, Modifier.fillMaxWidth(), label = { Text(tr("ファイル名", "File name")) }, singleLine = true, isError = example == null,
+                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: tr("この形式は使えません", "This format can’t be used")) },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
-                if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text("変更する") }
+                if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text(tr("変更する", "Apply")) }
             }
-            Section("プロファイル") {
+            Section(tr("カラムのセット", "Column sets")) { SetList(app) }
+            Section(tr("プロファイル", "Profiles")) {
                 app.workspace.profiles.forEach { profile ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editing = profile }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         SiteMark(profile.site, 28.dp)
                         Text(profile.name, Modifier.weight(1f))
-                        GlyphIcon(Glyph.Forward, "編集", Modifier.size(16.dp), p.textMuted)
+                        GlyphIcon(Glyph.Forward, tr("編集", "Edit"), Modifier.size(16.dp), p.textMuted)
                     }
                 }
             }
-            Section("自動更新と通知") {
-                app.workspace.columns.forEachIndexed { i, c ->
-                    if (i > 0) HorizontalDivider()
+            Section(tr("自動更新と通知", "Auto-refresh and notifications")) {
+                QuietHoursRow(s.quietHours) { update(s.copy(quietHours = it)) }
+                if (app.workspace.columns.any { it.refreshesOften(app.workspace.columns) }) RefreshWarning()
+                val sets = app.workspace.sets
+                val columns = sets.flatMap { s -> app.workspace.columns.filter { it.set == s.id } }
+                columns.forEachIndexed { i, c ->
+                    HorizontalDivider()
+                    if (sets.size > 1 && columns.getOrNull(i - 1)?.set != c.set) Text(sets.first { it.id == c.set }.name, color = p.textMuted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         SiteMark(c, 28.dp)
                         Text(app.workspace.profileOf(c)?.name ?: "", fontWeight = FontWeight.Bold)
@@ -90,19 +104,27 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                     NotifySwitch(c) { app.dispatch(Command.SetNotify(c.id, it)) }
                 }
             }
-            Section("メモリ") {
-                Text("見ていないカラムを休止するまで")
-                Choices(listOf(60 to "1 分", 300 to "5 分", 900 to "15 分"), s.suspendAfterSecs) { update(s.copy(suspendAfterSecs = it, discardAfterSecs = maxOf(it, s.discardAfterSecs))) }
-                Text("休止したカラムを閉じるまで")
-                Choices(listOf(900 to "15 分", 1800 to "30 分", 7200 to "2 時間"), s.discardAfterSecs) { update(s.copy(discardAfterSecs = it, suspendAfterSecs = minOf(it, s.suspendAfterSecs))) }
+            Section(tr("メモリ", "Memory")) {
+                Text(tr("見ていないカラムを休止するまで", "Pause columns not in view after"))
+                Choices(listOf(60 to tr("1 分", "1 min"), 300 to tr("5 分", "5 min"), 900 to tr("15 分", "15 min")), s.suspendAfterSecs) { update(s.copy(suspendAfterSecs = it, discardAfterSecs = maxOf(it, s.discardAfterSecs))) }
+                Text(tr("休止したカラムを閉じるまで", "Unload paused columns after"))
+                Choices(listOf(900 to tr("15 分", "15 min"), 1800 to tr("30 分", "30 min"), 7200 to tr("2 時間", "2 hours")), s.discardAfterSecs) { update(s.copy(discardAfterSecs = it, suspendAfterSecs = minOf(it, s.suspendAfterSecs))) }
             }
-            Section("外観") {
-                Choices(listOf(Theme.Light to "ライト", Theme.Dark to "ダーク", Theme.System to "OS に合わせる"), s.theme) { update(s.copy(theme = it)) }
+            Section(tr("外観", "Appearance")) {
+                Choices(listOf(Theme.Light to tr("ライト", "Light"), Theme.Dark to tr("ダーク", "Dark"), Theme.System to tr("OS に合わせる", "System")), s.theme) { update(s.copy(theme = it)) }
             }
-            Section("カラムと設定のファイル") {
+            Section(tr("言語", "Language")) {
+                // 読めない言語になっていても選び直せるように、言語の名前は訳さない
+                Choices(listOf(Language.System to tr("OS に合わせる", "System"), Language.Ja to "日本語", Language.En to "English"), s.language) { update(s.copy(language = it)) }
+            }
+            Section(tr("ほかのアプリのリンク", "Links from other apps")) {
+                Text(tr("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", "Pick sites in your phone’s settings to open their links, such as posts, in snacchi."), color = p.textMuted, fontSize = 13.sp)
+                OutlinedButton({ app.pickLinks() }) { Text(tr("スマホの設定を開く", "Open phone settings")) }
+            }
+            Section(tr("カラムと設定のファイル", "Columns and settings file")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ app.pickExport() }) { Text("書き出す") }
-                    OutlinedButton({ app.pickImport() }) { Text("読み込む") }
+                    OutlinedButton({ app.pickExport() }) { Text(tr("書き出す", "Export")) }
+                    OutlinedButton({ app.pickImport() }) { Text(tr("読み込む", "Import")) }
                 }
             }
             Text("snacchi ${BuildConfig.VERSION_NAME}", color = p.textMuted, fontSize = 12.sp)
@@ -117,7 +139,7 @@ private fun folderName(saveRoot: String): String {
     val id = DocumentsContract.getTreeDocumentId(saveRoot.toUri())
     val path = id.substringAfter(':')
     // primary は本体。それ以外は SD カードなど
-    return if (id.startsWith("primary:")) path.ifEmpty { "本体" } else "SD カード/$path".trimEnd('/')
+    return if (id.startsWith("primary:")) path.ifEmpty { tr("本体", "Internal storage") } else tr("SD カード/$path", "SD card/$path").trimEnd('/')
 }
 
 @Composable
@@ -137,23 +159,53 @@ private fun <T> Choices(items: List<Pair<T, String>>, current: T, onPick: (T) ->
     }
 
 @Composable
+private fun QuietHoursRow(hours: QuietHours, onChange: (QuietHours) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(tr("通知を止める時間帯", "Quiet hours"))
+        Switch(hours.on, { onChange(hours.copy(on = it)) })
+    }
+    if (!hours.on) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        TimeButton(tr("開始", "Start"), hours.startMins) { onChange(hours.copy(startMins = it)) }
+        Text(tr("〜", "–"))
+        TimeButton(tr("終了", "End"), hours.endMins) { onChange(hours.copy(endMins = it)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeButton(label: String, mins: Int, onPick: (Int) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    val time = "%d:%02d".format(mins / 60, mins % 60)
+    OutlinedButton({ picking = true }, Modifier.semantics { contentDescription = "$label $time" }) { Text(time) }
+    if (!picking) return
+    val state = rememberTimePickerState(mins / 60, mins % 60, is24Hour = true)
+    AlertDialog(
+        { picking = false }, title = { Text(label) },
+        text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { TimeInput(state) } },
+        confirmButton = { TextButton({ picking = false; onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton({ picking = false }) { Text(tr("キャンセル", "Cancel")) } },
+    )
+}
+
+@Composable
 private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) {
     var name by remember { mutableStateOf(profile.name) }
     var deleting by remember { mutableStateOf(false) }
     val used = app.workspace.columns.count { it.profile == profile.id }
     if (deleting) {
         AlertDialog(
-            onClose, title = { Text("「${profile.name}」を削除しますか？") },
-            text = { Text("このアカウントのログイン情報が消えます。" + if (used > 0) "使っているカラム $used 本も閉じます。" else "") },
-            confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text("削除", color = LocalPalette.current.danger) } },
-            dismissButton = { TextButton(onClose) { Text("キャンセル") } },
+            onClose, title = { Text(tr("「${profile.name}」を削除しますか？", "Delete “${profile.name}”?")) },
+            text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") },
+            confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
+            dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
         )
     } else {
         AlertDialog(
-            onClose, title = { Text("プロファイル") },
-            text = { OutlinedTextField(name, { name = it }, label = { Text("名前") }, singleLine = true) },
-            confirmButton = { TextButton({ if (app.dispatch(Command.RenameProfile(profile.id, name))) onClose() }, enabled = name.isNotBlank()) { Text("保存") } },
-            dismissButton = { TextButton({ deleting = true }) { Text("削除", color = LocalPalette.current.danger) } },
+            onClose, title = { Text(tr("プロファイル", "Profile")) },
+            text = { OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true) },
+            confirmButton = { TextButton({ if (app.dispatch(Command.RenameProfile(profile.id, name))) onClose() }, enabled = name.isNotBlank()) { Text(tr("保存", "Save")) } },
+            dismissButton = { TextButton({ deleting = true }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
         )
     }
 }

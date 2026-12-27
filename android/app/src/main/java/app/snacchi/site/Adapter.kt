@@ -49,6 +49,9 @@ sealed interface Resolved {
     data class NotFound(val reason: FailReason) : Resolved
 }
 
+/** ホーム上部のタブで出しているリスト。`url` はリスト専用のページで、まだ分からなければ null */
+data class HomeList(val url: String?)
+
 class BridgeException(val code: String) : Exception(code)
 
 object Adapter {
@@ -77,6 +80,16 @@ object Adapter {
     const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
     const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
     const val DRAWN = "(() => { $HAVE try { return ok ? a.drawn() : null; } catch (e) { return null; } })()"
+
+    /** X のホームのタブで出しているリスト */
+    const val HOME_LIST = "(() => { $HAVE try { return ok && a.homeList ? a.homeList() : null; } catch (e) { return null; } })()"
+
+    /** 決まりは `adapter_bridge.rs` と同じ */
+    fun parseHomeList(raw: String?): HomeList? {
+        val o = runCatching { json.parseToJsonElement(raw ?: "null") as? JsonObject }.getOrNull() ?: return null
+        val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(Regex("[0-9]{1,20}")::matches)
+        return HomeList(id?.let { "https://x.com/i/lists/$it" })
+    }
 
     fun parseDrawn(raw: String?): Drawn? = runCatching { json.decodeFromString<Drawn?>(raw ?: "null") }.getOrNull()
 

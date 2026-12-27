@@ -10,6 +10,7 @@ use url::Url;
 
 use super::download::{self, DownloadError, DownloadJob};
 use super::remux::ts_to_mp4;
+use crate::lang::tr;
 
 const MAX_SEGMENTS: usize = 2000;
 const MAX_PLAYLIST_BYTES: u64 = 1024 * 1024;
@@ -80,11 +81,16 @@ pub fn fetch_into(
     let piece = Temp::beside(part, ".piece");
     download::fetch_into(job, &piece.0, &mut |_, _| {})?;
     if fs::metadata(&piece.0).map_err(io)?.len() > MAX_PLAYLIST_BYTES {
-        return Err(DownloadError::Remux("プレイリストが大きすぎます".into()));
+        return Err(DownloadError::Remux(
+            tr("プレイリストが大きすぎます", "the playlist is too large").into(),
+        ));
     }
     let text = fs::read_to_string(&piece.0).map_err(io)?;
-    let urls = segments(&job.url, &text)
-        .ok_or_else(|| DownloadError::Remux("知らない形の配信です".into()))?;
+    let urls = segments(&job.url, &text).ok_or_else(|| {
+        DownloadError::Remux(
+            tr("対応していない配信形式です", "unsupported streaming format").into(),
+        )
+    })?;
 
     let mut ts = Vec::new();
     for url in urls {
@@ -93,7 +99,7 @@ pub fn fetch_into(
         download::fetch_into(&next, &piece.0, &mut |got, _| on_progress(done + got, None))?;
         ts.extend(fs::read(&piece.0).map_err(io)?);
         if ts.len() > MAX_VIDEO_BYTES {
-            return Err(DownloadError::Remux("大きすぎます".into()));
+            return Err(DownloadError::Remux(tr("大きすぎます", "too large").into()));
         }
     }
     let mp4 = ts_to_mp4(&ts).map_err(|e| DownloadError::Remux(e.into()))?;

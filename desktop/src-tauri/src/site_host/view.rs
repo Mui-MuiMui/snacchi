@@ -2,7 +2,7 @@
 //!
 //! WebView は 1 つの環境（`env`）を共有し、プロファイルの名前だけで Cookie が分かれる。
 //! サイト用の WebView には Tauri の IPC を入れない（このファイルは Tauri の WebView を作らない。
-//! `AddScriptToExecuteOnDocumentCreated` で入れるのはアダプタだけ）。
+//! `AddScriptToExecuteOnDocumentCreated` で入れるのは、アダプタと、変換中かどうかを覚えるスクリプト（`keys`）だけ）。
 //! ページから WebView2 へのメッセージ（`chrome.webview.postMessage`）は、カラムの横スクロールの幅だけを受け付ける。
 
 use url::Url;
@@ -16,6 +16,7 @@ use windows::{
 };
 
 use crate::adapter_bridge::{parse_scroll, parse_status, STATUS_SCRIPT};
+use crate::lang::tr;
 use crate::lifecycle::Lifecycle;
 use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
@@ -61,7 +62,11 @@ pub(super) fn start(id: &ColumnId, generation: u64) {
     });
     let Some((env, profile)) = job else { return };
     let Some(container) = super::ensure_container() else {
-        failed(id, generation, "親のウィンドウがありません".into());
+        failed(
+            id,
+            generation,
+            tr("親のウィンドウがありません", "no parent window").into(),
+        );
         return;
     };
     let result = unsafe {
@@ -108,7 +113,10 @@ fn failed(id: &ColumnId, generation: u64, message: String) {
     if mine {
         notice(
             Some(id.clone()),
-            format!("ページを開けませんでした（{message}）"),
+            tr!(
+                "ページを開けませんでした（{message}）",
+                "Couldn’t open the page ({message})"
+            ),
         );
         emit_status(id);
     }
@@ -266,18 +274,22 @@ unsafe fn configure(
             })),
             &mut token,
         )?;
+        super::keys::listen(ctl)?;
         ctl.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new({
                 let id = key.clone();
                 move |_, _| {
-                    with(|h| {
-                        if h.entry(&id)
-                            .and_then(|e| e.view())
-                            .is_some_and(|v| v.generation == generation)
-                        {
+                    let current = with(|h| {
+                        let view = h.entry(&id).and_then(|e| e.view());
+                        let current = view.is_some_and(|v| v.generation == generation);
+                        if current {
                             h.focused(&id);
                         }
+                        current
                     });
+                    if let Some(app) = super::app().filter(|_| current) {
+                        super::column_focused(&app, &id);
+                    }
                     Ok(())
                 }
             })),
@@ -340,16 +352,32 @@ unsafe fn configure(
                     return;
                 }
                 if let Err(e) = wv.Navigate(&HSTRING::from(url.as_str())) {
-                    notice(Some(id.clone()), format!("ページを開けませんでした（{e}）"));
+                    notice(
+                        Some(id.clone()),
+                        tr!(
+                            "ページを開けませんでした（{e}）",
+                            "Couldn’t open the page ({e})"
+                        ),
+                    );
                 }
             }
         };
+        wv.AddScriptToExecuteOnDocumentCreated(
+            &HSTRING::from(super::TRACK_COMPOSING_SCRIPT),
+            None,
+        )?;
         wv.AddScriptToExecuteOnDocumentCreated(
             &HSTRING::from(adapters::script(site)),
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
                 move |err, _| {
                     if let Err(e) = err {
-                        notice(None, format!("アダプタを入れられませんでした（{e}）"));
+                        notice(
+                            None,
+                            tr!(
+                                "アダプタを読み込めませんでした（{e}）",
+                                "Couldn’t load the site adapter ({e})"
+                            ),
+                        );
                     }
                     navigate();
                     Ok(())
@@ -671,7 +699,10 @@ fn open_external(url: &Url) {
     };
     // 32 以下はエラー
     if (r.0 as isize) <= 32 {
-        notice(None, "ブラウザを開けませんでした".into());
+        notice(
+            None,
+            tr("ブラウザを開けませんでした", "Couldn’t open the browser").into(),
+        );
     }
 }
 
@@ -691,6 +722,16 @@ pub(super) fn poll_page_status(id: &ColumnId) {
         return;
     };
     let id = id.clone();
+    let asked = id.clone();
+    check_draft(&wv, move |draft| {
+        with(|h| {
+            if let Some(e) = h.entry_mut(&asked) {
+                if e.view().is_some_and(|v| v.generation == generation) {
+                    e.draft = draft;
+                }
+            }
+        })
+    });
     unsafe {
         let _ = wv.ExecuteScript(
             &HSTRING::from(STATUS_SCRIPT),
@@ -702,6 +743,7 @@ pub(super) fn poll_page_status(id: &ColumnId) {
                     update_page(&id, generation, |p| {
                         p.account = page.account;
                         p.logged_in = page.logged_in;
+                        p.home_list = page.home_list;
                     });
                 }
                 Ok(())
@@ -712,12 +754,23 @@ pub(super) fn poll_page_status(id: &ColumnId) {
 
 /// 自動更新と新着確認。`tick` から呼ばれる。何をいつするかは `scheduler::due` が決める
 pub(super) fn run_scheduler(id: &ColumnId) {
+    let opened = with(|h| {
+        let away = h.is_away(id);
+        let e = h.entry(id)?;
+        (away && !e.page.loading && e.page.can_go_back && policy::is_post_page(&e.column.url))
+            .then(|| e.view().cloned())?
+    });
+    if let Some(v) = opened {
+        return back_to_feed(id, v);
+    }
     let job = with(|h| {
         let now = std::time::Instant::now();
+        let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
         let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
+            && (in_open_set || notify)
             && !e.suspended
             && !e.page.loading
             && !matches!(e.life, Lifecycle::Discarded | Lifecycle::Suspended { .. });
@@ -739,6 +792,18 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     }
 }
 
+/// 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない
+fn back_to_feed(id: &ColumnId, v: View) {
+    let (id, wv) = (id.clone(), v.wv.clone());
+    check_draft(&v.wv, move |draft| {
+        if !draft && with(|h| h.is_away(&id)) {
+            unsafe {
+                let _ = wv.GoBack();
+            }
+        }
+    });
+}
+
 fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
     let id = id.clone();
     let target = wv.clone();
@@ -750,7 +815,8 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                     Ok(()) => scheduler::parse_refreshed(&result),
                     Err(_) => Refreshed::Reload,
                 };
-                let current = with(|h| {
+                let reload = with(|h| {
+                    let away = h.is_away(&id);
                     let Some(e) = h.entry_mut(&id) else {
                         return false;
                     };
@@ -758,13 +824,16 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return false;
                     }
                     match refreshed {
+                        Refreshed::Busy if away => return true,
                         Refreshed::Busy => e.timer.postpone(),
                         // 新着の数は、更新したページで数え直すまでそのまま見せる
                         Refreshed::Done | Refreshed::Reload => e.timer.refreshed(),
                     }
-                    true
+                    refreshed == Refreshed::Reload
                 });
-                if current && refreshed == Refreshed::Reload {
+                if reload && refreshed == Refreshed::Busy {
+                    reload_unless_draft(&id, generation, &target);
+                } else if reload {
                     cover::reload(&id, generation, &target);
                 }
                 emit_status(&id);
@@ -772,6 +841,26 @@ fn run_refresh(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
             })),
         );
     }
+}
+
+fn reload_unless_draft(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
+    let (id, target) = (id.clone(), wv.clone());
+    check_draft(wv, move |draft| {
+        let reload = with(|h| {
+            let reload = !draft && h.is_away(&id);
+            if let Some(e) = h.entry_mut(&id) {
+                if reload {
+                    e.timer.refreshed();
+                } else {
+                    e.timer.postpone();
+                }
+            }
+            reload
+        });
+        if reload {
+            cover::reload(&id, generation, &target);
+        }
+    });
 }
 
 /// バッジが出ているカラムだけ、新着を数え直す
@@ -810,15 +899,25 @@ fn check_new_items(id: &ColumnId, generation: u64, wv: &ICoreWebView2) {
                         return None;
                     }
                     let notify = e.column.notify;
-                    let o = scheduler::observe(&mut e.timer, count, notify);
+                    let mut o = scheduler::observe(&mut e.timer, count, notify);
                     e.page.new_items = o.count;
-                    Some((o, e.column.site))
+                    let column = e.column.clone();
+                    let now = std::time::Instant::now();
+                    o.notify = o.notify && h.announced.admit(&column, o.count, now);
+                    if o.notify {
+                        h.held.retain(|held| held != &id);
+                        if h.is_quiet() {
+                            h.held.push(id.clone());
+                            o.notify = false;
+                        }
+                    }
+                    Some(o)
                 });
-                if let Some((o, site)) = seen {
+                if let Some(o) = seen {
                     emit_status(&id);
                     if o.notify {
                         if let Some(app) = super::app() {
-                            super::notify::show(&app, &id, site, o.count);
+                            super::notify::show(&app, &id, o.count);
                         }
                     }
                 }
@@ -901,6 +1000,7 @@ pub(super) fn destroy(id: &ColumnId) {
         e.reload_asked = None;
         let old = std::mem::replace(&mut e.slot, Slot::Empty);
         e.suspended = false;
+        e.draft = false;
         e.applied_bounds = None;
         e.applied_visible = false;
         e.page.loading = false;
@@ -935,7 +1035,14 @@ pub(super) fn delete_profile(profile_id: &str) {
         // WebView を 1 度も作っていないプロファイルは、フォルダを直接消す
         if let Some(dir) = env::profile_dir(profile_id) {
             if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
-                notice(None, "プロファイルのログイン情報を消せませんでした".into());
+                notice(
+                    None,
+                    tr(
+                        "プロファイルのログイン情報を削除できませんでした",
+                        "Couldn’t delete the profile’s login data",
+                    )
+                    .into(),
+                );
             }
         }
     }
@@ -945,7 +1052,14 @@ pub(super) fn delete_profile(profile_id: &str) {
 pub(super) fn purge_stale_profile_dir(profile_id: &str) {
     if let Some(dir) = env::profile_dir(profile_id) {
         if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
-            notice(None, "古いログイン情報を消せませんでした".into());
+            notice(
+                None,
+                tr(
+                    "古いログイン情報を削除できませんでした",
+                    "Couldn’t delete old login data",
+                )
+                .into(),
+            );
         }
     }
 }

@@ -842,6 +842,10 @@ toml_writer 1.2.0+spec-1.1.0
   License: MIT OR Apache-2.0
   Repository: https://github.com/toml-rs/toml
 
+tray-icon 0.27.0
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/tauri-apps/tray-icon
+
 ts-rs 12.0.1
   License: MIT
   Repository: https://github.com/Aleph-Alpha/ts-rs
@@ -5371,6 +5375,7 @@ MIT License (MIT)
 --------------------------------------------------------------------------------
 Used by:
   - muda 0.22.3
+  - tray-icon 0.27.0
 
 MIT License
 

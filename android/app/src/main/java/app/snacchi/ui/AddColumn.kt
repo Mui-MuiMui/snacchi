@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -16,17 +17,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
 import app.snacchi.site.PostLink
 import app.snacchi.site.WebAddress
+import app.snacchi.tr
+import app.snacchi.workspace.ColumnSet
+import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.freeName
 
+/** `set` は足す先で、なければ今のセット。`onReuse` があれば、登録済みから選ぶ画面に切り替えられる */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
+fun AddColumnSheet(app: AppState, link: PostLink? = null, set: String? = null, onReuse: (() -> Unit)? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
     var site by rememberSaveable { mutableStateOf(link?.site ?: SiteId.X) }
     val mine = app.workspace.profiles.filter { it.site == site }
@@ -39,7 +45,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
     val web = site == SiteId.Web
     val finish = { url: String?, fallback: String ->
         val newName = if (picked == null) name.ifBlank { app.workspace.freeName(site, fallback) } else null
-        if (app.addColumn(site, picked, newName, url)) {
+        if (app.addColumn(site, picked, newName, url, set)) {
             onClose()
             // 途中で別のサイトを選び直したら、その URL は開かない
             found?.takeIf { it.site == site }?.let { app.openIn(app.workspace.columns.last().id, it) }
@@ -48,7 +54,10 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
 
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
-            Text("カラムを追加", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("カラムを追加", "Add column"), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (onReuse != null && found == null) TextButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 4) {
                 SiteId.entries.forEach { s ->
                     val on = s == site
@@ -66,18 +75,18 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
             if (web) {
                 OutlinedTextField(
                     address, { address = it; badAddress = false }, Modifier.fillMaxWidth(), label = { Text("URL") }, placeholder = { Text("https://") }, singleLine = true,
-                    isError = badAddress, supportingText = if (badAddress) ({ Text("開けない URL です") }) else null,
+                    isError = badAddress, supportingText = if (badAddress) ({ Text(tr("開けない URL です", "This URL can’t be opened")) }) else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 )
             }
-            Text("プロファイル（アカウント）", color = p.textMuted, fontSize = 13.sp)
-            (mine.map { it.id to it.name } + (null to "新しいプロファイル")).forEach { (id, label) ->
+            Text(tr("プロファイル（アカウント）", "Profile (account)"), color = p.textMuted, fontSize = 13.sp)
+            (mine.map { it.id to it.name } + (null to tr("新しいプロファイル", "New profile"))).forEach { (id, label) ->
                 Row(Modifier.fillMaxWidth().selectable(picked == id, role = Role.RadioButton) { picked = id }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(picked == id, null)
                     Text(label, Modifier.padding(start = 12.dp))
                 }
             }
-            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) "名前（省略できます）" else "名前（例：仕事用）") }, singleLine = true)
+            if (picked == null) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (web) tr("名前（省略可）", "Name (optional)") else tr("名前（例：仕事用）", "Name (e.g. Work)")) }, singleLine = true)
             Button(
                 {
                     if (!web) finish(null, "") else when (val a = WebAddress.parse(address)) {
@@ -87,7 +96,60 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, onClose: () -> Unit) {
                     }
                 },
                 Modifier.fillMaxWidth(), enabled = if (web) address.isNotBlank() else picked != null || name.isNotBlank(),
-            ) { Text("カラムを追加") }
+            ) { Text(tr("カラムを追加", "Add column")) }
         }
     }
+}
+
+/**
+ * セットにカラムを足す。ほかのセットのカラムと、カラムを閉じたプロファイルがあれば、先にそこから選べるようにする。
+ * ログインし直さなくてよい
+ */
+@Composable
+fun AddToSet(app: AppState, set: String, startNew: Boolean = false, onClose: () -> Unit) {
+    val groups = app.workspace.reusable(set)
+    var new by rememberSaveable { mutableStateOf(startNew || groups.isEmpty()) }
+    if (new) AddColumnSheet(app, set = set, onReuse = if (groups.isEmpty()) null else ({ new = false }), onClose = onClose)
+    else ReuseSheet(app, set, groups, { new = true }, onClose)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReuseSheet(app: AppState, set: String, groups: List<Pair<ColumnSet?, List<Reusable>>>, onNew: () -> Unit, onClose: () -> Unit) {
+    val p = LocalPalette.current
+    val ws = app.workspace
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val here = ws.columns.filter { it.set == set }.map { it.profile }.toSet()
+    val name = ws.sets.find { it.id == set }?.name ?: return
+    val chosen = groups.flatMap { it.second }.filter { it.key in picked }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
+            Text(if (ws.sets.size > 1) tr("「$name」にカラムを追加", "Add columns to “$name”") else tr("カラムを追加", "Add columns"), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                groups.forEach { (from, items) ->
+                    Text(from?.name ?: tr("カラムのないプロファイル", "Profiles with no columns"), Modifier.padding(top = 8.dp), color = p.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    items.forEach { r ->
+                        val on = r.key in picked
+                        Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { picked = if (on) picked - r.key else picked + r.key }.heightIn(min = 56.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Checkbox(on, null)
+                            if (r.column != null) SiteMark(r.column, 32.dp) else SiteMark(r.profile.site, 32.dp)
+                            ColumnText(r.profile.name, r.column?.let { app.host(it).state.url }, Modifier.weight(1f))
+                            if (r.profile.id in here) Text(tr("このセットにもあります", "Also in this set"), color = p.textMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onNew, Modifier.weight(1f)) { Text(tr("新しいカラム", "New column")) }
+                Button({ app.addReused(chosen, set); onClose() }, Modifier.weight(1f), enabled = chosen.isNotEmpty()) { Text(tr("追加", "Add")) }
+            }
+        }
+    }
+}
+
+/** プロファイル名と、同じアカウントのカラムを見分けるための、いまのページ */
+@Composable
+fun ColumnText(name: String, url: String?, modifier: Modifier = Modifier) = Column(modifier) {
+    Text(name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (url != null) Text(shortUrl(url), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

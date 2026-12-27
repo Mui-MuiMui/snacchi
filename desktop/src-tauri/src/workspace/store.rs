@@ -7,23 +7,27 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::kept::{put_back, take_unknown_sites};
-use super::{clamp_column_width, clamp_zoom, Kept, Workspace, COLUMN_WIDTH_DEFAULT};
+use super::{
+    clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, Workspace,
+    COLUMN_WIDTH_DEFAULT,
+};
+use crate::lang::tr;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
-    #[error("設定ファイルを読めません: {0}")]
+    #[error("{}", tr!("設定ファイルを読み込めません: {0}", "Couldn’t read the settings file: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("設定ファイルの形が不正です: {0}")]
+    #[error("{}", tr!("設定ファイルの形式が不正です: {0}", "The settings file is not valid: {0}", .0))]
     Parse(#[from] serde_json::Error),
-    #[error("設定ファイルの内容が矛盾しています: {0}")]
+    #[error("{}", tr!("設定ファイルの内容が矛盾しています: {0}", "The settings file is inconsistent: {0}", .0))]
     Inconsistent(&'static str),
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError {
-    #[error("設定ファイルを書けません: {0}")]
+    #[error("{}", tr!("設定ファイルに書き込めません: {0}", "Couldn’t write the settings file: {0}", .0))]
     Io(#[from] std::io::Error),
-    #[error("設定を JSON にできません: {0}")]
+    #[error("{}", tr!("設定を JSON に変換できません: {0}", "Couldn’t convert the settings to JSON: {0}", .0))]
     Serialize(#[from] serde_json::Error),
 }
 
@@ -51,6 +55,8 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     migrate_column_widths(&mut value);
     let mut ws: Workspace = serde_json::from_value(value)?;
     ws.kept = kept;
+    settle_sets(&mut ws);
+    ws.name_default_set();
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
         c.zoom_percent = clamp_zoom(c.zoom_percent);
@@ -61,7 +67,25 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     }
     check_consistency(&ws)?;
     ws.raise_profile_seq();
+    ws.raise_column_seq();
     Ok(ws)
+}
+
+/// どのセットのものか分からないカラムは、今のセットに入れる。セットを知らない版で足したものと、
+/// セットを使っていないときのもの。消えたように見えないように、開いてすぐ見えるところに置く
+fn settle_sets(ws: &mut Workspace) {
+    if ws.sets.is_empty() {
+        ws.sets.push(ColumnSet::default());
+    }
+    let known: HashSet<SetId> = ws.sets.iter().map(|s| s.id.clone()).collect();
+    if !known.contains(&ws.current_set) {
+        ws.current_set = ws.sets[0].id.clone();
+    }
+    for c in &mut ws.columns {
+        if !known.contains(&c.set) {
+            c.set = ws.current_set.clone();
+        }
+    }
 }
 
 /// 古い版は幅を `"width": "narrow" | "normal" | "wide"` で保存していた。300 / 380 / 480 px の `width_px` に直す
@@ -91,6 +115,30 @@ pub fn save(path: &Path, ws: &Workspace) -> Result<(), SaveError> {
 /// 保存ファイルの形。UI に渡す形と違い、知らないサイトのものも入る
 pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
     let mut value = serde_json::to_value(ws)?;
+    // セットを使っていなければ、前の版と同じ形のまま書く
+    if ws.has_only_the_default_set() {
+        if let Some(all) = value.as_object_mut() {
+            all.remove("sets");
+            all.remove("current_set");
+        }
+        for c in value["columns"].as_array_mut().into_iter().flatten() {
+            if let Some(c) = c.as_object_mut() {
+                c.remove("set");
+            }
+        }
+    }
+    // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
+    if ws.column_seq > ws.max_column_number() {
+        value["column_seq"] = ws.column_seq.into();
+    }
+    let unused = serde_json::to_value(Settings::default())?;
+    if let Some(settings) = value["settings"].as_object_mut() {
+        for key in ["close_to_tray", "quiet_hours", "language"] {
+            if settings.get(key) == unused.get(key) {
+                settings.remove(key);
+            }
+        }
+    }
     for (key, kept) in [
         ("columns", &ws.kept.columns),
         ("profiles", &ws.kept.profiles),
@@ -124,50 +172,73 @@ pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
+    let set_ids: HashSet<_> = ws.sets.iter().map(|s| &s.id).collect();
+    if set_ids.len() != ws.sets.len() {
+        return Err(LoadError::Inconsistent(tr(
+            "セット ID が重複しています",
+            "Duplicate set ID",
+        )));
+    }
     let mut profile_ids = HashSet::new();
     for p in &ws.profiles {
         if !profile_ids.insert(&p.id) {
-            return Err(LoadError::Inconsistent("プロファイル ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "プロファイル ID が重複しています",
+                "Duplicate profile ID",
+            )));
         }
     }
     let mut column_ids = HashSet::new();
     for c in &ws.columns {
         if !column_ids.insert(&c.id) {
-            return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "カラム ID が重複しています",
+                "Duplicate column ID",
+            )));
         }
         if c.home.is_some() != c.site.home_url().is_none() {
-            return Err(LoadError::Inconsistent(
-                "カラムのサイトと最初の URL が合いません",
-            ));
+            return Err(LoadError::Inconsistent(tr(
+                "カラムのサイトと最初の URL が一致しません",
+                "A column’s site doesn’t match its first URL",
+            )));
         }
         match ws.profiles.iter().find(|p| p.id == c.profile) {
             None => {
-                return Err(LoadError::Inconsistent(
+                return Err(LoadError::Inconsistent(tr(
                     "存在しないプロファイルを使うカラムがあります",
-                ))
+                    "A column uses a profile that doesn’t exist",
+                )))
             }
             Some(p) if p.site != c.site => {
-                return Err(LoadError::Inconsistent(
+                return Err(LoadError::Inconsistent(tr(
                     "カラムとプロファイルのサイトが違います",
-                ))
+                    "A column and its profile are for different sites",
+                )))
             }
             Some(_) => {}
         }
     }
     for p in &ws.kept.profiles {
         if p.text("id").is_empty() || ws.profiles.iter().any(|q| q.id.0 == p.text("id")) {
-            return Err(LoadError::Inconsistent("プロファイル ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "プロファイル ID が重複しています",
+                "Duplicate profile ID",
+            )));
         }
     }
     for c in &ws.kept.columns {
         if c.text("id").is_empty() || ws.columns.iter().any(|d| d.id.0 == c.text("id")) {
-            return Err(LoadError::Inconsistent("カラム ID が重複しています"));
+            return Err(LoadError::Inconsistent(tr(
+                "カラム ID が重複しています",
+                "Duplicate column ID",
+            )));
         }
         let mut owners = ws.kept.profiles.iter();
         if !owners.any(|p| p.text("id") == c.text("profile") && p.text("site") == c.text("site")) {
-            return Err(LoadError::Inconsistent(
+            return Err(LoadError::Inconsistent(tr(
                 "カラムとプロファイルのサイトが違います",
-            ));
+                "A column and its profile are for different sites",
+            )));
         }
     }
     Ok(())
@@ -176,6 +247,7 @@ fn check_consistency(ws: &Workspace) -> Result<(), LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lang::Language;
     use crate::workspace::{SiteId, WorkspaceCommand};
 
     /// worktree の `target/` の中に置く（cargo clean で消える）
@@ -199,9 +271,43 @@ mod tests {
         ws.apply(WorkspaceCommand::AddColumn {
             site: SiteId::X,
             profile: p,
+            set: None,
         })
         .unwrap();
         ws
+    }
+
+    /// 0.2.0 までの版は、知らない項目があると全体を読めない
+    #[test]
+    fn settings_added_later_are_saved_only_when_used() {
+        let mut ws = sample();
+        assert!(to_json(&ws).unwrap()["settings"]
+            .get("close_to_tray")
+            .is_none());
+        assert!(to_json(&ws).unwrap()["settings"]
+            .get("quiet_hours")
+            .is_none());
+        assert!(to_json(&ws).unwrap()["settings"].get("language").is_none());
+        ws.settings.close_to_tray = true;
+        ws.settings.quiet_hours.on = true;
+        ws.settings.language = Language::Ja;
+        assert_eq!(from_json(to_json(&ws).unwrap()).unwrap(), ws);
+    }
+
+    /// 「Set 1」を利用者が付けた名前とみなして書くと、セットを知らない 0.3.0 までの版で消えるものが増える
+    #[test]
+    fn the_only_set_is_named_in_the_chosen_language_and_still_not_saved() {
+        let mut ws = sample();
+        let settings = Settings {
+            language: Language::En,
+            ..ws.settings.clone()
+        };
+        ws.apply(WorkspaceCommand::UpdateSettings { settings })
+            .unwrap();
+        assert_eq!(ws.sets[0].name, "Set 1");
+        let saved = to_json(&ws).unwrap();
+        assert!(saved.get("sets").is_none());
+        assert_eq!(from_json(saved).unwrap(), ws);
     }
 
     #[test]
@@ -312,6 +418,48 @@ mod tests {
             );
             assert_eq!(to_json(&ws).unwrap(), c["saved"], "{name}");
         }
+    }
+
+    fn set_fixture() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../../adapters/fixtures/column-sets.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn sets_survive_a_round_trip() {
+        let saved = &set_fixture()["saved"];
+        assert_eq!(&to_json(&from_json(saved.clone()).unwrap()).unwrap(), saved);
+    }
+
+    /// `saved_by_0_3_0` は、0.3.0 のコードで `saved` を読み、`commands_in_0_3_0` を適用して保存したもの
+    #[test]
+    fn sets_survive_a_visit_to_0_3_0() {
+        let f = set_fixture();
+        let ws = from_json(f["saved_by_0_3_0"].clone()).unwrap();
+        let sets: serde_json::Map<_, _> = ws
+            .columns
+            .iter()
+            .map(|c| (c.id.0.clone(), c.set.0.clone().into()))
+            .collect();
+        assert_eq!(serde_json::Value::from(sets), f["sets_after"]);
+        assert_eq!(to_json(&ws).unwrap()["sets"], f["saved"]["sets"]);
+        assert_eq!(ws.kept.columns[0].text("set"), "s2");
+    }
+
+    #[test]
+    fn a_file_from_before_sets_is_written_back_unchanged() {
+        let mut old = set_fixture()["saved"].clone();
+        let all = old.as_object_mut().unwrap();
+        all.remove("sets");
+        all.remove("current_set");
+        for c in old["columns"].as_array_mut().unwrap() {
+            c.as_object_mut().unwrap().remove("set");
+        }
+        let ws = from_json(old.clone()).unwrap();
+        assert!(ws.columns.iter().all(|c| c.set == ws.current_set));
+        assert_eq!(to_json(&ws).unwrap(), old);
     }
 
     #[test]

@@ -5,7 +5,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::kept::put_back;
-use super::{KeptItem, ProfileId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT};
+use super::{
+    KeptItem, ProfileId, QuietHours, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT,
+    ZOOM_DEFAULT,
+};
+use crate::lang::{tr, Language};
 
 const FORMAT: &str = "snacchi-settings";
 /// 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす）
@@ -18,7 +22,18 @@ pub struct SettingsFile {
     /// ID はファイルの中だけの番号。読み込む側は、サイトと名前で自分のプロファイルに合わせる
     pub profiles: Vec<FileProfile>,
     pub columns: Vec<FileColumn>,
+    /// セットを使っていなければ書かない
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<FileSet>,
     pub settings: FileSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileSet {
+    /// ファイルの中だけの番号
+    pub id: SetId,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -47,10 +62,18 @@ pub struct FileColumn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub home: Option<String>,
+    /// 利用者が選んだ、最初に開くページ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_url: Option<String>,
     pub width_px: u32,
     pub zoom_percent: u32,
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub set: Option<SetId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -60,17 +83,39 @@ pub struct FileSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub windows_save_root: Option<String>,
+    /// Windows 版だけが書き、Windows 版だけが使う
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub windows_close_to_tray: Option<bool>,
     pub filename_template: String,
     pub suspend_after_secs: u32,
     pub discard_after_secs: u32,
     pub theme: Theme,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quiet_hours: Option<QuietHours>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub language: Option<Language>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
-    #[error("snacchi の設定ファイルではないか、壊れています")]
+    #[error(
+        "{}",
+        tr(
+            "snacchi の設定ファイルではないか、壊れています",
+            "This isn’t a snacchi settings file, or it’s corrupted"
+        )
+    )]
     Unreadable,
-    #[error("新しい版の snacchi で書き出したファイルです。このアプリを更新してください")]
+    #[error(
+        "{}",
+        tr(
+            "新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください",
+            "This file was exported from a newer version of snacchi. Update this app first."
+        )
+    )]
     TooNew,
 }
 
@@ -91,6 +136,7 @@ struct Document<'a> {
 impl SettingsFile {
     pub fn of(ws: &Workspace) -> Self {
         let s = &ws.settings;
+        let plain = ws.has_only_the_default_set();
         let mut profiles = ws
             .profiles
             .iter()
@@ -110,10 +156,12 @@ impl SettingsFile {
             .map(|c| FileColumn {
                 profile: c.profile.clone(),
                 home: c.home.clone(),
+                start_url: c.start_url.clone(),
                 width_px: c.width_px,
                 zoom_percent: c.zoom_percent,
                 auto_refresh_secs: c.auto_refresh_secs,
                 notify: c.notify,
+                set: (!plain).then(|| c.set.clone()),
             })
             .collect();
         put_back(
@@ -123,12 +171,24 @@ impl SettingsFile {
         Self {
             profiles,
             columns,
+            sets: ws
+                .sets
+                .iter()
+                .filter(|_| !plain)
+                .map(|s| FileSet {
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                })
+                .collect(),
             settings: FileSettings {
                 windows_save_root: (!s.save_root.trim().is_empty()).then(|| s.save_root.clone()),
+                windows_close_to_tray: Some(s.close_to_tray),
                 filename_template: s.filename_template.clone(),
                 suspend_after_secs: s.suspend_after_secs,
                 discard_after_secs: s.discard_after_secs,
                 theme: s.theme,
+                quiet_hours: Some(s.quiet_hours),
+                language: Some(s.language),
             },
         }
     }
@@ -175,10 +235,12 @@ fn kept_column(k: &KeptItem) -> FileColumn {
     FileColumn {
         profile: ProfileId(k.text("profile").into()),
         home: Some(k.text("home").to_string()).filter(|h| !h.is_empty()),
+        start_url: Some(k.text("start_url").to_string()).filter(|u| !u.is_empty()),
         width_px: number("width_px").unwrap_or(COLUMN_WIDTH_DEFAULT),
         zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
         auto_refresh_secs: number("auto_refresh_secs"),
         notify: k.json.get("notify") == Some(&true.into()),
+        set: Some(SetId(k.text("set").into())).filter(|s| !s.0.is_empty()),
     }
 }
 
@@ -205,6 +267,29 @@ mod tests {
         let file = SettingsFile::parse(text).map_err(|e| e.to_string())?;
         ws.apply(WorkspaceCommand::Import { file })
             .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn settings_added_later_move_too_and_old_files_do_not_change_them() {
+        let mut from = base();
+        from.settings.close_to_tray = true;
+        from.settings.quiet_hours.on = true;
+        from.settings.quiet_hours.end_mins = 480;
+        from.settings.language = Language::En;
+        let mut to = Workspace::default();
+        let file = SettingsFile::of(&from);
+        to.apply(WorkspaceCommand::Import { file: file.clone() })
+            .unwrap();
+        let imported = to.settings.clone();
+        assert!(imported.close_to_tray);
+        assert_eq!(imported.quiet_hours, from.settings.quiet_hours);
+        assert_eq!(imported.language, Language::En);
+        let mut old = file;
+        old.settings.windows_close_to_tray = None;
+        old.settings.quiet_hours = None;
+        old.settings.language = None;
+        to.apply(WorkspaceCommand::Import { file: old }).unwrap();
+        assert_eq!(to.settings, imported);
     }
 
     #[test]
@@ -236,7 +321,9 @@ mod tests {
             if let Some(root) = c.get("windows_save_root") {
                 expected["settings"]["save_root"] = root.clone();
             }
-            assert_eq!(to_json(&ws).unwrap(), expected, "{name}");
+            let mut got = to_json(&ws).unwrap();
+            got.as_object_mut().unwrap().remove("column_seq"); // Windows だけが持つ
+            assert_eq!(got, expected, "{name}");
         }
     }
 
@@ -282,6 +369,25 @@ mod tests {
             .iter()
             .any(|c| matches!(c, Change::ProfileRemoved { .. })));
         assert_eq!(ws.profiles, base().profiles);
+    }
+
+    #[test]
+    fn sets_move_to_another_device() {
+        let ws = from_json(fixture("column-sets.json")["saved"].clone()).unwrap();
+        let json = String::from_utf8(SettingsFile::of(&ws).to_json().unwrap()).unwrap();
+        let mut other = Workspace::default();
+        import(&mut other, &json).unwrap();
+        let layout = |ws: &Workspace| -> Vec<(String, Vec<SiteId>)> {
+            ws.sets
+                .iter()
+                .map(|s| {
+                    let mine = ws.columns.iter().filter(|c| c.set == s.id);
+                    (s.name.clone(), mine.map(|c| c.site).collect())
+                })
+                .collect()
+        };
+        assert_eq!(layout(&other), layout(&ws));
+        assert_eq!(other.kept.columns[0].text("set"), "s2");
     }
 
     #[test]

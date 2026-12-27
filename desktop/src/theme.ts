@@ -1,4 +1,6 @@
 import tokens from "../../design/tokens.json";
+import type { SiteId } from "./bindings/SiteId";
+import { tr } from "./lang";
 
 type Themed = { light: string; dark: string };
 
@@ -54,6 +56,4 @@ export function applyTheme(theme: "light" | "dark" | "system"): void {
   else root.dataset.theme = theme;
 }
 
-export const SITE_NAME = Object.fromEntries(
-  Object.entries(tokens.site).map(([id, s]) => [id, s.name]),
-) as Record<string, string>;
+export const siteName = (site: SiteId): string => tr(tokens.site[site].name, tokens.site[site].name_en);

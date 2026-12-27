@@ -27,6 +27,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
+import app.snacchi.tr
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 
@@ -37,6 +38,9 @@ interface HostEvents {
 
     /** いま使っているカラムか */
     fun inUse(column: Column): Boolean
+
+    /** 画面に出しているセットのカラムか */
+    fun inCurrentSet(column: Column): Boolean
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
     fun newItems(column: Column, count: Int)
@@ -66,7 +70,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** WebView を作ったときの画面。パスワードの入力補助は、作ったときの画面とだけつながる */
     private var builtFor: Context? = null
     private var zoom: PageZoom? = null
-    private val scheduler = Scheduler(clears = column.site.countsOwnUnread)
+    private val scheduler = Scheduler(clears = column.site.countsOwnUnread, phase = Scheduler.nextPhase())
     private var hiddenSince: Long? = SystemClock.elapsedRealtime()
     private var paused = false
     private val cover = ReloadCover { events.screen() as? Activity }
@@ -74,10 +78,16 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private val reconnect = Reconnect()
     private val retry = Runnable { web?.reload() }
 
+    /**
+     * アプリが表にある間、見えていなくても動かし続けるか。通知するカラムは、別のセットを出していても続ける。
+     * 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
+     */
+    private val keepsRunning: Boolean get() = column.notifies || (column.pinned && events.inCurrentSet(column))
+
     fun update(column: Column) {
         this.column = column
         zoom?.set(column.zoomPercent)
-        if (column.pinned) open()
+        if (keepsRunning) open()
     }
 
     /** 見えているかどうか。見えたら、破棄していても開き直す */
@@ -105,12 +115,19 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     fun navigate(url: String) {
         state.error = null
         stopReconnecting()
-        web?.loadUrl(url) ?: open()
+        web?.loadUrl(url) ?: create(url)
     }
 
     /** 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む */
     fun checkDraft(done: (Boolean) -> Unit) {
         web?.evaluateJavascript(Adapter.HAS_DRAFT) { done(it == "true") } ?: done(false)
+    }
+
+    /** いま出しているリストを調べる。メニューを開いたときに呼ぶ */
+    fun findHomeList() {
+        state.homeList = null
+        val w = web ?: return
+        w.evaluateJavascript(Adapter.HOME_LIST) { if (w === web) state.homeList = Adapter.parseHomeList(it) }
     }
 
     fun reload() {
@@ -145,26 +162,35 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** 5 秒ごと。自動更新、新着の確認、休止と破棄 */
     fun tick(now: Long, foreground: Boolean, suspendAfterSecs: Int, discardAfterSecs: Int) {
         val hidden = hiddenSince?.let { (now - it) / 1000 } ?: 0
-        if (column.notifies || (column.pinned && foreground)) {
+        if (column.notifies || (keepsRunning && foreground)) {
             open()
             resume()
         } else {
             if (!column.site.countsOwnUnread) state.newItems = 0
-            if (web != null && hidden >= discardAfterSecs) destroy() else if (hidden >= suspendAfterSecs) pause()
+            if (hidden >= suspendAfterSecs) pause()
+            if (web != null && hidden >= discardAfterSecs) discard()
         }
         val w = web ?: return
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
-        val ready = !state.loading && state.error == null && !state.reconnecting && !paused
+        val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
         val away = column.notifies && hidden >= suspendAfterSecs
-        if (away && ready && w.canGoBack() && isPostPage(state.url)) {
+        // 投稿のページを最初に開くページに選んでいれば、戻る先の一覧がない
+        if (away && ready && isPostPage(state.url) && !isPostPage(column.homeUrl)) {
             backToFeed(w)
             return
         }
-        when (scheduler.due(column.autoRefreshSecs, column.notifies, ready, now)) {
+        val due = if (foreground) scheduler.due(column.autoRefreshSecs, column.notifies, ready, now) else scheduler.due(column.autoRefreshSecs, column.notifies, ready, now, Scheduler.CATCH_UP_ASLEEP_MS)
+        when (due) {
             Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
             null -> Unit
         }
+    }
+
+    /** 長く見ていないので閉じる。書きかけの文があれば、休止したまま残す */
+    private fun discard() {
+        val w = web ?: return
+        checkDraft { draft -> if (!draft && w === web && hiddenSince != null) destroy() }
     }
 
     /** 新着を数え直す。バッジが出ている間は 1 秒ごとに呼ばれ、触ったらすぐに消える */
@@ -186,8 +212,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (!column.notifies) pause()
     }
 
-    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない */
-    private fun backToFeed(w: WebView) = checkDraft { draft -> if (!draft && w === web && hiddenSince != null) w.goBack() }
+    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない。リンクから投稿を直接開いたときは、戻る履歴がない */
+    private fun backToFeed(w: WebView) = checkDraft { draft ->
+        if (draft || w !== web || hiddenSince == null) return@checkDraft
+        if (w.canGoBack()) w.goBack() else w.loadUrl(column.homeUrl)
+    }
 
     /** `away`：しばらく見ていない。読んでいる途中でも、書きかけの文がなければ読み込み直す */
     private fun refresh(w: WebView, away: Boolean) {
@@ -235,7 +264,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun create() {
+    private fun create(url: String = column.url) {
         builtFor = events.screen()
         val ctx = MutableContextWrapper(builtFor ?: app).also { context = it }
         val w = SiteWebView(ctx)
@@ -262,7 +291,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         paused = false
         state.generation++
         state.error = null
-        w.loadUrl(column.url)
+        w.loadUrl(url)
     }
 
     private fun longPressed(w: SiteWebView): Boolean {
@@ -280,7 +309,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         try {
             app.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            state.notice = Notice("開けるアプリがありません", failed = true)
+            state.notice = Notice(tr("開けるアプリがありません", "No app can open this"), failed = true)
         }
     }
 
@@ -425,7 +454,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             destroy()
-            if (hiddenSince == null || column.pinned) state.error = "ページが止まりました"
+            if (hiddenSince == null || keepsRunning) state.error = tr("ページが停止しました", "The page stopped working")
             return true
         }
     }

@@ -1,5 +1,6 @@
 package app.snacchi.media
 
+import app.snacchi.tr
 import app.snacchi.workspace.SiteId
 
 /** ファイル名の組み立て。決まりは `desktop/src-tauri/src/media/filename.rs` と同じ（`adapters/fixtures/filename-cases.json` で突き合わせる） */
@@ -32,10 +33,10 @@ fun renderFilename(template: String, vars: FilenameVars): String {
     var i = 0
     while (i < template.length) {
         when (val c = template[i]) {
-            '}' -> throw TemplateException("stray_brace", "対応する { のない } があります")
+            '}' -> throw TemplateException("stray_brace", tr("対応する { のない } があります", "} has no matching {"))
             '{' -> {
                 val end = template.indexOf('}', i)
-                if (end < 0) throw TemplateException("unclosed", "{ が閉じられていません")
+                if (end < 0) throw TemplateException("unclosed", tr("{ が閉じられていません", "{ is never closed"))
                 segments.last().append(sanitize(value(template.substring(i + 1, end), vars)))
                 i = end
             }
@@ -46,9 +47,9 @@ fun renderFilename(template: String, vars: FilenameVars): String {
     }
     val out = segments.mapIndexed { at, s ->
         finish(s.toString()) ?: throw if (at == segments.lastIndex) {
-            TemplateException("empty", "ファイル名が空になります")
+            TemplateException("empty", tr("ファイル名が空になります", "the file name would be empty"))
         } else {
-            TemplateException("bad_folder", "フォルダ名が空になります（先頭の / や //、. や .. は使えません）")
+            TemplateException("bad_folder", tr("フォルダ名が空になります（先頭の / や //、. や .. は使えません）", "a folder name would be empty (a leading /, //, . and .. aren’t allowed)"))
         }
     }
     val ext = vars.ext.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
@@ -62,7 +63,7 @@ private fun value(name: String, v: FilenameVars): String = when (name) {
     "mediaId" -> v.mediaId ?: "${v.postId}_${v.n}"
     "n" -> v.n.toString()
     "date" -> v.date
-    else -> throw TemplateException("unknown_variable", "知らない変数 {$name} です")
+    else -> throw TemplateException("unknown_variable", tr("不明な変数 {$name} です", "unknown variable {$name}"))
 }
 
 private fun sanitize(s: String): String = buildString { s.forEach { append(if (it.isISOControl() || it in FORBIDDEN) '_' else it) } }

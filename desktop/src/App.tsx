@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { PickedSettings } from "./bindings/PickedSettings";
 import type { SettingsFile } from "./bindings/SettingsFile";
+import type { Shortcut } from "./bindings/Shortcut";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
@@ -10,14 +12,26 @@ import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
 import { Columns } from "./components/Columns";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EmptyState } from "./components/EmptyState";
+import { ReuseColumnsDialog } from "./components/ReuseColumnsDialog";
+import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
+import { reusable } from "./columnView";
 import { getBackend } from "./ipc";
+import { plural, tr } from "./lang";
+import { useOverlay } from "./state/useOverlay";
 import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
-/** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; site: SiteId; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "import"; picked: PickedSettings } | null;
+/** `url` があれば、カラムを足したあとにそれを開く。`set` は足す先で、なければ今のセット */
+type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string; reason: string | null } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
+
+function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): string {
+  return tr(
+    `今の ${closes} カラム${hidden ? `（このバージョンでは開けない ${hidden} カラムを含む）` : ""}を閉じて、ファイルの ${opens} カラムを開きます。入力中の文章があれば消えます。`,
+    `This closes your ${plural(closes, "column")}${hidden ? ` (including ${hidden} this version can’t open)` : ""} and opens ${opens} from the file. Any unsent text will be lost.`,
+  );
+}
 
 export function App() {
   const shell = useShell();
@@ -27,6 +41,8 @@ export function App() {
   const [closedUpdate, setClosedUpdate] = useState<UpdateState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scroller = useRef<HTMLElement | null>(null);
+  // 2 つの画面を行き来する間に、サイトのページが一瞬出ないようにする
+  useOverlay(dialog?.kind === "add" || dialog?.kind === "reuse");
 
   // 枠の UI を押したら、最小化から戻したときにサイトへ入力先を戻さない（Rust が最後のサイトの入力先を覚えているため）
   useEffect(() => {
@@ -44,27 +60,55 @@ export function App() {
     void getBackend().then((b) => b.postponeUpdate());
   };
   const updateDialog = dialog === null && update !== closedUpdate ? update : null;
+  const updateDialogOpen = updateDialog?.type === "draft" || updateDialog?.type === "failed" || (updateDialog?.type === "available" && updateDialog.ask);
 
   const theme = workspace?.settings.theme ?? "system";
   useEffect(() => applyTheme(theme), [theme]);
 
+  const current = workspace?.current_set;
+  const columnsShown = !settingsOpen && !!workspace?.columns.some((c) => c.set === current);
+  /** 別のセットを見ている間の、横スクロールの位置 */
+  const scrolled = useRef<Record<string, number>>({});
+  const switchSet = useCallback((id: string) => {
+    void apply({ type: "switch_set", id });
+  }, [apply]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!current || !el || !columnsShown) return;
+    el.scrollTo({ left: scrolled.current[current] ?? 0 });
+    // 切り替えは Rust からも起きるので、動かすたびに覚えておく
+    const keep = () => { scrolled.current[current] = el.scrollLeft; };
+    el.addEventListener("scroll", keep, { passive: true });
+    return () => el.removeEventListener("scroll", keep);
+  }, [current, columnsShown]);
+
+  /** 見せるカラム。別のセットにあれば切り替え、描かれてからスクロールする */
+  const [target, setTarget] = useState<string | null>(null);
   const jump = useCallback((id: string) => {
     setSettingsOpen(false);
-    requestAnimationFrame(() =>
-      scroller.current?.querySelector(`[data-column-body="${CSS.escape(id)}"]`)?.closest(".column")?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }),
-    );
+    setTarget(id);
   }, []);
+  const targetSet = target === null ? undefined : workspace?.columns.find((c) => c.id === target)?.set;
+  useEffect(() => {
+    if (target === null) return;
+    if (!targetSet) return setTarget(null); // もう閉じたカラム
+    if (targetSet !== current) return switchSet(targetSet);
+    scroller.current?.querySelector(`[data-column-body="${CSS.escape(target)}"]`)?.closest(".column")?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+    setTarget(null);
+  }, [target, targetSet, current, switchSet]);
 
   const open = useCallback(({ column, url }: ConfirmOpen) => {
     setDialog(null);
     void getBackend().then((b) => b.navigate(column, { type: "open", url }));
     jump(column);
   }, [jump]);
-  const openCopied = useCallback(async () => {
-    const r = await (await getBackend()).openCopiedUrl();
+  const openFound = useCallback((r: CopiedUrl) => {
     if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
-    if (r.type === "choose") setDialog({ kind: "choose", site: r.site, url: r.url });
+    if (r.type === "choose") setDialog({ kind: "choose", columns: r.columns, url: r.url, reason: r.reason });
   }, []);
+  /** 起動のときに渡された URL が、まだあるかもしれない */
+  const [launched, setLaunched] = useState(false);
+  const openCopied = async () => openFound(await (await getBackend()).openCopiedUrl());
   const choose = useCallback((column: string, url: string) => {
     setDialog(null);
     void getBackend().then((b) => b.openUrl(column, url));
@@ -82,30 +126,106 @@ export function App() {
     else await importFile(picked.file);
   };
 
+  /** セットごとの、選んだカラム。まだなければ先頭を選んだことにする */
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const columnsIn = (set: string | undefined) => workspace?.columns.filter((c) => c.set === set) ?? [];
+  const activeIn = (set: string | undefined) => {
+    const all = columnsIn(set);
+    return (all.find((c) => c.id === picked[set ?? ""]) ?? all[0])?.id;
+  };
+  const active = activeIn(current);
+  const activate = (id: string) => {
+    const set = workspace?.columns.find((c) => c.id === id)?.set;
+    if (set) setPicked((p) => (p[set] === id ? p : { ...p, [set]: id }));
+  };
+  const goTo = (id: string) => {
+    activate(id);
+    jump(id);
+    void getBackend().then((b) => b.focusColumn(id));
+  };
+  const focusShell = () => void getBackend().then((b) => b.focusShell());
+
+  const onShortcut = (s: Shortcut) => {
+    if (dialog !== null || updateDialogOpen || !workspace) return;
+    const columns = columnsIn(current);
+    const step = (by: number) => {
+      const next = columns[(columns.findIndex((c) => c.id === active) + by + columns.length) % columns.length];
+      if (next) goTo(next.id);
+    };
+    switch (s.type) {
+      case "column": {
+        const c = columns[s.number - 1];
+        return c && goTo(c.id);
+      }
+      case "next_column": return step(1);
+      case "previous_column": return step(-1);
+      case "reload":
+        if (!active || settingsOpen) return;
+        jump(active); // 画面の外なら、何を再読み込みしたか分かるように見せる
+        void getBackend().then((b) => b.reloadColumn(active));
+        return;
+      case "add_column":
+        focusShell();
+        return setDialog({ kind: "add" });
+      case "next_set":
+      case "previous_set": {
+        const { sets } = workspace;
+        const by = s.type === "next_set" ? 1 : -1;
+        const set = sets[(sets.findIndex((x) => x.id === current) + by + sets.length) % sets.length]?.id;
+        if (!set || set === current) return;
+        const to = activeIn(set);
+        if (to) return goTo(to);
+        setSettingsOpen(false);
+        focusShell();
+        return switchSet(set);
+      }
+      case "settings":
+        if (settingsOpen && active) return goTo(active);
+        focusShell();
+        return setSettingsOpen(!settingsOpen);
+    }
+  };
+  const handlers = useRef({ onShortcut, activate, goTo });
+  useEffect(() => { handlers.current = { onShortcut, activate, goTo }; });
+
   // 通知が押されたら、そのカラムまでスクロールする（ウィンドウを前に出すのは Rust）
   useEffect(() => {
     let off: (() => void) | undefined;
     let disposed = false;
     void getBackend()
-      .then((b) => Promise.all([b.listen("focus_column", jump), b.listen("confirm_open", (target) => setDialog({ kind: "open", target }))]))
+      .then((b) => Promise.all([b.listen("focus_column", (id) => handlers.current.goTo(id)), b.listen("confirm_open", (target) => setDialog({ kind: "open", target })), b.listen("confirm_reload", (column) => { void b.focusShell(); setDialog({ kind: "reload", column }); }), b.listen("shortcut", (s) => handlers.current.onShortcut(s)), b.listen("column_focused", (id) => handlers.current.activate(id)), b.listen("launch_url", () => setLaunched(true))]))
       .then((all) => {
         const u = () => all.forEach((f) => f());
-        if (disposed) u();
-        else off = u;
+        if (disposed) return u();
+        off = u;
+        setLaunched(true); // 聞き始める前に渡されたもの
       });
     return () => {
       disposed = true;
       off?.();
     };
-  }, [jump]);
+  }, []);
 
-  const add = useCallback(async (choice: AddColumnChoice, url?: string, urlSite?: SiteId) => {
+  // 1 つずつ開く。確かめているダイアログがあれば、閉じるまで待つ
+  const ready = workspace !== null;
+  useEffect(() => {
+    if (!launched || !ready || dialog !== null) return;
+    setLaunched(false);
+    void (async () => {
+      const r = await (await getBackend()).takeLaunchUrl();
+      if (!r) return;
+      openFound(r);
+      setLaunched(true);
+    })();
+  }, [launched, ready, dialog, openFound]);
+
+  const add = useCallback(async (choice: AddColumnChoice, { url, site: urlSite, set }: { url?: string; site?: SiteId; set?: string }) => {
     setDialog(null);
     const had = new Set(workspace?.columns.map((c) => c.id));
     // 途中で別のサイトを選び直したら、その URL は開かない
     const addColumn = async (profile: string) => {
       const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
-      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile } : { type: "add_column", site: choice.site, profile });
+      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile, set } : { type: "add_column", site: choice.site, profile, set });
       const column = (await added).columns.find((c) => !had.has(c.id));
       if (column && url && choice.site === urlSite) open({ column: column.id, url });
     };
@@ -119,7 +239,9 @@ export function App() {
   }, [apply, nextWorkspace, workspace, open]);
 
   if (!workspace) return <div className="app" aria-busy="true" />;
-  const columns = workspace.columns;
+  const columns = workspace.columns.filter((c) => c.set === workspace.current_set);
+  /** 選べるものがあるときだけ、登録済みから選ぶ画面を開ける */
+  const reuse = (set: string = workspace.current_set) => (reusable(workspace, set).length > 0 ? () => setDialog({ kind: "reuse", set }) : undefined);
   const suspended = columns.filter((c) => statuses[c.id]?.lifecycle !== "live" && statuses[c.id] !== undefined).length;
 
   return (
@@ -130,15 +252,16 @@ export function App() {
         statuses={statuses}
         settingsOpen={settingsOpen}
         update={update}
-        onJump={jump}
+        onJump={(id) => { activate(id); jump(id); }}
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
         onSettings={() => setSettingsOpen((o) => !o)}
       />
       <div className="main">
-        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
-        <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} />
-        {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
+        {!settingsOpen && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
+        {settingsOpen && <SettingsView workspace={workspace} statuses={statuses} update={update} onAddTo={(set) => (reuse(set) ?? (() => setDialog({ kind: "add", set })))()} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
+        <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} active={active} onActivate={activate} />
+        {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} onReuse={reuse()} />}
         {(settingsOpen || columns.length === 0) && shell.globalNotice && (
           <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
         )}
@@ -148,30 +271,42 @@ export function App() {
       </div>
       {dialog?.kind === "add" && (
         <AddColumnDialog
-          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
-          onSupported={(site, url) => setDialog({ kind: "add", site, url })} onClose={() => setDialog(null)}
+          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog)}
+          onSupported={(site, url) => setDialog({ kind: "add", site, url, set: dialog.set })} onReuse={dialog.url ? undefined : reuse(dialog.set)} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "reuse" && (
+        <ReuseColumnsDialog
+          workspace={workspace} statuses={statuses} set={dialog.set} onNew={() => setDialog({ kind: "add", set: dialog.set })} onClose={() => setDialog(null)}
+          onSubmit={(cmds) => { setDialog(null); void (async () => { for (const c of cmds) await apply(c); })(); }}
         />
       )}
       {dialog?.kind === "choose" && (
-        <ChooseColumnDialog columns={columns.filter((c) => c.site === dialog.site)} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
+        <ChooseColumnDialog reason={dialog.reason} columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
-        <ConfirmDialog title="書きかけの文があります" text="別のページを開くと消えます。" action="開く" onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+        <ConfirmDialog title={tr("入力中の文章があります", "You have unsent text")} text={tr("別のページを開くと消えます。", "Opening another page will discard it.")} action={tr("開く", "Open")} onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "reload" && (
+        <ConfirmDialog
+          title={tr("入力中の文章があります", "You have unsent text")} text={tr("再読み込みすると消えます。", "Reloading will discard it.")} action={tr("再読み込み", "Reload")} onClose={() => { setDialog(null); goTo(dialog.column); }}
+          onConfirm={() => { setDialog(null); goTo(dialog.column); void getBackend().then((b) => b.navigate(dialog.column, { type: "reload" })); }}
+        />
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog
-          title="カラムと設定を入れ替えますか？" text={`今の ${dialog.picked.closes} カラム${dialog.picked.closes_hidden ? `（この版では開けない ${dialog.picked.closes_hidden} カラムを含む）` : ""}を閉じて、ファイルの ${dialog.picked.opens} カラムを開きます。書きかけの文があれば消えます。`} action="入れ替える"
+          title={tr("カラムと設定を入れ替えますか？", "Replace your columns and settings?")} text={importText(dialog.picked)} action={tr("入れ替える", "Replace")}
           onConfirm={() => void importFile(dialog.picked.file)} onClose={() => setDialog(null)}
         />
       )}
       {updateDialog?.type === "available" && updateDialog.ask && (
-        <ConfirmDialog title={`新しい版 ${updateDialog.version}`} text="更新すると、アプリを開き直します。" action="更新する" later={{ label: "あとで", onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr(`新しいバージョン ${updateDialog.version}`, `Version ${updateDialog.version} is available`)} text={tr("更新すると、アプリが再起動します。", "The app will restart to finish updating.")} action={tr("更新する", "Update")} later={{ label: tr("あとで", "Later"), onClick: postponeUpdate }} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "draft" && (
-        <ConfirmDialog title="書きかけの文があります" text="更新すると消えます。" action="更新" onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr("入力中の文章があります", "You have unsent text")} text={tr("更新すると消えます。", "Updating will discard it.")} action={tr("更新", "Update")} onConfirm={() => startUpdate(true)} onClose={() => setClosedUpdate(update)} />
       )}
       {updateDialog?.type === "failed" && (
-        <ConfirmDialog title="更新できませんでした" text={updateDialog.message} action="もう一度" onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
+        <ConfirmDialog title={tr("更新できませんでした", "Couldn’t update")} text={updateDialog.message} action={tr("再試行", "Try again")} onConfirm={() => startUpdate(false)} onClose={() => setClosedUpdate(update)} />
       )}
     </div>
   );

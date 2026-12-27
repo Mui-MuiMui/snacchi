@@ -12,6 +12,8 @@ import app.snacchi.site.WebAddress
 import app.snacchi.update.Release
 import app.snacchi.update.Version
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.QuietHours
+import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
@@ -19,11 +21,13 @@ import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.WorkspaceJson
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.checked
+import app.snacchi.workspace.startPage
 import app.snacchi.workspace.toFile
 import app.snacchi.workspace.workspaceFrom
 import java.io.File
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,6 +84,29 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun siteRules() {
+        fun JsonObject.list(key: String) = this[key]!!.jsonArray.map { it.text }
+        val sites = read("sites.json").jsonArray.map { it.jsonObject }
+        assertEquals(SiteId.entries.map { it.id }, sites.map { it["site"]!!.text })
+        for (c in sites) {
+            val s = site(c["site"]!!.text)
+            assertEquals(s.id, c["home"]!!.jsonPrimitive.contentOrNull, s.home)
+            assertEquals(s.id, c.list("navigation_hosts"), s.navigationHosts)
+            assertEquals(s.id, c.list("outside_hosts"), s.outsideHosts)
+            assertEquals(s.id, c.list("login_entrances"), s.loginEntrances.map { it.host + it.pathPrefix })
+            assertEquals(s.id, c.list("post_hosts"), listOf(s.postHost).filter { it.isNotEmpty() })
+            assertEquals(s.id, c.list("media_hosts"), s.mediaHosts)
+            assertEquals(s.id, c.list("media_redirect_hosts"), s.mediaRedirectHosts)
+        }
+    }
+
+    @Test fun startPages() {
+        for (c in read("start-pages.json").jsonArray.map { it.jsonObject }) {
+            val got = runCatching { startPage(site(c["site"]!!.text), c["url"]!!.text) }.getOrNull()
+            assertEquals(c["name"]!!.text, c["saved"]!!.jsonPrimitive.contentOrNull, got)
+        }
+    }
+
     @Test fun webAddresses() {
         for (c in read("web-addresses.json").jsonArray.map { it.jsonObject }) {
             val got = when (val a = WebAddress.parse(c["text"]!!.text)) {
@@ -110,15 +137,16 @@ class SharedFixturesTest {
         assertEquals(sample, WorkspaceJson.encodeToJsonElement(Workspace.serializer(), ws))
     }
 
-    @Test fun exportsTheSharedSampleWithoutTheWindowsFolder() {
+    @Test fun exportsTheSharedSampleWithoutTheWindowsSettings() {
         val ws = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), read("ipc/workspace.json"))
         val windows = read("settings-file/windows.json").jsonObject
-        val settings = JsonObject(windows["settings"]!!.jsonObject - "windows_save_root")
+        val settings = JsonObject(windows["settings"]!!.jsonObject.filterKeys { !it.startsWith("windows_") })
         assertEquals(JsonObject(windows + ("settings" to settings)), Json.parseToJsonElement(SettingsFile.of(ws).toJson()))
     }
 
     @Test fun settingsFileImports() {
-        val sample = read("ipc/workspace.json")
+        // Windows 版だけの項目は、Android の保存ファイルにはない
+        val sample = read("ipc/workspace.json").jsonObject.let { JsonObject(it + ("settings" to JsonObject(it["settings"]!!.jsonObject - "close_to_tray"))) }
         for (c in read("settings-file/import-cases.json").jsonArray.map { it.jsonObject }) {
             val base = workspaceFrom(c["base"] ?: sample)
             val got = runCatching { base.apply(Command.Import(SettingsFile.parse(c["input"].toString()))) }
@@ -142,6 +170,37 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun setsSurviveARoundTrip() {
+        val saved = read("column-sets.json").jsonObject["saved"]!!
+        assertEquals(saved, workspaceFrom(saved).toFile())
+    }
+
+    /** `saved_by_0_3_0` は、0.3.0 のコードで `saved` を読み、`commands_in_0_3_0` を適用して保存したもの */
+    @Test fun setsSurviveAVisitTo030() {
+        val f = read("column-sets.json").jsonObject
+        val ws = workspaceFrom(f["saved_by_0_3_0"]!!)
+        assertEquals(f["sets_after"]!!.jsonObject.mapValues { it.value.text }, ws.columns.associate { it.id to it.set })
+        assertEquals(f["saved"]!!.jsonObject["sets"], ws.toFile()["sets"])
+        assertEquals("s2", ws.kept.columns.single().text("set"))
+    }
+
+    @Test fun aFileFromBeforeSetsIsWrittenBackUnchanged() {
+        val saved = read("column-sets.json").jsonObject["saved"]!!.jsonObject
+        val columns = JsonArray(saved["columns"]!!.jsonArray.map { JsonObject(it.jsonObject - "set") })
+        val old = JsonObject(saved - "sets" - "current_set" + ("columns" to columns))
+        val ws = workspaceFrom(old)
+        assertEquals(ws.columns, ws.shown)
+        assertEquals(old, ws.toFile())
+    }
+
+    @Test fun setsMoveToAnotherDevice() {
+        val ws = workspaceFrom(read("column-sets.json").jsonObject["saved"]!!)
+        val other = Workspace().apply(Command.Import(SettingsFile.parse(SettingsFile.of(ws).toJson())))
+        fun layout(w: Workspace) = w.sets.map { s -> s.name to w.columns.filter { it.set == s.id }.map { it.site } }
+        assertEquals(layout(ws), layout(other))
+        assertEquals("s2", other.kept.columns.single().text("set"))
+    }
+
     @Test fun columnsOfUnknownSitesAreExportedToo() {
         val ws = workspaceFrom(read("newer-workspace.json").jsonArray[0].jsonObject["input"]!!)
         val other = Workspace().apply(Command.Import(SettingsFile.parse(SettingsFile.of(ws).toJson())))
@@ -153,6 +212,28 @@ class SharedFixturesTest {
         for (text in listOf("", "{ not", "[]", "\"a\"", "{\"format\":[]}")) {
             assertTrue(text, runCatching { SettingsFile.parse(text) }.exceptionOrNull() is WorkspaceException)
         }
+    }
+
+    @Test fun quietHours() {
+        for (c in read("quiet-hours.json").jsonArray.map { it.jsonObject }) {
+            val hours = QuietHours(true, c["start_mins"]!!.jsonPrimitive.int, c["end_mins"]!!.jsonPrimitive.int)
+            for ((key, expected) in listOf("inside" to true, "outside" to false)) {
+                for (now in c[key]!!.jsonArray.map { it.jsonPrimitive.int }) {
+                    assertEquals("${c["name"]!!.text} $now", expected, hours.contains(now))
+                    assertFalse(hours.copy(on = false).contains(now))
+                }
+            }
+        }
+    }
+
+    @Test fun quietHoursAreSavedWhenUsedAndMoveToAnotherDevice() {
+        val used = Workspace(settings = Settings(quietHours = QuietHours(true, 1320, 360)))
+        assertFalse("quiet_hours" in Workspace().toFile()["settings"]!!.jsonObject)
+        assertEquals(used.settings, workspaceFrom(used.toFile()).settings)
+        val file = SettingsFile.of(used)
+        assertEquals(used.settings.quietHours, Workspace().apply(Command.Import(file)).settings.quietHours)
+        val old = file.copy(settings = file.settings.copy(quietHours = null))
+        assertEquals(used.settings.quietHours, used.apply(Command.Import(old)).settings.quietHours)
     }
 
     @Test fun commandsRoundTrip() {

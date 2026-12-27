@@ -5,16 +5,36 @@
 //! - 新着確認：自動更新か通知がオンのカラムで、一定間隔でアダプタの `newItems()` を呼ぶ
 //! - 通知：新着の数が前回より増えたときだけ（初回の読み取りは基準にするだけ）
 
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
-use crate::workspace::{Column, SiteId};
+use crate::workspace::{Column, ColumnId, ProfileId, SiteId};
+
+/// 更新の番をこれだけ見ていなければ、止まっていたとみなす（ほかのセットを出していた、PC が眠っていたなど）
+const PAUSED: Duration = Duration::from_secs(30);
+/// 止まっている間に番が過ぎたカラムを、動き出してからこの時間の中に散らす
+const CATCH_UP_MS: u32 = 60_000;
+
+/// カラムごとの更新のズレ（間隔に対する千分率）。起動するたびに乱数で決めた所から、黄金比で進める。
+/// 1 つずつ乱数にすると、たまたま重なったカラムが、間隔が同じなのでずっと重なり続ける
+fn next_phase() -> u32 {
+    static START: LazyLock<u32> =
+        LazyLock::new(|| (RandomState::new().build_hasher().finish() % 1000) as u32);
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let n = COUNT.fetch_add(1, Ordering::Relaxed) % 1000;
+    (*START + n * 618) % 1000
+}
 
 /// 新着を確かめる間隔
 pub const CHECK_EVERY: Duration = Duration::from_secs(10);
 
-/// 自動更新か通知がオンのカラム。動かし続けるので、休止も破棄もしない（`lifecycle::step` の `pinned`）
-pub fn pinned(c: &Column) -> bool {
-    c.auto_refresh_secs.is_some() || c.notify
+/// 動かし続けるので、休止も破棄もしないカラム（`lifecycle::step` の `pinned`）。
+/// 通知がオンのカラムは、別のセットを出していても続ける。気づかないうちに通知が止まらないように。
+/// 自動更新だけのカラムは、別のセットを出している間と、ウィンドウを閉じている間は止める。誰も見ていないページのために通信しない
+pub fn pinned(c: &Column, in_open_set: bool) -> bool {
+    c.notify || (c.auto_refresh_secs.is_some() && in_open_set)
 }
 
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
@@ -22,7 +42,14 @@ pub fn pinned(c: &Column) -> bool {
 pub struct Timer {
     /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数え、最初からある分も知らせる
     unread: bool,
+    /// 更新のズレ（千分率）。`next_phase` で決め、カラムがある間は変えない
+    phase: u32,
+    /// 前に更新を試した時刻
     last_refresh: Option<Instant>,
+    /// 次に更新する時刻と、それを決めたときの間隔（秒）
+    next_refresh: Option<(u32, Instant)>,
+    /// 前に、更新できる状態で呼ばれた時刻
+    last_ready: Option<Instant>,
     last_check: Option<Instant>,
     /// 更新の番だったが、読んでいる途中などで見送った。次の呼び出しでまた試す
     postponed: bool,
@@ -36,6 +63,7 @@ impl Timer {
     pub fn for_site(site: SiteId) -> Self {
         Self {
             unread: site.counts_own_unread(),
+            phase: next_phase(),
             ..Self::default()
         }
     }
@@ -69,27 +97,48 @@ pub fn due(
     now: Instant,
 ) -> Vec<Action> {
     if auto_refresh_secs.is_none() && !notify && !t.unread {
-        *t = Timer::default(); // オフにしたら、次にオンにしたときは基準から取り直す
+        // オフにしたら、次にオンにしたときは基準から取り直す
+        *t = Timer {
+            phase: t.phase,
+            ..Timer::default()
+        };
         return vec![];
     }
     if !ready {
         return vec![];
     }
-    // オンにして最初に見たときを起点にする（すぐには更新しない）
+    let paused = t
+        .last_ready
+        .replace(now)
+        .is_some_and(|last| now.saturating_duration_since(last) > PAUSED);
     if auto_refresh_secs.is_none() {
-        t.last_refresh = None;
+        t.next_refresh = None;
+        t.postponed = false;
     }
     let last_check = *t.last_check.get_or_insert(now);
 
     let check_due = t.recount || now.saturating_duration_since(last_check) >= CHECK_EVERY;
     if let Some(secs) = auto_refresh_secs {
-        let last_refresh = *t.last_refresh.get_or_insert(now);
-        let due = t.postponed
-            || now.saturating_duration_since(last_refresh) >= Duration::from_secs(secs.into());
+        let shift = |ms: u32| Duration::from_millis(u64::from(ms) * u64::from(t.phase) / 1000);
+        let every = Duration::from_secs(secs.into());
+        // オンにして最初に見たときから、間隔＋ズレのあとに始める。選んだ間隔より早くは更新しない
+        let mut next = match t.next_refresh {
+            Some((of, next)) if of == secs => next,
+            _ => now + every + shift(secs.saturating_mul(1000)),
+        };
+        // 止まっている間に番が過ぎたカラムは、一斉に更新せずに散らす
+        if paused && (t.postponed || next <= now) {
+            next = now + shift(CATCH_UP_MS);
+            t.postponed = false;
+        }
+        t.next_refresh = Some((secs, next));
+        let due = t.postponed || next <= now;
         // 見送りが続いている間は、確認と更新を交互にする。数えられないページでは確認の番が続くので、確認ばかりを先にすると更新が止まる
-        let check_first = t.postponed && check_due && last_check <= last_refresh;
+        let check_first =
+            t.postponed && check_due && t.last_refresh.is_some_and(|last| last_check <= last);
         if due && !check_first {
             t.last_refresh = Some(now);
+            t.next_refresh = Some((secs, now + every));
             t.postponed = false;
             // 確認の番と重なったら更新を先にする。確認は次の呼び出しで行う（更新が短くても確認は止まらない）
             return vec![Action::Refresh];
@@ -162,9 +211,150 @@ pub fn observe(t: &mut Timer, count: u32, notify: bool) -> Observed {
     }
 }
 
+/// サイト自身の未読の数が、同じアカウントのほかのカラムに出るまで待つ時間
+const UNREAD_SETTLES_IN: Duration = Duration::from_secs(5 * 60);
+
+struct Told {
+    column: ColumnId,
+    site: SiteId,
+    profile: ProfileId,
+    url: String,
+    count: u32,
+    at: Instant,
+}
+
+/// カラムごとの、最後に出した通知。同じカラムがいくつかのセットにあるとき、同じ新着を二重に知らせないために見る。
+/// 数えるのはどのカラムも続ける。1 つに任せると、それがログインや通信でつまずいたときに、気づかないうちに通知が止まる
+#[derive(Default)]
+pub struct Announcements(Vec<Told>);
+
+impl Announcements {
+    /// このカラムの新着を通知してよいか。よければ、出したものとして覚える
+    pub fn admit(&mut self, c: &Column, count: u32, now: Instant) -> bool {
+        let told_by_another = self.0.iter().any(|t| {
+            let ago = now.saturating_duration_since(t.at);
+            t.column != c.id
+                && t.site == c.site
+                && t.profile == c.profile
+                && if c.site.counts_own_unread() {
+                    // アカウントに 1 つの数なので、知らせた数より多ければ、別の新着
+                    count <= t.count && ago < UNREAD_SETTLES_IN
+                } else {
+                    // 数は前に見たところからで、カラムごとに違う。次の更新までに数えたものは、同じ新着とみなす。
+                    // 別の新着が混ざっていても、先に知らせたカラムが、次の更新で知らせる
+                    let every = Duration::from_secs(c.auto_refresh_secs.unwrap_or(0).into());
+                    t.url == c.url && ago < every + Duration::from_secs(60)
+                }
+        });
+        if told_by_another {
+            return false;
+        }
+        self.0.retain(|t| t.column != c.id);
+        self.0.push(Told {
+            column: c.id.clone(),
+            site: c.site,
+            profile: c.profile.clone(),
+            url: c.url.clone(),
+            count,
+            at: now,
+        });
+        true
+    }
+}
+
+/// 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う
+fn same_news(a: &Column, b: &Column) -> bool {
+    a.site == b.site && a.profile == b.profile && (a.site.counts_own_unread() || a.url == b.url)
+}
+
+/// 同じ新着を数えるカラムが並んでいれば、はじめの 1 つだけにする
+pub fn once_per_news(news: Vec<(Column, u32)>) -> Vec<(Column, u32)> {
+    let mut once: Vec<(Column, u32)> = vec![];
+    for (column, count) in news {
+        if !once.iter().any(|(c, _)| same_news(c, &column)) {
+            once.push((column, count));
+        }
+    }
+    once
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_a_column_take_one_line_in_the_summary() {
+        let x = col(None, true);
+        let copy = |url: &str, site| Column {
+            url: url.into(),
+            site,
+            ..col(Some(60), true)
+        };
+        let news = vec![
+            (x.clone(), 2),
+            (copy("https://x.com/notifications", SiteId::X), 2),
+            (copy("https://chiact.net/home", SiteId::Chiact), 1),
+            (copy("https://chiact.net/home", SiteId::Chiact), 1),
+            (copy("https://chiact.net/tag", SiteId::Chiact), 1),
+        ];
+        let urls: Vec<_> = once_per_news(news)
+            .into_iter()
+            .map(|(c, _)| c.url)
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                x.url.as_str(),
+                "https://chiact.net/home",
+                "https://chiact.net/tag"
+            ]
+        );
+    }
+
+    #[test]
+    fn copies_of_a_column_announce_the_same_news_once() {
+        let t0 = Instant::now();
+        let mut told = Announcements::default();
+        let a = col(Some(60), true);
+        let copy = Column {
+            id: ColumnId("copy".into()),
+            ..a.clone()
+        };
+        assert!(told.admit(&a, 3, t0));
+        assert!(!told.admit(&copy, 3, at(t0, 10)));
+        assert!(told.admit(&copy, 4, at(t0, 20))); // 増えた分は、先に気づいたほうが知らせる
+        assert!(!told.admit(&a, 4, at(t0, 30)));
+        assert!(told.admit(&a, 5, at(t0, 40))); // 自分の続きは、いつでも
+        assert!(told.admit(&copy, 1, at(t0, 40 + 300))); // もう片方が黙っていれば、代わりに知らせる
+        let other = Column {
+            profile: ProfileId("p2".into()),
+            ..copy
+        };
+        assert!(told.admit(&other, 1, at(t0, 341)));
+    }
+
+    #[test]
+    fn list_sites_compare_the_page_and_the_time() {
+        let t0 = Instant::now();
+        let mut told = Announcements::default();
+        let a = Column {
+            site: SiteId::Pommu,
+            url: "https://ch.dlsite.com/pommu/".into(),
+            ..col(Some(60), true)
+        };
+        let copy = Column {
+            id: ColumnId("copy".into()),
+            ..a.clone()
+        };
+        assert!(told.admit(&a, 1, t0));
+        assert!(!told.admit(&copy, 5, at(t0, 59)));
+        let elsewhere = Column {
+            url: "https://ch.dlsite.com/pommu/tag".into(),
+            ..copy.clone()
+        };
+        assert!(told.admit(&elsewhere, 1, at(t0, 59)));
+        assert!(told.admit(&copy, 5, at(t0, 120)));
+    }
     use crate::workspace::{ColumnId, ProfileId, SiteId};
 
     fn at(base: Instant, secs: u64) -> Instant {
@@ -178,19 +368,28 @@ mod tests {
             profile: ProfileId("p".into()),
             url: "https://x.com/home".into(),
             home: None,
+            start_url: None,
             width_px: 380,
             zoom_percent: 100,
             auto_refresh_secs: auto,
             notify,
+            set: Default::default(),
             unknown: Default::default(),
         }
     }
 
     #[test]
     fn pinned_means_auto_refresh_or_notify() {
-        assert!(!pinned(&col(None, false)));
-        assert!(pinned(&col(Some(60), false)));
-        assert!(pinned(&col(None, true)));
+        assert!(!pinned(&col(None, false), true));
+        assert!(pinned(&col(Some(60), false), true));
+        assert!(pinned(&col(None, true), true));
+    }
+
+    #[test]
+    fn only_notifying_columns_keep_running_in_another_set() {
+        assert!(!pinned(&col(Some(60), false), false));
+        assert!(pinned(&col(Some(60), true), false));
+        assert!(pinned(&col(None, true), false));
     }
 
     #[test]
@@ -205,7 +404,7 @@ mod tests {
         for c in [col(Some(60), false), col(None, true)] {
             let (next, fx) = step(
                 &hidden,
-                pinned(&c),
+                pinned(&c, true),
                 LifecycleEvent::Tick(at(t0, 99999)),
                 &cfg,
             );
@@ -215,7 +414,7 @@ mod tests {
         assert_ne!(
             step(
                 &hidden,
-                pinned(&c),
+                pinned(&c, true),
                 LifecycleEvent::Tick(at(t0, 99999)),
                 &cfg
             )
@@ -241,6 +440,58 @@ mod tests {
         assert_eq!(
             due(&mut t, Some(60), false, true, at(t0, 59)),
             vec![Action::CheckNewItems]
+        );
+    }
+
+    /// 5 秒ごとに呼び、更新した時刻（秒）を集める
+    fn refreshes(timers: &mut [Timer], t0: Instant, from: u64, to: u64) -> Vec<(usize, u64)> {
+        let mut found = vec![];
+        for k in (from..=to).step_by(5) {
+            for (i, t) in timers.iter_mut().enumerate() {
+                if due(t, Some(60), false, true, at(t0, k)).contains(&Action::Refresh) {
+                    found.push((i, k));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn columns_with_the_same_interval_take_turns() {
+        let t0 = Instant::now();
+        let mut timers: Vec<Timer> = (0..5).map(|_| Timer::for_site(SiteId::X)).collect();
+        // カラムが 5 つでも、どの回も重ならない
+        let found = refreshes(&mut timers, t0, 0, 600);
+        let mut times: Vec<u64> = found.iter().map(|(_, k)| *k).collect();
+        times.dedup();
+        assert_eq!(times.len(), found.len(), "{found:?}");
+        for i in 0..5 {
+            let mine: Vec<u64> = found.iter().filter(|f| f.0 == i).map(|f| f.1).collect();
+            assert!((60..=120).contains(&mine[0]), "{mine:?}");
+            assert!(mine.windows(2).all(|w| w[1] - w[0] == 60), "{mine:?}"); // 間隔は選んだとおり
+        }
+        // ほかのセットを出していて、全部の番が過ぎてから戻った
+        let found = refreshes(&mut timers, t0, 6000, 6060);
+        let mut firsts: Vec<u64> = (0..5)
+            .map(|i| found.iter().find(|f| f.0 == i).unwrap().1)
+            .collect();
+        firsts.sort();
+        firsts.dedup();
+        assert_eq!(firsts.len(), 5, "{found:?}");
+    }
+
+    #[test]
+    fn changing_the_interval_starts_over() {
+        let t0 = Instant::now();
+        let mut t = Timer::default();
+        due(&mut t, Some(900), false, true, t0);
+        for k in 1..=11 {
+            let now = due(&mut t, Some(60), false, true, at(t0, 5 * k));
+            assert!(!now.contains(&Action::Refresh), "{k}");
+        }
+        assert_eq!(
+            due(&mut t, Some(60), false, true, at(t0, 65)),
+            vec![Action::Refresh]
         );
     }
 

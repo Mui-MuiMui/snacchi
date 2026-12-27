@@ -11,9 +11,16 @@ pub mod event {
     pub const WORKSPACE_CHANGED: &str = "workspace_changed";
     pub const COLUMN_STATUS: &str = "column_status";
     pub const FOCUS_COLUMN: &str = "focus_column";
+    /// 中身は入力先になったカラムの ID
+    pub const COLUMN_FOCUSED: &str = "column_focused";
+    pub const SHORTCUT: &str = "shortcut";
     pub const CONFIRM_OPEN: &str = "confirm_open";
+    /// 中身はカラムの ID。書きかけの文があるカラムを、キーで再読み込みしてよいかを確かめる
+    pub const CONFIRM_RELOAD: &str = "confirm_reload";
     /// 中身はカラムの列を横に動かす幅（枠の UI の CSS ピクセル）
     pub const SCROLL_COLUMNS: &str = "scroll_columns";
+    /// 起動中に `snacchi.exe <URL>` で URL を渡された。`take_launch_url` で取りに来てもらう
+    pub const LAUNCH_URL: &str = "launch_url";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
     pub const UPDATE: &str = "update";
@@ -73,6 +80,14 @@ pub enum LifecycleState {
     Discarded,
 }
 
+/// X のホーム上部のタブで出しているリスト。タブを変えてもページの URL は変わらない
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HomeList {
+    /// リスト専用のページ。まだ分からなければ `None`
+    pub url: Option<String>,
+}
+
 /// `column_status` イベント
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -89,21 +104,47 @@ pub struct ColumnStatus {
     pub account: Option<String>,
     /// ログインしているか。アダプタが判定できないときは `None`（UI は URL から推測する）
     pub logged_in: Option<bool>,
+    /// X のホーム上部のタブで出しているリスト。リストを出していなければ `None`
+    pub home_list: Option<HomeList>,
     /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
     pub load_error: Option<String>,
 }
 
-/// `open_copied_url()` の結果
+/// `shortcut` イベント。キーの割り当ては `site_host/keys.rs`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Shortcut {
+    /// 今のセットの、左から `number` 番目（1 から）
+    Column {
+        number: u32,
+    },
+    NextColumn,
+    PreviousColumn,
+    Reload,
+    AddColumn,
+    NextSet,
+    PreviousSet,
+    Settings,
+}
+
+/// `open_copied_url()` と `take_launch_url()` の結果
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub enum CopiedUrl {
-    /// 開けるものがなかった（知らせは出してある）
+    /// 開けるものがなかった（知らせが要るなら、出してある）
     None,
     /// そのサイトのカラムがない。カラムの追加に進む
     NoColumn { site: SiteId, url: String },
     /// そのサイトのカラムが複数ある。利用者が選んだカラムを `open_url` に渡す
-    Choose { site: SiteId, url: String },
+    Choose {
+        site: SiteId,
+        url: String,
+        columns: Vec<ColumnId>,
+        /// 指定されたカラムで開けなかった理由。指定がなければ `None`
+        reason: Option<String>,
+    },
     /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
     Opening,
 }

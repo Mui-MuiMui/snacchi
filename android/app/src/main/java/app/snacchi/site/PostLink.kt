@@ -21,6 +21,9 @@ data class PostLink(val site: SiteId, val url: String) {
             at?.let { normalize(word.substring(it).trimEnd(*TRAILING.toCharArray())) }
         }
 
+        /** ほかのアプリで押されたリンク。ログインの画面は、始めたブラウザで続けないと終わらないので null */
+        fun pressed(url: String): PostLink? = normalize(url)?.takeUnless(::isLoginPage)
+
         internal fun normalize(raw: String): PostLink? {
             val url = try {
                 URI(raw)

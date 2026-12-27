@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import app.snacchi.tr
 import java.io.File
 import java.io.FileDescriptor
 import java.net.URI
@@ -49,7 +50,7 @@ object Hls {
                     extractor.selectTrack(i)
                     i to muxer.addTrack(format)
                 }.toMap()
-                check(tracks.isNotEmpty()) { "映像がありません" }
+                check(tracks.isNotEmpty()) { tr("映像がありません", "no video found") }
                 muxer.start()
                 copy(extractor, muxer, tracks)
                 muxer.stop()

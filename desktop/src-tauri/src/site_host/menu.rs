@@ -1,6 +1,7 @@
 //! 右クリックのメニューに足す項目（architecture.md §4.5）。純粋な組み立てだけ。
 
 use crate::adapter_bridge::{MediaKind, PostRef};
+use crate::lang::tr;
 use crate::media::SaveSelection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +36,7 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
         .url
         .iter()
         .map(|url| MenuItem {
-            label: "snacchi: 投稿の URL をコピー",
+            label: tr("snacchi: 投稿の URL をコピー", "snacchi: Copy post URL"),
             action: MenuAction::CopyUrl(url.to_string()),
         })
         .collect();
@@ -47,14 +48,14 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
     };
     if let Some(i) = one_image {
         items.push(MenuItem {
-            label: "snacchi: この画像を保存",
+            label: tr("snacchi: この画像を保存", "snacchi: Save this image"),
             action: MenuAction::Save(SaveSelection::One(i)),
         });
     }
     let unavailable = post.site.unavailable_saving();
     if images.len() >= 2 && unavailable.is_none() {
         items.push(MenuItem {
-            label: "snacchi: すべての画像を保存",
+            label: tr("snacchi: すべての画像を保存", "snacchi: Save all images"),
             action: MenuAction::Save(SaveSelection::AllImages),
         });
     }
@@ -63,7 +64,7 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
         .or_else(|| videos.first().copied())
     {
         items.push(MenuItem {
-            label: "snacchi: 動画を保存",
+            label: tr("snacchi: 動画を保存", "snacchi: Save video"),
             action: MenuAction::Save(SaveSelection::Video(v)),
         });
     }

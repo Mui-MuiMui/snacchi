@@ -1,11 +1,13 @@
 package app.snacchi
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import androidx.activity.ComponentActivity
@@ -36,15 +38,16 @@ class MainActivity : ComponentActivity() {
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) appState.exportSettings(uri) }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) appState.readSettingsFile(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok && appState.watching) appState.message = "通知が許可されていません。端末の設定で、snacchi の通知を許可してください"
+        if (!ok && appState.watching) appState.message = tr("通知が許可されていません。端末の設定で、snacchi の通知を許可してください", "Notifications are blocked. Allow them for snacchi in your phone’s settings.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = appState
         app.activityCreated(this)
-        // 画面の作り直しや、履歴から開き直したときに、前の共有をもう一度開かない
+        // 画面の作り直しや、履歴から開き直したときに、前の共有やリンクをもう一度開かない
         val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null) app.settingsOpen = false
         if (!again) handle(intent)
         setContent {
             val dark = isDark(app.workspace.settings.theme)
@@ -84,6 +87,10 @@ class MainActivity : ComponentActivity() {
             appState.openText(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
             return
         }
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.data?.let(appState::openPressed)
+            return
+        }
         val id = intent.getStringExtra(Notifier.COLUMN) ?: return
         appState.show(id)
         Notifier.cancel(this, id)
@@ -94,6 +101,16 @@ class MainActivity : ComponentActivity() {
         val now = appState.workspace.settings.saveRoot
         val id = if (now.isEmpty()) "primary:Pictures" else DocumentsContract.getTreeDocumentId(now.toUri())
         folder.launch(DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", id))
+    }
+
+    /** 端末の「デフォルトで開く」。どのサイトのリンクを snacchi で開くかは、ここで利用者が選ぶ。この画面がない端末では、アプリの情報を開く */
+    fun pickLinks() {
+        val me = "package:$packageName".toUri()
+        try {
+            startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, me))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me))
+        }
     }
 
     fun pickExport() = exportTo.launch("snacchi-settings-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.json")
