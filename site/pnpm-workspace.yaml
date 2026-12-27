@@ -3,3 +3,8 @@ packages: []
 onlyBuiltDependencies:
   - esbuild
   - sharp
+# 脆弱性の修正が入ったバージョンにそろえる。svgo（Astro がビルドで使う）が新しいものを使うようになったら消す
+overrides:
+  css-select: ^7.0.0
+  css-what: ^8.1.0
+  domutils: ^4.1.0
