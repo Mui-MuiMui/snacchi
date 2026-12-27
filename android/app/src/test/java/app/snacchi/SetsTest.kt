@@ -28,6 +28,17 @@ class SetsTest {
         two.refuses(Command.SwitchSet("s9"))
     }
 
+    @Test fun columnsAndClosedAccountsCanBeReusedInAnotherSet() {
+        val ws = two.run(Command.CreateProfile(SiteId.Bluesky, "趣味"), Command.CreateProfile(SiteId.Web, "example.org"))
+        val offered = ws.reusable("s2").map { (set, items) -> set?.id to items.map { it.key } }
+        assertEquals(listOf("s1" to listOf("c1", "c3", "c4"), null to listOf("p2")), offered)
+        val added = ws.run(Command.AddColumn(SiteId.Bluesky, "p2", "s2"))
+        assertEquals("s1", added.currentSet)
+        assertEquals("s2", added.columns.last().set)
+        assertEquals(listOf("s1"), added.reusable("s2").map { it.first?.id })
+        ws.refuses(Command.AddColumn(SiteId.Bluesky, "p2", "s9"))
+    }
+
     @Test fun columnsMoveWithinTheirOwnSet() {
         assertEquals(listOf("c3", "c1", "c4"), two.run(Command.MoveColumn("c1", 1)).ids())
         assertEquals(listOf("c4", "c1", "c3"), two.run(Command.MoveColumn("c4", 0)).ids())

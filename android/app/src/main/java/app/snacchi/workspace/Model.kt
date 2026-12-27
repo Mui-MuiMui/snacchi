@@ -234,6 +234,21 @@ data class Workspace(
     val hasOnlyTheDefaultSet: Boolean get() = sets.size == 1 && Lang.entries.any { sets[0].name == defaultSetName(it) } && sets[0].unknown.isEmpty()
 
     fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
+
+    /**
+     * セットに入れられる、ほかのセットのカラムと、どのセットにもカラムのないプロファイル（セットは null）。
+     * 閉じた `SiteId.Web` は開く URL が残っていないので入れない。決まりは `columnView.ts` と同じ
+     */
+    fun reusable(set: String): List<Pair<ColumnSet?, List<Reusable>>> {
+        val others = sets.filter { it.id != set }.map { s -> s to columns.filter { it.set == s.id }.mapNotNull { c -> profileOf(c)?.let { Reusable(it, c) } } }
+        val closed = profiles.filter { p -> p.site != SiteId.Web && columns.none { it.profile == p.id } }.map { Reusable(it, null) }
+        return (others + (null to closed)).filter { it.second.isNotEmpty() }
+    }
+}
+
+/** セットに入れ直せるもの。`column` があればそのコピー、なければ、カラムを閉じたプロファイル */
+data class Reusable(val profile: Profile, val column: Column?) {
+    val key: String get() = column?.id ?: profile.id
 }
 
 object ColumnJson : KeepUnknown<Column>(Column.generatedSerializer())

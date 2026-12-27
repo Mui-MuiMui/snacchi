@@ -42,6 +42,7 @@ import app.snacchi.workspace.Column
 import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.Language
+import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
@@ -228,13 +229,20 @@ class AppState(private val app: Application) : HostEvents {
         return true
     }
 
-    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL */
-    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null): Boolean {
+    /** サイトとプロファイルを選んでカラムを足す。`newName` があれば、プロファイルも作る。`address` は `SiteId.Web` のときの URL。`set` は足す先で、なければ今のセット */
+    fun addColumn(site: SiteId, profileId: String?, newName: String?, address: String? = null, set: String? = null): Boolean {
         if (newName != null && !dispatch(Command.CreateProfile(site, newName))) return false
         val id = profileId ?: workspace.profiles.last().id
-        if (!dispatch(if (address != null) Command.AddWebColumn(address, id) else Command.AddColumn(site, id))) return false
-        show(workspace.columns.last().id)
+        if (!dispatch(if (address != null) Command.AddWebColumn(address, id, set) else Command.AddColumn(site, id, set))) return false
+        workspace.columns.last().let { if (it.set == workspace.currentSet) show(it.id) }
         return true
+    }
+
+    /** ほかのセットのカラムのコピーと、カラムを閉じたプロファイルのカラムを、セットに足す */
+    fun addReused(picked: List<Reusable>, set: String) {
+        val had = workspace.columns.size
+        for (r in picked) if (!dispatch(if (r.column != null) Command.CopyColumnToSet(r.column.id, set) else Command.AddColumn(r.profile.site, r.profile.id, set))) return
+        workspace.columns.getOrNull(had)?.let { if (it.set == workspace.currentSet) show(it.id) }
     }
 
     /** 別のセットのカラムなら、そのセットに切り替える */

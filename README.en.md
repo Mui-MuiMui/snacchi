@@ -45,7 +45,7 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 
 - **Columns side by side**: drag to change their width and order, or set an exact width in Settings. Your layout is still there the next time you open snacchi
 - **Start page**: open a list or another page, then choose “Set as start page” in the column’s “…” menu to start there every time. The tab you pick at the top of X’s Home can’t be remembered, so open lists from Lists in X’s menu
-- **Column sets**: group columns into named sets, such as “Art” and “Friends”. Add them under “Column sets” in Settings, and switch with the buttons above the columns. You can move or copy a column to another set from its “…” menu. Logins are shared between sets, and notifications arrive even while another set is open
+- **Column sets**: group columns into named sets, such as “Art” and “Friends”. Add them under “Column sets” in Settings, and switch with the buttons above the columns. Choose “Edit” next to a set to add, reorder, or close columns. When adding, you can pick columns from your other sets or accounts whose columns you’ve closed. You can also move or copy a column to another set from its “…” menu. Logins are shared between sets, and notifications arrive even while another set is open
 - **Multiple accounts**: each profile has its own login, so you can keep two accounts on the same site next to each other
 - **Save with a right-click**: save one image, all images in a post, or a video. The table above shows what works on each site. File names include the account name and the image ID
 - **Copy clean post URLs**: tracking parameters such as `?s=` are left out

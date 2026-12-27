@@ -271,14 +271,21 @@ impl Default for Workspace {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export)]
 pub enum WorkspaceCommand {
+    /// `set` がなければ、今のセットに足す
     AddColumn {
         site: SiteId,
         profile: ProfileId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        set: Option<SetId>,
     },
     /// `SiteId::Web` のカラムを足す
     AddWebColumn {
         url: String,
         profile: ProfileId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        set: Option<SetId>,
     },
     RemoveColumn {
         id: ColumnId,
