@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchOpened } from "./opened";
 
 const postOf = (loc: Location): string | null => /^\/post\/\d+(?:\/photo)?/.exec(loc.pathname)?.[0] ?? null;
@@ -19,6 +19,8 @@ describe("watchOpened", () => {
     center('<main><p id="t">投稿</p></main>');
   });
 
+  afterEach(() => void vi.useRealTimers());
+
   it("一覧から投稿や画像を開いている間だけ true", () => {
     const opened = watchOpened(window, postOf);
     expect(opened()).toBe(false);
@@ -29,6 +31,20 @@ describe("watchOpened", () => {
     go("/home");
     expect(opened()).toBe(false);
     go("/notifications");
+    expect(opened()).toBe(false);
+  });
+
+  it("投稿から「戻る」で一覧に戻っても、1 分たつまでは true", () => {
+    vi.useFakeTimers();
+    const opened = watchOpened(window, postOf);
+    go("/post/1");
+    vi.advanceTimersByTime(120_000);
+    go("/home");
+    window.dispatchEvent(new PopStateEvent("popstate")); // jsdom の history.back() は、あとから動く
+    expect(opened()).toBe(true);
+    vi.advanceTimersByTime(59_000);
+    expect(opened()).toBe(true);
+    vi.advanceTimersByTime(1_000);
     expect(opened()).toBe(false);
   });
 
