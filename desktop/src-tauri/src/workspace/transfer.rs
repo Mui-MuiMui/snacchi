@@ -9,6 +9,7 @@ use super::{
     KeptItem, ProfileId, QuietHours, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT,
     ZOOM_DEFAULT,
 };
+use crate::lang::{tr, Language};
 
 const FORMAT: &str = "snacchi-settings";
 /// 前の版が読むと困る変え方をしたときだけ上げる。項目を足すだけなら上げない（知らない項目は読み飛ばす）
@@ -93,13 +94,28 @@ pub struct FileSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub quiet_hours: Option<QuietHours>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub language: Option<Language>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
-    #[error("snacchi の設定ファイルではないか、壊れています")]
+    #[error(
+        "{}",
+        tr(
+            "snacchi の設定ファイルではないか、壊れています",
+            "This isn’t a snacchi settings file, or it’s corrupted"
+        )
+    )]
     Unreadable,
-    #[error("新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください")]
+    #[error(
+        "{}",
+        tr(
+            "新しいバージョンの snacchi で書き出したファイルです。このアプリを更新してください",
+            "This file was exported from a newer version of snacchi. Update this app first."
+        )
+    )]
     TooNew,
 }
 
@@ -172,6 +188,7 @@ impl SettingsFile {
                 discard_after_secs: s.discard_after_secs,
                 theme: s.theme,
                 quiet_hours: Some(s.quiet_hours),
+                language: Some(s.language),
             },
         }
     }
@@ -258,6 +275,7 @@ mod tests {
         from.settings.close_to_tray = true;
         from.settings.quiet_hours.on = true;
         from.settings.quiet_hours.end_mins = 480;
+        from.settings.language = Language::En;
         let mut to = Workspace::default();
         let file = SettingsFile::of(&from);
         to.apply(WorkspaceCommand::Import { file: file.clone() })
@@ -265,9 +283,11 @@ mod tests {
         let imported = to.settings.clone();
         assert!(imported.close_to_tray);
         assert_eq!(imported.quiet_hours, from.settings.quiet_hours);
+        assert_eq!(imported.language, Language::En);
         let mut old = file;
         old.settings.windows_close_to_tray = None;
         old.settings.quiet_hours = None;
+        old.settings.language = None;
         to.apply(WorkspaceCommand::Import { file: old }).unwrap();
         assert_eq!(to.settings, imported);
     }

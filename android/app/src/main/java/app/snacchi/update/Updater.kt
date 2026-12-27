@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import app.snacchi.BuildConfig
+import app.snacchi.tr
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -105,7 +106,7 @@ class Updater(
             } catch (e: UpdateException) {
                 return@execute fail(version, e.message.orEmpty())
             } catch (e: IOException) {
-                return@execute fail(version, "通信か書き込みに失敗しました（${e.message}）")
+                return@execute fail(version, tr("通信か書き込みに失敗しました（${e.message}）", "Network or write error (${e.message})"))
             }
             main.post { checkDrafts { draft -> if (draft) state = UpdateState.Draft(version, session) else install(version, session) } }
         }
@@ -186,9 +187,9 @@ class Updater(
             try {
                 app.packageManager.packageInstaller.openSession(session).use { it.commit(result()) }
             } catch (e: IOException) {
-                fail(version, "インストールを開始できませんでした（${e.message}）")
+                fail(version, tr("インストールを開始できませんでした（${e.message}）", "Couldn’t start the installation (${e.message})"))
             } catch (e: SecurityException) {
-                fail(version, "インストールを開始できませんでした（${e.message}）") // 時間が経って、OS が片付けていた
+                fail(version, tr("インストールを開始できませんでした（${e.message}）", "Couldn’t start the installation (${e.message})")) // 時間が経って、OS が片付けていた
             }
         }
     }
@@ -208,9 +209,9 @@ class Updater(
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> state = UpdateState.Available(version) // 利用者がやめた
-            PackageInstaller.STATUS_FAILURE_CONFLICT -> state = UpdateState.Failed(version, "インストール済みの snacchi と署名が違います。一度アンインストールしてから、インストールし直してください（ログイン状態と設定は消えます）")
-            PackageInstaller.STATUS_FAILURE_STORAGE -> state = UpdateState.Failed(version, "端末の空き容量が足りません")
-            else -> state = UpdateState.Failed(version, "端末にインストールを拒否されました（$status）")
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> state = UpdateState.Failed(version, tr("インストール済みの snacchi と署名が違います。一度アンインストールしてから、インストールし直してください（ログイン状態と設定は消えます）", "This update is signed differently from the installed snacchi. Uninstall snacchi, then install it again. This removes your logins and settings."))
+            PackageInstaller.STATUS_FAILURE_STORAGE -> state = UpdateState.Failed(version, tr("端末の空き容量が足りません", "Not enough storage space"))
+            else -> state = UpdateState.Failed(version, tr("端末にインストールを拒否されました（$status）", "Your phone refused the installation ($status)"))
         }
     }
 
@@ -225,7 +226,7 @@ class Updater(
             c.readTimeout = 30_000
             c.setRequestProperty("User-Agent", "snacchi/${BuildConfig.VERSION_NAME}") // GitHub の API は、名乗らない要求を断る
             c.setRequestProperty("Accept-Encoding", "identity")
-            if (c.responseCode != 200) throw UpdateException("サーバーが ${c.responseCode} を返しました")
+            if (c.responseCode != 200) throw UpdateException(tr("サーバーが ${c.responseCode} を返しました", "The server returned ${c.responseCode}"))
             return c.inputStream.use { read(it, c.contentLengthLong) }
         } finally {
             c.disconnect()
@@ -236,7 +237,7 @@ class Updater(
         val CURRENT = Version.parse(BuildConfig.VERSION_NAME)!!
         const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
         const val MAX_APK = 256L * 1024 * 1024
-        const val MISMATCH = "ダウンロードしたファイルが、リリースのものと一致しません"
+        val MISMATCH get() = tr("ダウンロードしたファイルが、リリースのものと一致しません", "The downloaded file doesn’t match the release")
 
         /** 動作確認で GitHub の代わりに使うサーバー（docs/release.md）。配布する版では常に空 */
         const val STAND_IN = BuildConfig.UPDATE_ORIGIN

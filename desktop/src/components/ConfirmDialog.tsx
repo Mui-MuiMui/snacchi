@@ -1,4 +1,5 @@
 import { useEffect, useId } from "react";
+import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
 
 type Props = { title: string; text?: string; action: string; later?: { label: string; onClick: () => void }; onConfirm: () => void; onClose: () => void };
@@ -24,7 +25,7 @@ export function ConfirmDialog({ title, text, action, later, onConfirm, onClose }
         <h2 id={titleId}>{title}</h2>
         {text && <p>{text}</p>}
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={later?.onClick ?? onClose} autoFocus={!later}>{later?.label ?? "キャンセル"}</button>
+          <button type="button" className="secondary" onClick={later?.onClick ?? onClose} autoFocus={!later}>{later?.label ?? tr("キャンセル", "Cancel")}</button>
           <button type="button" className="primary" onClick={onConfirm}>{action}</button>
         </div>
       </div>

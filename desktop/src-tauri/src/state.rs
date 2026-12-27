@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::lang::{self, tr};
 use crate::workspace::{
     self, Change, ColumnId, SaveError, Workspace, WorkspaceCommand, WorkspaceError,
 };
@@ -29,6 +30,7 @@ impl AppState {
         let (workspace, startup_notice) = match workspace::load(&path) {
             Ok(mut ws) => {
                 ws.return_to_start_pages();
+                lang::follow(ws.settings.language);
                 let notice = ws.kept_notice();
                 (ws, notice)
             }
@@ -41,8 +43,12 @@ impl AppState {
                     let _ = workspace::save(&path, &empty);
                 }
                 let msg = match moved {
-                    Some(to) => format!("{e}。{} に移動して、初期状態で起動します", to.display()),
-                    None => format!("{e}。初期状態で起動します"),
+                    Some(to) => tr!(
+                        "{e}。{} に移動して、初期状態で起動します",
+                        "{e}. Moved it to {} and started fresh.",
+                        to.display()
+                    ),
+                    None => tr!("{e}。初期状態で起動します", "{e}. Started fresh."),
                 };
                 (empty, Some(msg))
             }

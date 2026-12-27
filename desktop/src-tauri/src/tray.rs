@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Wry};
 
+use crate::lang::tr;
 use crate::site_host;
 
 const ID: &str = "main";
@@ -15,24 +16,31 @@ const QUIT: &str = "quit";
 
 static NEWS: AtomicBool = AtomicBool::new(false);
 
-/// 設定に合わせて、アイコンを出すか消す
+/// 設定に合わせて、アイコンを出すか消す。出ていれば、いまの言語にする
 pub fn set(app: &AppHandle, on: bool) {
     if !on {
         app.remove_tray_by_id(ID);
-    } else if app.tray_by_id(ID).is_none() {
+    } else if let Some(tray) = app.tray_by_id(ID) {
+        let _ = tray.set_menu(menu(app).ok());
+        let _ = tray.set_tooltip(Some(tooltip(NEWS.load(Ordering::Relaxed))));
+    } else {
         // 出せなかったら、閉じるときにもう一度試す（`hide_window`）
         let _ = create(app);
     }
 }
 
-fn create(app: &AppHandle) -> tauri::Result<()> {
-    let menu = Menu::with_items(
+fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, OPEN, "開く", true, None::<&str>)?,
-            &MenuItem::with_id(app, QUIT, "終了", true, None::<&str>)?,
+            &MenuItem::with_id(app, OPEN, tr("開く", "Open"), true, None::<&str>)?,
+            &MenuItem::with_id(app, QUIT, tr("終了", "Quit"), true, None::<&str>)?,
         ],
-    )?;
+    )
+}
+
+fn create(app: &AppHandle) -> tauri::Result<()> {
+    let menu = menu(app)?;
     let news = NEWS.load(Ordering::Relaxed);
     let mut tray = TrayIconBuilder::with_id(ID)
         .tooltip(tooltip(news))
@@ -64,7 +72,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
 
 fn tooltip(news: bool) -> &'static str {
     if news {
-        "snacchi（新着あり）"
+        tr("snacchi（新着あり）", "snacchi (new posts)")
     } else {
         "snacchi"
     }

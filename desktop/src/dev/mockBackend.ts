@@ -9,12 +9,15 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import settingsFile from "../../../adapters/fixtures/settings-file/windows.json";
 import type { SettingsFile } from "../bindings/SettingsFile";
 import type { Backend, ShellEvents } from "../ipc";
+import { tr } from "../lang";
 
 type Handler = (p: never) => void;
 
+const ENGLISH_NAMES: Record<string, string> = { "X 本アカ": "X main", "X 趣味アカ": "X hobby", "Chiact 新規": "Chiact new", "絵を見る用": "Art", 交流用: "Friends", "セット 1": "Set 1" };
+
 function sampleWorkspace(params: URLSearchParams): Workspace {
   const base = fixture as Workspace;
-  if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [] };
+  if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [], settings: { ...base.settings, language: params.get("lang") === "en" ? "en" : base.settings.language } };
   // `?sets=2` で、セットを使っているところを見せる
   const many = params.get("sets") !== null;
   const other = many ? "s2" : "s1";
@@ -30,9 +33,12 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
     { id: "p4", name: "Chiact 新規", site: "chiact" as const },
   ];
   const theme = params.get("theme");
-  const settings = { ...base.settings, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
+  // `?lang=en` で、英語の画面と見本を出す
+  const english = params.get("lang") === "en";
+  const settings = { ...base.settings, language: english ? ("en" as const) : base.settings.language, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
   const sets = many ? [{ id: "s1", name: "絵を見る用" }, { id: "s2", name: "交流用" }] : base.sets;
-  return { columns, sets, current_set: "s1", profiles, profile_seq: 5, settings };
+  const named = <T extends { name: string }>(list: T[]): T[] => (english ? list.map((x) => ({ ...x, name: ENGLISH_NAMES[x.name] ?? x.name })) : list);
+  return { columns, sets: named(sets), current_set: "s1", profiles: named(profiles), profile_seq: 5, settings };
 }
 
 function sampleStatuses(ws: Workspace): ColumnStatus[] {
@@ -58,13 +64,13 @@ export function createMockBackend(): Backend {
   const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
   let seq = 100;
   // `?update=available`、`later`（「あとで」を押したあと）、`downloading`、`draft`、`failed`
-  const updates: Record<string, UpdateState> = {
+  const updates = (): Record<string, UpdateState> => ({
     available: { type: "available", version: "0.2.0", ask: true },
     later: { type: "available", version: "0.2.0", ask: false },
     downloading: { type: "downloading", version: "0.2.0", percent: 42 },
     draft: { type: "draft", version: "0.2.0" },
-    failed: { type: "failed", version: "0.2.0", message: "ダウンロードしたファイルが、リリースのものと一致しません" },
-  };
+    failed: { type: "failed", version: "0.2.0", message: tr("ダウンロードしたファイルが、リリースのものと一致しません", "The downloaded file doesn’t match the release") },
+  });
 
   function reduce(cmd: WorkspaceCommand): Workspace {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
@@ -117,14 +123,14 @@ export function createMockBackend(): Backend {
       setTimeout(() => {
         sampleStatuses(ws).forEach((s) => emit("column_status", s));
         if (params.get("scenario") !== "empty") {
-          emit("notice", { column: "c1", message: "URL をコピーしました", failed: false });
+          emit("notice", { column: "c1", message: tr("URL をコピーしました", "URL copied"), failed: false });
           emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
         }
         // 動画の保存が終わったところ（?scenario=saved）。進み具合の最後と結果の知らせは続けて届く
         if (params.get("scenario") === "saved") {
           setTimeout(() => {
             emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 30_000_000, total_bytes: 30_000_000 });
-            emit("notice", { column: "c2", message: "保存しました：video.mp4", failed: false });
+            emit("notice", { column: "c2", message: tr("保存しました：video.mp4", "Saved: video.mp4"), failed: false });
           }, 1500);
         }
       }, 50);
@@ -163,12 +169,13 @@ export function createMockBackend(): Backend {
       return { type: "web", url: url.href, host: url.host };
     },
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
-    exportSettings: async () => emit("notice", { column: null, message: "書き出しました：C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
+    exportSettings: async () => emit("notice", { column: null, message: tr("書き出しました：", "Exported: ") + "C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
     pickSettingsFile: async () => ({ file: settingsFile as SettingsFile, opens: settingsFile.columns.length, closes: ws.columns.length, closes_hidden: 0 }),
+    getOsLang: async () => "ja",
     getVersion: async () => "0.1.0",
-    getUpdate: async () => updates[params.get("update") ?? ""] ?? { type: "none" },
-    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates.downloading : updates.draft) ?? { type: "none" }),
-    postponeUpdate: async () => emit("update", updates.later ?? { type: "none" }),
+    getUpdate: async () => updates()[params.get("update") ?? ""] ?? { type: "none" },
+    startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates().downloading : updates().draft) ?? { type: "none" }),
+    postponeUpdate: async () => emit("update", updates().later ?? { type: "none" }),
     getAutostart: async () => false,
     setAutostart: async (on) => on,
     listen: async (event, handler) => {

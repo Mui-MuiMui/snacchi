@@ -2,6 +2,7 @@ import { useEffect, useId } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
+import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
 import { SiteMark } from "./SiteMark";
 
@@ -20,7 +21,7 @@ export function ChooseColumnDialog({ columns, profiles, statuses, onPick, onClos
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <h2 id={titleId}>開くカラム</h2>
+        <h2 id={titleId}>{tr("開くカラム", "Open in")}</h2>
         <div className="radio-list">
           {columns.map((c, i) => (
             <button key={c.id} type="button" className="column-choice" onClick={() => onPick(c.id)} autoFocus={i === 0}>
@@ -34,7 +35,7 @@ export function ChooseColumnDialog({ columns, profiles, statuses, onPick, onClos
           ))}
         </div>
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>キャンセル</button>
+          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
         </div>
       </div>
     </div>

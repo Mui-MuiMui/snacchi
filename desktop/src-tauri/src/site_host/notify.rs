@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::ipc::event;
+use crate::lang::{plural, tr};
 use crate::state::AppState;
 use crate::tray;
 use crate::workspace::{ColumnId, SiteId, Workspace};
@@ -23,17 +24,17 @@ fn site_name(site: SiteId) -> &'static str {
         SiteId::Pommu => "Pommu",
         SiteId::Chiact => "Chiact",
         SiteId::Mixi2 => "mixi2",
-        SiteId::Crepu => "くるっぷ",
+        SiteId::Crepu => tr("くるっぷ", "Crepu"),
         SiteId::Web => "Web",
     }
 }
 
-/// 数えているもの
-fn count_label(site: SiteId) -> &'static str {
+fn count_label(site: SiteId, count: u32) -> String {
     if site.counts_own_unread() {
-        "通知"
+        let unread = plural(count as usize, "unread notification");
+        tr!("通知 {count} 件", "{unread}")
     } else {
-        "新着"
+        tr!("新着 {count} 件", "{count} new")
     }
 }
 
@@ -93,7 +94,7 @@ fn describe(ws: &Workspace, column: &ColumnId, count: u32) -> Option<(String, St
     let profile = ws.profiles.iter().find(|p| p.id == c.profile);
     Some((
         headline(c.site, profile.map(|p| p.name.as_str())),
-        format!("{} {count} 件", count_label(c.site)),
+        count_label(c.site, count),
     ))
 }
 
@@ -114,22 +115,26 @@ pub(crate) fn show_held(app: &AppHandle, unseen: &[(ColumnId, u32)]) {
         [(column, count)] => show(app, column, *count),
         many => {
             let ws = app.state::<AppState>().snapshot();
-            send(app, None, HELD_TITLE.into(), held_body(&ws, many));
+            send(
+                app,
+                None,
+                tr("通知を止めていた間の新着", "New during quiet hours").into(),
+                held_body(&ws, many),
+            );
         }
     }
 }
-
-const HELD_TITLE: &str = "通知を止めていた間の新着";
 
 fn held_body(ws: &Workspace, unseen: &[(ColumnId, u32)]) -> String {
     let mut lines: Vec<String> = unseen
         .iter()
         .take(HELD_LINES)
         .filter_map(|(id, count)| describe(ws, id, *count))
-        .map(|(title, count)| format!("{title}：{count}"))
+        .map(|(title, count)| tr!("{title}：{count}", "{title}: {count}"))
         .collect();
     if unseen.len() > HELD_LINES {
-        lines.push(format!("ほか {} カラム", unseen.len() - HELD_LINES));
+        let more = unseen.len() - HELD_LINES;
+        lines.push(tr!("ほか {more} カラム", "and {more} more"));
     }
     lines.join("\n")
 }

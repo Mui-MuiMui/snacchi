@@ -6,6 +6,7 @@
 use serde::Deserialize;
 use url::Url;
 
+use crate::lang::tr;
 use crate::workspace::SiteId;
 
 const MAX_ID_LEN: usize = 128;
@@ -58,21 +59,30 @@ pub enum Resolved {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum BridgeError {
-    #[error("アダプタの返した JSON を読めません: {0}")]
+    #[error("{}", tr!("アダプタの返した JSON を読めません: {0}", "Couldn’t read the adapter’s JSON: {0}", .0))]
     Malformed(String),
-    #[error("カラムのサイトと違う投稿です")]
+    #[error(
+        "{}",
+        tr("カラムのサイトと違う投稿です", "The post is from a different site")
+    )]
     SiteMismatch,
-    #[error("{field} に使えない文字があります")]
+    #[error("{}", tr!("{0} に使えない文字があります", "{0} contains invalid characters", .field))]
     BadId { field: &'static str },
-    #[error("{field} の URL が不正です")]
+    #[error("{}", tr!("{0} の URL が不正です", "{0} has an invalid URL", .field))]
     BadUrl { field: &'static str },
-    #[error("{host} は許可されていないホストです")]
+    #[error("{}", tr!("{0} は許可されていないホストです", "{0} is not an allowed host", .host))]
     HostNotAllowed { host: String },
-    #[error("メディアの index が並び順と合いません")]
+    #[error(
+        "{}",
+        tr(
+            "メディアの index が並び順と合いません",
+            "Media indexes are out of order"
+        )
+    )]
     BadMediaIndex,
-    #[error("拡張子が不正です")]
+    #[error("{}", tr("拡張子が不正です", "Invalid file extension"))]
     BadExt,
-    #[error("hit が範囲外です")]
+    #[error("{}", tr("hit が範囲外です", "hit is out of range"))]
     HitOutOfRange,
 }
 
@@ -161,10 +171,9 @@ pub const COLUMNS_MOVING_SCRIPT: &str =
 pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|e| BridgeError::Malformed(e.to_string()))?;
-    let ok = value
-        .get("ok")
-        .and_then(|v| v.as_bool())
-        .ok_or_else(|| BridgeError::Malformed("ok が真偽値ではありません".into()))?;
+    let ok = value.get("ok").and_then(|v| v.as_bool()).ok_or_else(|| {
+        BridgeError::Malformed(tr("ok が真偽値ではありません", "ok is not a boolean").into())
+    })?;
 
     if !ok {
         let raw: RawFail = from_value(value)?;

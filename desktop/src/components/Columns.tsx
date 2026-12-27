@@ -6,6 +6,7 @@ import { useColumnScroll } from "../state/useColumnScroll";
 import { useLayoutReport } from "../state/useLayoutReport";
 import { clampColumnWidth, refreshesXOften } from "../columnView";
 import { getBackend } from "../ipc";
+import { tr } from "../lang";
 import { ColumnFrame } from "./ColumnFrame";
 
 type Props = { shell: Shell; columns: Column[]; scroller: RefObject<HTMLElement | null>; visible: boolean; active: ColumnId | undefined; onActivate: (id: ColumnId) => void };
@@ -124,7 +125,7 @@ export function Columns({ shell, columns, scroller, visible, active, onActivate 
             onApply={(cmd) => void apply(cmd)}
             onNavigate={(a) => navigate(c.id, a)}
           />
-          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label="幅を変更" data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
+          <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label={tr("幅を変更", "Resize column")} data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
         </Fragment>
       ))}
     </div>

@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{Kept, SettingsFile};
+use crate::lang::{self, Lang, Language};
 
 pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
 
@@ -167,6 +168,8 @@ pub struct Settings {
     pub close_to_tray: bool,
     #[serde(default)]
     pub quiet_hours: QuietHours,
+    #[serde(default)]
+    pub language: Language,
     /// 新しい版が書いた、この版の知らない項目。消さずに書き戻す
     #[serde(flatten)]
     #[ts(skip)]
@@ -183,6 +186,7 @@ impl Default for Settings {
             theme: Theme::System,
             close_to_tray: false,
             quiet_hours: QuietHours::default(),
+            language: Language::default(),
             unknown: UnknownFields::new(),
         }
     }
@@ -200,13 +204,16 @@ pub struct ColumnSet {
     pub unknown: UnknownFields,
 }
 
-pub const DEFAULT_SET_NAME: &str = "セット 1";
+/// セットを使っていないときの、ただ 1 つのセットの名前
+pub fn default_set_name(lang: Lang) -> &'static str {
+    lang.either("セット 1", "Set 1")
+}
 
 impl Default for ColumnSet {
     fn default() -> Self {
         Self {
             id: SetId("s1".into()),
-            name: DEFAULT_SET_NAME.into(),
+            name: default_set_name(lang::now()).into(),
             unknown: UnknownFields::new(),
         }
     }

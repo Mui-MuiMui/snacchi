@@ -27,6 +27,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.net.toUri
 import androidx.webkit.WebViewCompat
+import app.snacchi.tr
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.SiteId
 
@@ -301,7 +302,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         try {
             app.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: ActivityNotFoundException) {
-            state.notice = Notice("開けるアプリがありません", failed = true)
+            state.notice = Notice(tr("開けるアプリがありません", "No app can open this"), failed = true)
         }
     }
 
@@ -446,7 +447,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         /** ページのプロセスが落ちたとき。ここで片付けないと、アプリごと落ちる */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             destroy()
-            if (hiddenSince == null || keepsRunning) state.error = "ページが停止しました"
+            if (hiddenSince == null || keepsRunning) state.error = tr("ページが停止しました", "The page stopped working")
             return true
         }
     }

@@ -12,6 +12,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::ipc::{event, UpdateState};
+use crate::lang::tr;
 use crate::paths;
 use crate::state::AppState;
 use exe::ExePaths;
@@ -24,19 +25,25 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
-    #[error("サーバーが {0} を返しました")]
+    #[error("{}", tr!("サーバーが {0} を返しました", "The server returned {0}", .0))]
     Status(u16),
-    #[error("通信に失敗しました（{0}）")]
+    #[error("{}", tr!("通信に失敗しました（{0}）", "Network error ({0})", .0))]
     Network(String),
-    #[error("ダウンロードしたファイルが、リリースのものと一致しません")]
+    #[error(
+        "{}",
+        tr(
+            "ダウンロードしたファイルが、リリースのものと一致しません",
+            "The downloaded file doesn’t match the release"
+        )
+    )]
     Checksum,
-    #[error("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移動してください")]
+    #[error("{}", tr("snacchi.exe のあるフォルダに書き込めません。書き込めるフォルダに移動してください", "Can’t write to the folder that contains snacchi.exe. Move snacchi.exe to a folder you can write to."))]
     NotWritable,
-    #[error("ファイルに書き込めませんでした（{0}）")]
+    #[error("{}", tr!("ファイルに書き込めませんでした（{0}）", "Couldn’t write the file ({0})", .0))]
     Write(String),
-    #[error("snacchi.exe を置き換えられませんでした（{0}）")]
+    #[error("{}", tr!("snacchi.exe を置き換えられませんでした（{0}）", "Couldn’t replace snacchi.exe ({0})", .0))]
     Replace(String),
-    #[error("snacchi.exe を置き換えられませんでした。{0} の名前を snacchi.exe に戻してください")]
+    #[error("{}", tr!("snacchi.exe を置き換えられませんでした。{0} の名前を snacchi.exe に戻してください", "Couldn’t replace snacchi.exe. Rename {0} back to snacchi.exe.", .0.display()))]
     ExeMissing(PathBuf),
 }
 

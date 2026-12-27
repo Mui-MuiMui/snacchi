@@ -7,6 +7,7 @@ use windows::{
 };
 
 use crate::adapter_bridge::{parse_resolve, resolve_script, FailReason, PostRef, Resolved};
+use crate::lang::tr;
 use crate::media::{request_save, SaveRequest};
 use crate::workspace::ColumnId;
 
@@ -62,7 +63,10 @@ pub(super) unsafe fn on_requested(
                             } else if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
                                 notice(
                                     Some(id.clone()),
-                                    format!("メニューに項目を追加できませんでした（{e}）"),
+                                    tr!(
+                                        "メニューに項目を追加できませんでした（{e}）",
+                                        "Couldn’t add items to the menu ({e})"
+                                    ),
                                 );
                             }
                         }
@@ -72,7 +76,10 @@ pub(super) unsafe fn on_requested(
                         )) => {}
                         // ページの情報が足りない、アダプタがない、返ってきた値が検査を通らない
                         Ok(Resolved::NotFound(_)) | Err(_) => {
-                            notice(Some(id.clone()), "情報を取得できませんでした".into());
+                            notice(
+                                Some(id.clone()),
+                                tr("情報を取得できませんでした", "Couldn’t read this post").into(),
+                            );
                         }
                     }
                 }
@@ -159,8 +166,8 @@ fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
         MenuAction::CopyUrl(url) => {
             use tauri_plugin_clipboard_manager::ClipboardExt;
             let message = match app.clipboard().write_text(url.clone()) {
-                Ok(()) => "URL をコピーしました",
-                Err(_) => "URL をコピーできませんでした",
+                Ok(()) => tr("URL をコピーしました", "URL copied"),
+                Err(_) => tr("URL をコピーできませんでした", "Couldn’t copy the URL"),
             };
             notice(Some(id.clone()), message.into());
         }

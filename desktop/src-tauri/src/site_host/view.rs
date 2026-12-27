@@ -16,6 +16,7 @@ use windows::{
 };
 
 use crate::adapter_bridge::{parse_scroll, parse_status, STATUS_SCRIPT};
+use crate::lang::tr;
 use crate::lifecycle::Lifecycle;
 use crate::scheduler::{self, Refreshed};
 use crate::state::AppState;
@@ -61,7 +62,11 @@ pub(super) fn start(id: &ColumnId, generation: u64) {
     });
     let Some((env, profile)) = job else { return };
     let Some(container) = super::ensure_container() else {
-        failed(id, generation, "親のウィンドウがありません".into());
+        failed(
+            id,
+            generation,
+            tr("親のウィンドウがありません", "no parent window").into(),
+        );
         return;
     };
     let result = unsafe {
@@ -108,7 +113,10 @@ fn failed(id: &ColumnId, generation: u64, message: String) {
     if mine {
         notice(
             Some(id.clone()),
-            format!("ページを開けませんでした（{message}）"),
+            tr!(
+                "ページを開けませんでした（{message}）",
+                "Couldn’t open the page ({message})"
+            ),
         );
         emit_status(id);
     }
@@ -344,7 +352,13 @@ unsafe fn configure(
                     return;
                 }
                 if let Err(e) = wv.Navigate(&HSTRING::from(url.as_str())) {
-                    notice(Some(id.clone()), format!("ページを開けませんでした（{e}）"));
+                    notice(
+                        Some(id.clone()),
+                        tr!(
+                            "ページを開けませんでした（{e}）",
+                            "Couldn’t open the page ({e})"
+                        ),
+                    );
                 }
             }
         };
@@ -357,7 +371,13 @@ unsafe fn configure(
             &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(
                 move |err, _| {
                     if let Err(e) = err {
-                        notice(None, format!("アダプタを読み込めませんでした（{e}）"));
+                        notice(
+                            None,
+                            tr!(
+                                "アダプタを読み込めませんでした（{e}）",
+                                "Couldn’t load the site adapter ({e})"
+                            ),
+                        );
                     }
                     navigate();
                     Ok(())
@@ -679,7 +699,10 @@ fn open_external(url: &Url) {
     };
     // 32 以下はエラー
     if (r.0 as isize) <= 32 {
-        notice(None, "ブラウザを開けませんでした".into());
+        notice(
+            None,
+            tr("ブラウザを開けませんでした", "Couldn’t open the browser").into(),
+        );
     }
 }
 
@@ -1013,7 +1036,11 @@ pub(super) fn delete_profile(profile_id: &str) {
             if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
                 notice(
                     None,
-                    "プロファイルのログイン情報を削除できませんでした".into(),
+                    tr(
+                        "プロファイルのログイン情報を削除できませんでした",
+                        "Couldn’t delete the profile’s login data",
+                    )
+                    .into(),
                 );
             }
         }
@@ -1024,7 +1051,14 @@ pub(super) fn delete_profile(profile_id: &str) {
 pub(super) fn purge_stale_profile_dir(profile_id: &str) {
     if let Some(dir) = env::profile_dir(profile_id) {
         if dir.exists() && std::fs::remove_dir_all(&dir).is_err() {
-            notice(None, "古いログイン情報を削除できませんでした".into());
+            notice(
+                None,
+                tr(
+                    "古いログイン情報を削除できませんでした",
+                    "Couldn’t delete old login data",
+                )
+                .into(),
+            );
         }
     }
 }

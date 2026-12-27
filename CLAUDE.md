@@ -16,6 +16,12 @@ X・Bluesky・Pommu・Chiact・mixi2・くるっぷをカラムで並べて見�
 - 使わない言葉の一覧は `scripts/wording/rules.mjs`。画面の文字、README、Issue と PR のテンプレートに残っていると `pnpm check` と CI が失敗する。docs/ とコードのコメントは対象外
 - これらの文を変えたら、PR を出す前に、書いた本人とは別のサブエージェントに `.claude/skills/review-japanese` のスキルで見直させる。見つかった言葉のうち、機械で見分けられるものは一覧に足す
 
+## 画面の文（日本語と英語）
+
+- 画面の文字、通知、エラーは、TypeScript・Rust・Kotlin とも `tr("日本語", "English")` と並べて書く（Rust で値を入れるときは `tr!`）。言語は設定で切り替わるので、定数に入れず、出すときに `tr` を呼ぶ
+- 片方だけの文が残っていると、`scripts/wording/pairs.mjs` が `pnpm check` と CI を失敗させる
+- 英語は直訳せず、英語のアプリで普通に使う短い言い方にする。`README.md` を変えたら `README.en.md` も直す
+
 ## 構成
 
 | 場所 | 中身 |
@@ -23,7 +29,7 @@ X・Bluesky・Pommu・Chiact・mixi2・くるっぷをカラムで並べて見�
 | `adapters/` | サイトに注入するアダプタ（TypeScript）。`src/protocol.ts` がアプリとの約束の型。`fixtures/` は Rust・Kotlin のテストでも読む見本データ |
 | `desktop/` | Windows 版。`src/` が枠の UI（React + Vite）、`src-tauri/` が Rust |
 | `android/` | Android 版（Kotlin + Jetpack Compose）。決まりごと（ファイル名、リンクの振り分け、更新の間隔など）は Rust と同じで、`adapters/fixtures/` と `design/tokens.json` をテストで突き合わせる |
-| `scripts/wording/` | 利用者向けの日本語のチェック。`rules.mjs` が使わない言葉の一覧 |
+| `scripts/wording/` | 利用者向けの文のチェック。`rules.mjs` が使わない日本語の一覧、`pairs.mjs` が日本語と英語の抜けの検査 |
 | `design/tokens.json` | 色・文字・間隔・角丸・寸法。枠の UI は CSS 変数として読む |
 | `design/icon/` | アプリのアイコンの元の SVG。`app-icon-small.svg` は 32 px 以下用 |
 

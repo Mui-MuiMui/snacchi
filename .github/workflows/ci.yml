@@ -65,6 +65,9 @@ jobs:
       - name: 利用者向けの日本語（使わない言葉が残っていないか）
         run: node scripts/wording/check.mjs
 
+      - name: 日本語と英語（片方だけの文が残っていないか）
+        run: node scripts/wording/pairs.mjs
+
       - run: pnpm install --frozen-lockfile
 
       # adapters/dist は Rust が include_str! で埋め込むので、Rust より先に作る

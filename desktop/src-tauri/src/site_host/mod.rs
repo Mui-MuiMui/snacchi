@@ -49,6 +49,7 @@ use crate::adapter_bridge::COLUMNS_MOVING_SCRIPT;
 use crate::ipc::{
     event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
 };
+use crate::lang::tr;
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
 use crate::scheduler::{once_per_news, pinned, Announcements, Timer};
 use crate::state::AppState;
@@ -496,7 +497,10 @@ pub(crate) fn ensure_container() -> Option<Container> {
         Err(e) => {
             notice(
                 None,
-                format!("サイトの表示領域を作成できませんでした（{e}）"),
+                tr!(
+                    "サイトの表示領域を作成できませんでした（{e}）",
+                    "Couldn’t create the area for showing sites ({e})"
+                ),
             );
             None
         }
@@ -668,7 +672,10 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
         (NavigateAction::Reload, Some(v)) => cover::reload(id, v.generation, &v.wv),
         (NavigateAction::Open { url }, ready) => {
             let Some(url) = policy::openable(&url) else {
-                notice(Some(id.clone()), "開けない URL です".into());
+                notice(
+                    Some(id.clone()),
+                    tr("開けない URL です", "This URL can’t be opened").into(),
+                );
                 return;
             };
             view::remember_url(id, url.as_str());
@@ -732,7 +739,13 @@ fn column_focused(app: &AppHandle, id: &ColumnId) {
 /// 枠の UI の WebView を受け取り、キーを受け始める
 pub fn adopt_shell(ctl: ICoreWebView2Controller) {
     if let Err(e) = keys::listen(&ctl) {
-        notice(None, format!("キーボードショートカットを使えません（{e}）"));
+        notice(
+            None,
+            tr!(
+                "キーボードショートカットを使えません（{e}）",
+                "Keyboard shortcuts aren’t available ({e})"
+            ),
+        );
     }
     with(|h| h.shell = Some(ctl));
 }
@@ -822,7 +835,10 @@ pub fn tick() {
         let failed = app.state::<AppState>().flush().err();
         let first = with(|h| failed.is_some() && !std::mem::replace(&mut h.save_failed, true));
         if first {
-            notice(None, "設定を保存できませんでした".into());
+            notice(
+                None,
+                tr("設定を保存できませんでした", "Couldn’t save your settings").into(),
+            );
         } else if failed.is_none() {
             with(|h| h.save_failed = false);
         }

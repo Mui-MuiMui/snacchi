@@ -1,18 +1,26 @@
 package app.snacchi.workspace
 
+import app.snacchi.Lang
+import app.snacchi.Langs
+import app.snacchi.tr
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
 
 /** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じで、`adapters/fixtures/sites.json` で突き合わせる */
 @Serializable
 enum class SiteId(
     val id: String,
-    val label: String,
+    private val nameJa: String,
     val mono: String,
     /** 最初に開く URL。`Web` は `Column.home` が持つ */
     val home: String?,
@@ -24,6 +32,7 @@ enum class SiteId(
     val outsideHosts: List<String> = emptyList(),
     /** メディアの取得で、転送についていってよいホスト（サブドメインも含む） */
     val mediaRedirectHosts: List<String> = emptyList(),
+    private val nameEn: String = nameJa,
 ) {
     @SerialName("x")
     X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com")),
@@ -55,7 +64,7 @@ enum class SiteId(
     @SerialName("crepu")
     Crepu(
         "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", emptyList(),
-        outsideHosts = listOf("terms.crepu.net"),
+        outsideHosts = listOf("terms.crepu.net"), nameEn = "Crepu",
     ),
 
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
@@ -63,20 +72,22 @@ enum class SiteId(
     Web("web", "Web", "W", null, emptyList(), "", emptyList()),
     ;
 
+    val label: String get() = tr(nameJa, nameEn)
+
     /** 新着を数えられるサイトか */
     val countsNew: Boolean get() = unavailableNotify == null && this != Web
 
     /** 新着を数えられないので、使えないと灰色で出す通知の項目 */
-    val unavailableNotify: String? get() = if (this == Mixi2) "新着の通知（mixi2 では使えません）" else null
+    val unavailableNotify: String? get() = if (this == Mixi2) tr("新着の通知（mixi2 では使えません）", "Notifications (not available for mixi2)") else null
 
     /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、1 つずつだけ */
-    val unavailableActions: List<String> get() = if (this == Mixi2) listOf("すべての画像を保存（mixi2 では使えません）") else emptyList()
+    val unavailableActions: List<String> get() = if (this == Mixi2) listOf(tr("すべての画像を保存（mixi2 では使えません）", "Save all images (not available for mixi2)")) else emptyList()
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
     val countsOwnUnread: Boolean get() = this == X || this == Bluesky || this == Crepu
 
-    /** 数えているもの */
-    val countLabel: String get() = if (countsOwnUnread) "通知" else "新着"
+    /** 新着の数のバッジ */
+    fun newsBadge(count: Int): String = if (countsOwnUnread) tr("通知 $count", "$count unread") else tr("新着 $count", "$count new")
 }
 
 /** ログインの入口。サイトのホストの外にあるが、カラムの中で開く */
@@ -87,6 +98,16 @@ enum class Theme {
     @SerialName("light") Light,
     @SerialName("dark") Dark,
     @SerialName("system") System,
+}
+
+/** 設定で選ぶ言語。新しい版が足した知らない言語があっても、設定全体が読めなくならないように、`System` として読む */
+@Serializable(with = LanguageJson::class)
+enum class Language(val id: String) { Ja("ja"), En("en"), System("system") }
+
+object LanguageJson : KSerializer<Language> {
+    override val descriptor = PrimitiveSerialDescriptor("Language", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: Language) = encoder.encodeString(value.id)
+    override fun deserialize(decoder: Decoder): Language = decoder.decodeString().let { id -> Language.entries.find { it.id == id } ?: Language.System }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -168,11 +189,13 @@ data class Settings(
     @SerialName("discard_after_secs") val discardAfterSecs: Int = 30 * 60,
     val theme: Theme = Theme.System,
     @SerialName("quiet_hours") val quietHours: QuietHours = QuietHours(),
+    val language: Language = Language.System,
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 )
 
-const val DEFAULT_SET_NAME = "セット 1"
+/** セットを使っていないときの、ただ 1 つのセットの名前 */
+fun defaultSetName(lang: Lang): String = lang.either("セット 1", "Set 1")
 
 /** カラムの並びに名前を付けたもの。画面に並ぶのは、今のセットのカラムだけ */
 @OptIn(ExperimentalSerializationApi::class)
@@ -180,7 +203,7 @@ const val DEFAULT_SET_NAME = "セット 1"
 @Serializable(with = ColumnSetJson::class)
 data class ColumnSet(
     val id: String = "s1",
-    val name: String = DEFAULT_SET_NAME,
+    val name: String = defaultSetName(Langs.now),
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */
     val unknown: JsonObject = JsonObject(emptyMap()),
 )
@@ -208,7 +231,7 @@ data class Workspace(
     val shown: List<Column> get() = columns.filter { it.set == currentSet }
 
     /** セットを使っていないか。このときは、保存ファイルと書き出すファイルにセットのことを書かない */
-    val hasOnlyTheDefaultSet: Boolean get() = sets.size == 1 && sets[0].name == DEFAULT_SET_NAME && sets[0].unknown.isEmpty()
+    val hasOnlyTheDefaultSet: Boolean get() = sets.size == 1 && Lang.entries.any { sets[0].name == defaultSetName(it) } && sets[0].unknown.isEmpty()
 
     fun profileOf(column: Column): Profile? = profiles.find { it.id == column.profile }
 }

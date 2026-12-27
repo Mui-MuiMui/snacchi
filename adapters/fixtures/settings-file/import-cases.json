@@ -611,7 +611,7 @@
         "suspend_after_secs": 300,
         "discard_after_secs": 1800,
         "theme": "system",
-        "language": "ja"
+        "future_setting": "ja"
       },
       "note": "x"
     },
