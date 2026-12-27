@@ -42,12 +42,21 @@ internal fun redirectTarget(from: URL, location: String?, hosts: List<String>): 
     return to.takeIf { it.protocol == "https" && hosts.any { h -> it.host == h || it.host.endsWith(".$h") } }
 }
 
+internal class SaveException(message: String) : Exception(message)
+
+/** ほかのスレッドの結果を待つ。失敗と時間切れは、保存の失敗にする */
+internal fun <T> await(result: CompletableFuture<T>, limitMs: Long): T = try {
+    result.get(limitMs, TimeUnit.MILLISECONDS)
+} catch (e: ExecutionException) {
+    throw SaveException(e.cause?.message ?: tr("不明なエラーが発生しました", "unknown error"))
+} catch (_: TimeoutException) {
+    throw SaveException(tr("応答がありません", "no response"))
+}
+
 /** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-
-    private class SaveException(message: String) : Exception(message)
 
     private companion object {
         const val MAX_REDIRECTS = 3
@@ -90,6 +99,10 @@ class Saver(private val app: Context) {
                 Notice(UNWRITABLE, failed = true)
             } catch (e: IOException) {
                 Notice(tr("保存できませんでした：通信か書き込みに失敗しました（${e.message}）：$lastName", "Couldn’t save $lastName: network or write error (${e.message})"), failed = true)
+            } catch (e: RuntimeException) {
+                // 保存先のアプリや OS が断ったとき
+                val why = e.message ?: e.javaClass.simpleName
+                Notice(tr("保存できませんでした：$why：$lastName", "Couldn’t save $lastName: $why"), failed = true)
             }
             main.post {
                 host.state.progress = null
@@ -258,11 +271,7 @@ class Saver(private val app: Context) {
     private fun <T> onMain(block: () -> T): T {
         val f = CompletableFuture<T>()
         main.post { try { f.complete(block()) } catch (e: Exception) { f.completeExceptionally(e) } }
-        return try {
-            f.get(10, TimeUnit.SECONDS)
-        } catch (e: ExecutionException) {
-            throw SaveException(e.cause?.message ?: tr("失敗しました", "unknown error"))
-        }
+        return await(f, 10_000)
     }
 
     private fun summary(total: Int, saved: Int, name: String) = when {

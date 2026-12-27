@@ -107,6 +107,8 @@ class Updater(
                 return@execute fail(version, e.message.orEmpty())
             } catch (e: IOException) {
                 return@execute fail(version, tr("通信か書き込みに失敗しました（${e.message}）", "Network or write error (${e.message})"))
+            } catch (e: RuntimeException) {
+                return@execute fail(version, refused(e))
             }
             main.post { checkDrafts { draft -> if (draft) state = UpdateState.Draft(version, session) else install(version, session) } }
         }
@@ -169,7 +171,7 @@ class Updater(
                 if (hash.digest().joinToString("") { "%02x".format(it) } != expected) throw UpdateException(MISMATCH)
             }
         } catch (e: Exception) {
-            installer.abandonSession(id)
+            abandon(installer, id)
             throw e
         }
         return id
@@ -178,7 +180,21 @@ class Updater(
     /** 使わなかった受け皿を片付ける */
     private fun abandonAll() {
         val installer = app.packageManager.packageInstaller
-        installer.mySessions.forEach { installer.abandonSession(it.sessionId) }
+        installer.mySessions.forEach { abandon(installer, it.sessionId) }
+    }
+
+    private fun abandon(installer: PackageInstaller, session: Int) {
+        try {
+            installer.abandonSession(session)
+        } catch (e: RuntimeException) {
+            Log.w("snacchi", "abandon failed", e) // OS がもう片付けていた。残っても、あとで OS が片付ける
+        }
+    }
+
+    /** OS が、APK の受け取りを断った */
+    private fun refused(e: RuntimeException): String {
+        val why = e.message ?: e.javaClass.simpleName
+        return tr("インストールを開始できませんでした（$why）", "Couldn’t start the installation ($why)")
     }
 
     private fun install(version: Version, session: Int) {
@@ -188,8 +204,8 @@ class Updater(
                 app.packageManager.packageInstaller.openSession(session).use { it.commit(result()) }
             } catch (e: IOException) {
                 fail(version, tr("インストールを開始できませんでした（${e.message}）", "Couldn’t start the installation (${e.message})"))
-            } catch (e: SecurityException) {
-                fail(version, tr("インストールを開始できませんでした（${e.message}）", "Couldn’t start the installation (${e.message})")) // 時間が経って、OS が片付けていた
+            } catch (e: RuntimeException) {
+                fail(version, refused(e)) // 時間が経って、OS が片付けていたなど
             }
         }
     }
