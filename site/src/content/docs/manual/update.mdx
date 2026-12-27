@@ -50,12 +50,26 @@ snacchi が更新をインストールするための許可です。「常に許
 
 ### 4. Google Play プロテクトの警告
 
-「アプリのスキャンをおすすめします」と表示された場合は、「アプリをスキャン」を押すか、「詳細」を押して「スキャンせずにインストール」を押します。この警告は、2 回目からの更新でも表示されることがあります。
+「アプリのスキャンをおすすめします」と表示された場合は、「アプリをスキャン」を押します（図の 1）。`snacchi.apk` が Google に送信され、結果が同じ画面に表示されます。「このアプリは安全です」と表示されたら、「インストール」を押します。
 
 <Phones>
-  <Shot name="android-update-protect" alt="Google Play プロテクトの画面。「詳細」が囲まれている" />
+  <Shot name="android-update-protect" alt="Google Play プロテクトの画面。1 は「アプリをスキャン」、2 は「詳細」" />
+</Phones>
+
+<Phones>
+  <Shot name="android-install-scanning" alt="「スキャンしています…」という Google Play プロテクトの画面" />
+  <Shot name="android-install-scanned" alt="「このアプリは安全です」という結果の画面。「インストール」が囲まれている" />
+</Phones>
+
+結果は、そのときの Google の判定で決まります。インストールを勧めない結果が表示された場合は、インストールをやめて、[GitHub の Issue](https://github.com/Mui-MuiMui/snacchi/issues) で知らせてください。
+
+スキャンしない場合は、「詳細」を押し（図の 2）、「スキャンせずにインストール」を押します。
+
+<Phones>
   <Shot name="android-update-protect-details" alt="「詳細」を開いた画面。「スキャンせずにインストール」が囲まれている" />
 </Phones>
+
+この警告は、2 回目からの更新でも表示されることがあります。
 
 更新が終わると、snacchi が再起動します。バージョンは、設定のいちばん下に表示されます。
 

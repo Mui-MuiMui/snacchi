@@ -50,12 +50,26 @@ Tap “Update”. This screen may not appear from the second update on.
 
 ### 4. Google Play Protect warning
 
-If “App scan recommended” appears, tap “Scan app”, or tap “More details” and then “Install without scanning”. This warning may appear again on later updates.
+If “App scan recommended” appears, tap “Scan app” (1 in the screenshot). `snacchi.apk` is sent to Google, and the result appears on the same screen. When “This app looks safe” appears, tap “Install”.
 
 <Phones>
-  <Shot name="android-update-protect" alt="Google Play Protect, with “More details” outlined" />
+  <Shot name="android-update-protect" alt="Google Play Protect. 1 is “Scan app”, 2 is “More details”" />
+</Phones>
+
+<Phones>
+  <Shot name="android-install-scanning" alt="Google Play Protect saying “Scanning…”" />
+  <Shot name="android-install-scanned" alt="The result “This app looks safe”, with “Install” outlined" />
+</Phones>
+
+The result depends on Google’s check at that time. If it advises against installing, stop and report it on [GitHub Issues](https://github.com/Mui-MuiMui/snacchi/issues).
+
+To skip the scan, tap “More details” (2), then “Install without scanning”.
+
+<Phones>
   <Shot name="android-update-protect-details" alt="The same screen with details open and “Install without scanning” outlined" />
 </Phones>
+
+This warning may appear again on later updates.
 
 snacchi restarts when the update is done. The version is shown at the bottom of Settings.
 
