@@ -61,6 +61,7 @@ use container::{Applied, Container};
 pub(crate) use cookies::cookie_header;
 pub use keys::TRACK_COMPOSING_SCRIPT;
 use layout::{Placement, PxCutout, PxRect};
+pub(crate) use notify::site_name;
 pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
@@ -603,9 +604,9 @@ pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
     })
 }
 
-/// そのサイトのカラムか。なければ false
-pub fn is_column_of(id: &ColumnId, site: SiteId) -> bool {
-    with(|h| h.entry(id).is_some_and(|e| e.column.site == site))
+/// カラムのサイト。カラムがなければ `None`
+pub fn site_of(id: &ColumnId) -> Option<SiteId> {
+    with(|h| h.entry(id).map(|e| e.column.site))
 }
 
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
