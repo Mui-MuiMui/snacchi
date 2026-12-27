@@ -6,7 +6,7 @@ description: How to download the APK, and how to get through the warnings during
 import Phones from "~/components/Phones.astro";
 import Shot from "~/components/Shot.astro";
 
-snacchi needs Android 12 or later. Download `snacchi.apk` and open it to start installing. Several warnings appear along the way.
+snacchi needs Android 12 or later. It’s tested on Android 17. Download `snacchi.apk` and open it to start installing. Several warnings appear along the way.
 
 :::note
 These screenshots show Chrome on Android 17. The warnings, their order, and their wording vary by phone and Android version.
@@ -53,13 +53,27 @@ Tap “Install”.
 
 ## 4. Google Play Protect warning
 
-If “App scan recommended” appears, choose one of these. The installation may also finish without it.
+If “App scan recommended” appears, follow these steps. The installation may also finish without it.
 
-- **Scan**: tap “Scan app”. According to the warning, the app is sent to Google and the result appears on the same screen
-- **Don’t scan**: tap “More details”, then “Install without scanning”
+1. Tap “Scan app” (1 in the screenshot). `snacchi.apk` is sent to Google, and the result appears on the same screen.
+2. When “This app looks safe” appears, tap “Install”.
 
 <Phones>
-  <Shot name="android-install-protect" alt="Google Play Protect saying “App scan recommended”, with “More details” outlined" />
+  <Shot name="android-install-protect" alt="Google Play Protect saying “App scan recommended”. 1 is “Scan app”, 2 is “More details”" />
+</Phones>
+
+<Phones>
+  <Shot name="android-install-scanning" alt="Google Play Protect saying “Scanning…”" />
+  <Shot name="android-install-scanned" alt="The result “This app looks safe”, with “Install” outlined" />
+</Phones>
+
+The result depends on Google’s check at that time. If it advises against installing, stop and report it on [GitHub Issues](https://github.com/Mui-MuiMui/snacchi/issues).
+
+### Install without scanning
+
+Tap “More details” (2), then “Install without scanning”.
+
+<Phones>
   <Shot name="android-install-protect-details" alt="The same screen with details open and “Install without scanning” outlined" />
 </Phones>
 

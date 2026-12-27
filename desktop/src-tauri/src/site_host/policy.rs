@@ -109,6 +109,18 @@ pub fn openable(uri: &str) -> Option<Url> {
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
 }
 
+/// 次に開くページとして覚えてよい URL か。対象サイトのページだけを覚える。決まりは Android 版の `ColumnHost.kt` と同じ。
+/// `SiteId::Web` は、どのサイトのページも覚える
+pub fn remembered(site: SiteId, url: &str) -> bool {
+    match openable(url) {
+        Some(_) if site == SiteId::Web => true,
+        Some(u) => {
+            u.scheme() == "https" && classify(site, None, url, Opens::Here) == LinkTarget::InColumn
+        }
+        None => false,
+    }
+}
+
 /// 1 つの投稿や画像を開いているページか。一覧なら false。決まりは Android 版の `LinkPolicy.kt` と同じ
 pub fn is_post_page(url: &str) -> bool {
     let Ok(url) = Url::parse(url) else {
@@ -153,6 +165,22 @@ mod tests {
                     LinkTarget::InColumn
                 );
             }
+        }
+    }
+
+    #[test]
+    fn only_pages_of_the_site_are_remembered() {
+        for (site, url, expected) in [
+            (SiteId::X, "https://x.com/home", true),
+            (SiteId::X, "https://example.com/", false),
+            (SiteId::X, "http://x.com/home", false),
+            (SiteId::X, "about:blank", false),
+            (SiteId::Chiact, "https://chiact.net/posts/1", true),
+            (SiteId::Web, "https://example.com/", true),
+            (SiteId::Web, "http://example.com/", true),
+            (SiteId::Web, "about:blank", false),
+        ] {
+            assert_eq!(remembered(site, url), expected, "{url}");
         }
     }
 

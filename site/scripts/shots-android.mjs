@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <install|update|dialog|add|app> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -56,9 +56,12 @@ function setUp() {
 const forgetScans = () => sh("pm clear com.android.vending");
 const uninstall = () => { try { sh(`pm uninstall ${PACKAGE}`); } catch { /* 入っていない */ } };
 
+/** 1 が「アプリをスキャン」、2 が「詳細」 */
+const protectMarks = async () => [await around(tr("アプリをスキャン", "Scan app"), 300, 40), await around(tr("詳細", "More details"), 40, 30)];
+
 /** Play プロテクトの「詳細」を開くと、文の最後の行に「スキャンせずにインストール」が出る */
 async function skipScan(name) {
-  await shot(`${name}-protect`, await around(tr("詳細", "More details"), 40, 30));
+  await shot(`${name}-protect`, ...(await protectMarks()));
   await tap(tr("詳細", "More details"));
   const [, , , bottom] = (await find(tr("スキャンせずにインストール", "Install without scanning"))).box;
   await shot(`${name}-protect-details`, [270, bottom - 72, 810, bottom + 18]);
@@ -105,6 +108,28 @@ const run = {
     await tap(tr("インストール", "Install"));
     await skipScan("install");
     await shot("install-done", await boxOf(tr("開く", "Open")));
+  },
+  /** 「ファイル」アプリからのインストールで、Play プロテクトの「アプリをスキャン」を選ぶ。
+   * アプリが Google に送信される。Google がもう知っているアプリでは警告が出ないので、SCAN_APK には古いリリースを使う */
+  async scan() {
+    uninstall();
+    forgetScans();
+    sh("rm -f /sdcard/Download/snacchi*.apk; am force-stop com.google.android.documentsui");
+    adb("push", process.env.SCAN_APK, "/sdcard/Download/snacchi.apk");
+    sh("am start -a android.intent.action.VIEW_DOWNLOADS");
+    await sleep(1500);
+    await tap("snacchi.apk");
+    await sleep(1000);
+    if (nodes().some((n) => n.text === tr("続行", "Continue"))) await tap(tr("続行", "Continue"));
+    await tap(tr("インストール", "Install"));
+    await shot("install-protect", ...(await protectMarks()));
+    await tap(tr("アプリをスキャン", "Scan app"));
+    await shot("install-scanning"); // 数秒で結果に変わるので、すぐに撮る
+    const install = tr("インストール", "Install");
+    for (let i = 0; i < 40 && !nodes().some((n) => n.text === install); i++) await sleep(1000);
+    console.log(nodes().map((n) => n.text).filter(Boolean).join("\n"));
+    await shot("install-scanned", await around(install, 300, 40));
+    await tap(install);
   },
   /** アプリの中から、OLD_APK を最新のリリースに更新する */
   async update() {

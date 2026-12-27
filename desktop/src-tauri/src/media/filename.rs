@@ -57,6 +57,14 @@ pub enum TemplateError {
         tr("保存先のフォルダの外に出ます", "the path leaves the save folder")
     )]
     OutsideRoot,
+    #[error(
+        "{}",
+        tr(
+            "画像ごとに違う名前になるように、{mediaId} か、{postId} と {n} の両方を入れてください",
+            "add {mediaId}, or both {postId} and {n}, so that each image gets its own name"
+        )
+    )]
+    SameName,
 }
 
 impl TemplateError {
@@ -68,6 +76,7 @@ impl TemplateError {
             Self::Empty => "empty",
             Self::BadFolder => "bad_folder",
             Self::OutsideRoot => "outside_root",
+            Self::SameName => "same_name",
         }
     }
 }
@@ -125,7 +134,8 @@ fn parse(template: &str) -> Result<Vec<Part<'_>>, TemplateError> {
     Ok(parts)
 }
 
-/// 設定を保存する前の検査用。仮の値で組み立てて、括弧・変数の綴り・フォルダの区切りを見る
+/// 設定を保存する前の検査用。仮の値で組み立てて、括弧・変数の綴り・フォルダの区切りを見る。
+/// 投稿の中の画像が同じ名前になる形式も受け付けない（2 枚目からが「保存済み」になるため）
 pub fn validate_template(template: &str) -> Result<(), TemplateError> {
     let sample = FilenameVars {
         site: SiteId::X,
@@ -136,7 +146,22 @@ pub fn validate_template(template: &str) -> Result<(), TemplateError> {
         date: "20000101".into(),
         ext: "jpg".into(),
     };
-    render_filename(template, &sample).map(|_| ())
+    render_filename(template, &sample)?;
+    let parts = parse(template)?;
+    let has = |v| parts.contains(&Part::Var(v));
+    if has(Var::MediaId) || (has(Var::PostId) && has(Var::N)) {
+        Ok(())
+    } else {
+        Err(TemplateError::SameName)
+    }
+}
+
+/// 1.0.1 までは、投稿の中の画像が同じ名前になる形式も保存できた。`{mediaId}` を足して使えるようにする
+pub fn settle_template(template: String) -> String {
+    match validate_template(&template) {
+        Err(TemplateError::SameName) => template + "_{mediaId}",
+        _ => template,
+    }
 }
 
 fn sanitize(s: &str) -> String {

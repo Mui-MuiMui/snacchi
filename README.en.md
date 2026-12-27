@@ -64,7 +64,7 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 - **Lower memory use**: columns you haven’t looked at for a while are paused. Columns with auto-refresh or notifications keep running, but columns with only auto-refresh stop while another set is open
 - **English and Japanese**: snacchi follows your system language. You can also choose the language in Settings
 
-There’s also an Android version (Android 12 or later). On foldables, columns appear side by side when the phone is open, and one at a time when it’s closed.
+There’s also an Android version (Android 12 or later). It’s tested on Android 17. On foldables, columns appear side by side when the phone is open, and one at a time when it’s closed.
 
 ## Getting started
 

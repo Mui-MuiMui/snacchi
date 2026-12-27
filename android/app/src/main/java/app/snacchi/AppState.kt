@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -43,6 +44,7 @@ import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.Language
 import app.snacchi.workspace.Reusable
+import app.snacchi.workspace.SaveFailures
 import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
@@ -120,6 +122,7 @@ data class PendingImport(val file: SettingsFile, val opens: Int)
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val writer = Executors.newSingleThreadExecutor()
+    private val saveFailures = SaveFailures()
     /** 利用者が選んだファイルの読み書き。クラウドのファイルは待たされることがあるので、設定の保存とは分ける */
     private val files = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -460,6 +463,7 @@ class AppState(private val app: Application) : HostEvents {
             }
             tellHeld()
             clearHeldNotice()
+            if (saveFailures.failing) flush()
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
@@ -584,7 +588,16 @@ class AppState(private val app: Application) : HostEvents {
     private fun flush() {
         main.removeCallbacks(save)
         val ws = workspace
-        writer.execute { store.save(ws) }
+        writer.execute {
+            val saved = try {
+                store.save(ws)
+                true
+            } catch (e: Exception) {
+                Log.w("snacchi", "save failed", e)
+                false
+            }
+            main.post { if (saveFailures.report(saved)) message = tr("設定を保存できませんでした", "Couldn’t save your settings") }
+        }
     }
 
     private fun commit(next: Workspace) {
