@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
 import { hookResponses } from "../common/hook-responses";
+import { lookVisible } from "../common/look-visible";
 import { watchOpened } from "../common/opened";
 import { isWriting, refreshPage } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
@@ -14,12 +15,6 @@ import { PostStore } from "./store";
 export const site: SiteId = "bluesky";
 
 const postOf = (loc: Location): string | null => /^\/profile\/[^/]+\/post\/[^/]+/.exec(loc.pathname)?.[0] ?? null;
-
-// Bluesky は、ページが隠れていると、通知の数を取りに行かない。画面の外にあるカラムでも数えられるようにする
-function lookVisible(doc: Document): void {
-  Object.defineProperty(doc, "visibilityState", { configurable: true, get: () => "visible" });
-  Object.defineProperty(doc, "hidden", { configurable: true, get: () => false });
-}
 
 export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
