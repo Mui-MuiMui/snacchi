@@ -25,6 +25,7 @@ import app.snacchi.BuildConfig
 import app.snacchi.media.FilenameVars
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
+import app.snacchi.media.validateTemplate
 import app.snacchi.plural
 import app.snacchi.tr
 import app.snacchi.workspace.Command
@@ -66,14 +67,17 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                     OutlinedButton({ app.pickSaveFolder() }) { Text(tr("選択", "Choose")) }
                 }
                 var template by remember(s.filenameTemplate) { mutableStateOf(s.filenameTemplate) }
+                var problem: String? = null
                 val example = try {
+                    validateTemplate(template)
                     renderFilename(template, SAMPLE)
-                } catch (_: TemplateException) {
+                } catch (e: TemplateException) {
+                    problem = e.message
                     null
                 }
                 OutlinedTextField(
                     template, { template = it }, Modifier.fillMaxWidth(), label = { Text(tr("ファイル名", "File name")) }, singleLine = true, isError = example == null,
-                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: tr("この形式は使えません", "This format can’t be used")) },
+                    supportingText = { Text(example?.let { "${folderName(s.saveRoot)}/$it" } ?: tr("この形式は使えません：$problem", "This format can’t be used: $problem")) },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
                 if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text(tr("変更する", "Apply")) }

@@ -105,7 +105,7 @@
       "profile_seq": 4,
       "settings": {
         "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
-        "filename_template": "{site}/{account}",
+        "filename_template": "{site}/{account}_{mediaId}",
         "suspend_after_secs": 60,
         "discard_after_secs": 900,
         "theme": "dark"
@@ -1634,7 +1634,7 @@
       "profile_seq": 4,
       "settings": {
         "save_root": "C:\\Users\\sample\\Pictures\\snacchi",
-        "filename_template": "{site}/{account}",
+        "filename_template": "{site}/{account}_{mediaId}",
         "suspend_after_secs": 60,
         "discard_after_secs": 900,
         "theme": "dark"

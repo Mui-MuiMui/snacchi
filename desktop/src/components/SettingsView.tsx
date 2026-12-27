@@ -41,6 +41,8 @@ const themes = (): Array<[Theme, string]> => [["light", tr("ライト", "Light")
 /** 読めない言語になっていても選び直せるように、言語の名前は訳さない */
 const languages = (): Array<[Language, string]> => [["system", tr("OS に合わせる", "System")], ["ja", "日本語"], ["en", "English"]];
 
+/** 投稿の中の画像が、それぞれ違う名前になる形式か。決まりは `filename.rs` の `validate_template` と同じ */
+const namesEachImage = (tpl: string) => tpl.includes("{mediaId}") || (tpl.includes("{postId}") && tpl.includes("{n}"));
 const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) => s.replaceAll(k, v), tpl).replaceAll("/", "\\") + ".jpg";
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? tr(`${secs / 3600} 時間`, plural(secs / 3600, "hour")) : secs % 60 === 0 ? tr(`${secs / 60} 分`, `${secs / 60} min`) : tr(`${secs} 秒`, `${secs} sec`));
 
@@ -91,10 +93,10 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
             </label>
             <div className="chips">
               {VARS.map((v) => (
-                <button key={v} type="button" className="chip-button" onClick={() => { const t = template + v; setTemplate(t); update({ filename_template: t }); }}>{v}</button>
+                <button key={v} type="button" className="chip-button" onClick={() => { const t = template + v; setTemplate(t); if (namesEachImage(t)) update({ filename_template: t }); }}>{v}</button>
               ))}
             </div>
-            <div className="example">{tr("例：", "Example: ")}{fileExample(template)}</div>
+            <div className="example">{namesEachImage(template) ? tr("例：", "Example: ") + fileExample(template) : tr("画像ごとに違う名前になるように、{mediaId} か、{postId} と {n} の両方を入れてください", "Add {mediaId}, or both {postId} and {n}, so that each image gets its own name")}</div>
           </section>
           <StartAndCloseSection settings={s} onChange={update} />
           <section aria-labelledby="s-mem">

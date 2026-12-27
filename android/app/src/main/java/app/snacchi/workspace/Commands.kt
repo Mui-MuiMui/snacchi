@@ -2,6 +2,7 @@ package app.snacchi.workspace
 
 import app.snacchi.Langs
 import app.snacchi.media.TemplateException
+import app.snacchi.media.settleTemplate
 import app.snacchi.media.validateTemplate
 import app.snacchi.site.PostLink
 import app.snacchi.site.WebAddress
@@ -234,7 +235,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
             next.copy(kept = next.kept.copy(columns = next.kept.columns + KeptItem(i, json)))
         }
     }
-    val settings = file.settings.run { settings.copy(filenameTemplate = filenameTemplate, suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme, quietHours = quietHours ?: settings.quietHours, language = language ?: settings.language) }
+    val settings = file.settings.run { settings.copy(filenameTemplate = settleTemplate(filenameTemplate), suspendAfterSecs = suspendAfterSecs, discardAfterSecs = discardAfterSecs, theme = theme, quietHours = quietHours ?: settings.quietHours, language = language ?: settings.language) }
     return next.copy(settings = settings.checked()).checked()
 }
 

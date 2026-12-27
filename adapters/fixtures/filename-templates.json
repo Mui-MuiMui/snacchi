@@ -1,0 +1,12 @@
+[
+  {"name": "既定の形式", "template": "{account}_{mediaId}", "settled": "{account}_{mediaId}"},
+  {"name": "投稿の ID と連番", "template": "{postId}-{n}", "settled": "{postId}-{n}"},
+  {"name": "画像の ID がフォルダ名にある", "template": "{mediaId}/{account}", "settled": "{mediaId}/{account}"},
+  {"name": "投稿の ID がフォルダ名、連番がファイル名", "template": "{postId}/{n}", "settled": "{postId}/{n}"},
+  {"name": "アカウントと日付だけ", "template": "{account}_{date}", "error": "same_name", "settled": "{account}_{date}_{mediaId}"},
+  {"name": "投稿の ID だけ", "template": "{postId}", "error": "same_name", "settled": "{postId}_{mediaId}"},
+  {"name": "連番だけ。別の投稿と同じ名前になる", "template": "{account}_{n}", "error": "same_name", "settled": "{account}_{n}_{mediaId}"},
+  {"name": "変数がない", "template": "a/b", "error": "same_name", "settled": "a/b_{mediaId}"},
+  {"name": "使えない変数。直しようがないので変えない", "template": "{nope}", "error": "unknown_variable", "settled": "{nope}"},
+  {"name": "空", "template": "", "error": "empty", "settled": ""}
+]

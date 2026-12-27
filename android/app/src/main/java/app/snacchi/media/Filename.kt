@@ -22,8 +22,19 @@ private const val MAX_STEM = 150
 private const val FORBIDDEN = "\\/:*?\"<>|"
 private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 
+/** 投稿の中の画像が同じ名前になる形式も受け付けない（2 枚目からが「保存済み」になるため） */
 fun validateTemplate(template: String) {
     renderFilename(template, FilenameVars(SiteId.X, "a", "1", "m", 1, "20000101", "jpg"))
+    if ("{mediaId}" in template || ("{postId}" in template && "{n}" in template)) return
+    throw TemplateException("same_name", tr("画像ごとに違う名前になるように、{mediaId} か、{postId} と {n} の両方を入れてください", "add {mediaId}, or both {postId} and {n}, so that each image gets its own name"))
+}
+
+/** 1.0.1 までは、投稿の中の画像が同じ名前になる形式も保存できた。`{mediaId}` を足して使えるようにする */
+fun settleTemplate(template: String): String = try {
+    validateTemplate(template)
+    template
+} catch (e: TemplateException) {
+    if (e.code == "same_name") template + "_{mediaId}" else template
 }
 
 /** `/` 区切りの相対パス。最後が拡張子つきのファイル名 */

@@ -12,6 +12,7 @@ use super::{
     COLUMN_WIDTH_DEFAULT,
 };
 use crate::lang::tr;
+use crate::media::filename::settle_template;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -57,6 +58,7 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     ws.kept = kept;
     settle_sets(&mut ws);
     ws.name_default_set();
+    ws.settings.filename_template = settle_template(ws.settings.filename_template);
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
         c.zoom_percent = clamp_zoom(c.zoom_percent);

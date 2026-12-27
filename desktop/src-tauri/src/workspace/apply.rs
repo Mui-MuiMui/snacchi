@@ -15,7 +15,7 @@ use super::{
     COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::lang::{tr, Lang};
-use crate::media::filename::{validate_template, TemplateError};
+use crate::media::filename::{settle_template, validate_template, TemplateError};
 use crate::post_link;
 use crate::web_address::{self, WebAddress};
 
@@ -541,7 +541,7 @@ impl Workspace {
             save_root: s
                 .windows_save_root
                 .unwrap_or_else(|| self.settings.save_root.clone()),
-            filename_template: s.filename_template,
+            filename_template: settle_template(s.filename_template),
             suspend_after_secs: s.suspend_after_secs,
             discard_after_secs: s.discard_after_secs,
             theme: s.theme,
