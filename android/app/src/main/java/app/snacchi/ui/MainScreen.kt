@@ -66,6 +66,8 @@ internal fun fittedWidth(room: Dp, count: Int): Dp {
 @Composable
 fun MainScreen(app: AppState) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    /** 登録済みのカラムとプロファイルから選んで足す */
+    var reusing by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     val columns = app.workspace.shown
     val p = LocalPalette.current
@@ -84,7 +86,7 @@ fun MainScreen(app: AppState) {
                 parked.forEach { c -> key(c.id) { bodies(c)(false, Modifier.width(width).fillMaxHeight()) } }
             }
             when {
-                columns.isEmpty() -> Empty(app, { adding = true }, { app.settingsOpen = true })
+                columns.isEmpty() -> Empty(app, { adding = true }, { reusing = true }, { app.settingsOpen = true })
                 wide -> WideLayout(app, bodies, { adding = true }, { app.settingsOpen = true }, { menu = it })
                 else -> PhoneLayout(app, bodies) { menu = it }
             }
@@ -117,7 +119,7 @@ fun MainScreen(app: AppState) {
             confirmButton = { TextButton({ app.selecting = null }) { Text(tr("閉じる", "Close")) } },
         )
     }
-    if (adding) AddColumnSheet(app) { adding = false }
+    if (adding || reusing) AddToSet(app, app.workspace.currentSet, startNew = adding) { adding = false; reusing = false }
     when (val open = app.pendingOpen) {
         is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Choose -> ChooseColumnSheet(app, open.link) { app.pendingOpen = null }
@@ -141,7 +143,7 @@ fun MainScreen(app: AppState) {
             dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
-    UpdateDialogs(app, busy = adding || app.settingsOpen || menu != null || app.pendingImport != null)
+    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || menu != null || app.pendingImport != null)
     if (app.settingsOpen) SettingsScreen(app) { app.settingsOpen = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
     Box(Modifier.fillMaxSize()) {
@@ -193,11 +195,12 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 }
 
 @Composable
-private fun Empty(app: AppState, onAdd: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize()) {
+private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize()) {
     SetTabs(app)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
+    if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す
     if (app.workspace.sets.size > 1) TextButton(onSettings) { Text(tr("設定", "Settings")) } else TextButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))

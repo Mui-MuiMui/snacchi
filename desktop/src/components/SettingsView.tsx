@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
+import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
 import type { QuietHours } from "../bindings/QuietHours";
+import type { SetId } from "../bindings/SetId";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
 import type { UpdateState } from "../bindings/UpdateState";
@@ -21,10 +23,13 @@ import { SiteMark } from "./SiteMark";
 
 type Props = {
   workspace: Workspace;
+  statuses: Record<string, ColumnStatus>;
   update: UpdateState;
   onApply: (cmd: WorkspaceCommand) => void;
   onUpdate: () => void;
   onImport: () => void;
+  /** セットにカラムを足す */
+  onAddTo: (set: SetId) => void;
   onClose: () => void;
 };
 
@@ -40,7 +45,7 @@ const fileExample = (tpl: string) => Object.entries(SAMPLE).reduce((s, [k, v]) =
 const minutes = (secs: number) => (secs >= 3600 && secs % 3600 === 0 ? tr(`${secs / 3600} 時間`, plural(secs / 3600, "hour")) : secs % 60 === 0 ? tr(`${secs / 60} 分`, `${secs / 60} min`) : tr(`${secs} 秒`, `${secs} sec`));
 
 /** 設定。カラムの場所に全面で出すので、サイトのページは隠す */
-export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, onImport, onClose }: Props) {
+export function SettingsView({ workspace, statuses, update: appUpdate, onApply, onUpdate, onImport, onAddTo, onClose }: Props) {
   useOverlay(true);
   const s = workspace.settings;
   const update = (patch: Partial<Settings>) => onApply({ type: "update_settings", settings: { ...s, ...patch } });
@@ -115,7 +120,7 @@ export function SettingsView({ workspace, update: appUpdate, onApply, onUpdate, 
           </section>
         </div>
         <div className="settings-col">
-          <SetsSection workspace={workspace} onApply={onApply} />
+          <SetsSection workspace={workspace} statuses={statuses} onApply={onApply} onAddTo={onAddTo} />
           <section aria-labelledby="s-prof">
             <h2 id="s-prof">{tr("プロファイル", "Profiles")}</h2>
             <ul className="profile-list">

@@ -142,14 +142,20 @@ pub enum WorkspaceError {
 impl Workspace {
     pub fn apply(&mut self, cmd: WorkspaceCommand) -> Result<Vec<Change>, WorkspaceError> {
         match cmd {
-            WorkspaceCommand::AddColumn { site, profile } => self.add_column(site, profile, None),
-            WorkspaceCommand::AddWebColumn { url, profile } => match web_address::parse(&url) {
-                WebAddress::Web { url, .. } => self.add_column(SiteId::Web, profile, Some(url)),
-                // 対応サイトの URL は、UI が先に見分けて、そのサイトのカラムとして足す
-                WebAddress::Supported { .. } | WebAddress::Invalid => {
-                    Err(WorkspaceError::InvalidAddress)
+            WorkspaceCommand::AddColumn { site, profile, set } => {
+                self.add_column(site, profile, None, set)
+            }
+            WorkspaceCommand::AddWebColumn { url, profile, set } => {
+                match web_address::parse(&url) {
+                    WebAddress::Web { url, .. } => {
+                        self.add_column(SiteId::Web, profile, Some(url), set)
+                    }
+                    // 対応サイトの URL は、UI が先に見分けて、そのサイトのカラムとして足す
+                    WebAddress::Supported { .. } | WebAddress::Invalid => {
+                        Err(WorkspaceError::InvalidAddress)
+                    }
                 }
-            },
+            }
             WorkspaceCommand::RemoveColumn { id } => {
                 let i = self.column_index(&id)?;
                 self.columns.remove(i);
@@ -352,12 +358,15 @@ impl Workspace {
         site: SiteId,
         profile: ProfileId,
         home: Option<String>,
+        set: Option<SetId>,
     ) -> Result<Vec<Change>, WorkspaceError> {
         let url = first_url(site, home.as_deref())?;
         let p = &self.profiles[self.profile_index(&profile)?];
         if p.site != site {
             return Err(WorkspaceError::ProfileSiteMismatch);
         }
+        let set = set.unwrap_or_else(|| self.current_set.clone());
+        self.set_index(&set)?;
         let column = Column {
             id: ColumnId(next_id("c", self.column_ids())),
             url,
@@ -369,7 +378,7 @@ impl Workspace {
             zoom_percent: ZOOM_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
-            set: self.current_set.clone(),
+            set,
             unknown: UnknownFields::new(),
         };
         let index = self.columns.len() as u32;
@@ -842,6 +851,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p.clone(),
+                set: None,
             })
             .unwrap();
         match &ch[0] {
@@ -865,6 +875,7 @@ mod tests {
             ws.apply(WorkspaceCommand::AddWebColumn {
                 url: url.into(),
                 profile: profile.clone(),
+                set: None,
             })
         };
         add("example.org", &web).unwrap();
@@ -880,6 +891,7 @@ mod tests {
             ws.apply(WorkspaceCommand::AddColumn {
                 site: SiteId::Web,
                 profile: web,
+                set: None,
             }),
             Err(WorkspaceError::InvalidAddress)
         );
@@ -955,6 +967,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p,
+                set: None,
             })
             .unwrap();
         assert_eq!(ws.columns.len(), 2);
@@ -970,14 +983,16 @@ mod tests {
         assert_eq!(
             ws.apply(WorkspaceCommand::AddColumn {
                 site: SiteId::Pommu,
-                profile: p
+                profile: p,
+                set: None,
             }),
             Err(WorkspaceError::ProfileSiteMismatch)
         );
         assert_eq!(
             ws.apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
-                profile: ProfileId("zz".into())
+                profile: ProfileId("zz".into()),
+                set: None,
             }),
             Err(WorkspaceError::ProfileNotFound)
         );
@@ -1157,6 +1172,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: other.clone(),
+                set: None,
             })
             .map(|c| match &c[0] {
                 Change::ColumnAdded { column, .. } => column.id.clone(),
@@ -1193,6 +1209,7 @@ mod tests {
             ws.apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: profile.clone(),
+                set: None,
             })
             .unwrap();
         }
@@ -1227,6 +1244,22 @@ mod tests {
         assert_eq!(ws.sets[1].name, "交流用");
         let set_of = |id| &ws.columns.iter().find(|c| &c.id == id).unwrap().set;
         assert_eq!((set_of(&old), set_of(&new)), (&first, &second));
+    }
+
+    #[test]
+    fn a_column_can_be_added_to_a_set_that_is_not_shown() {
+        let (mut ws, p) = ws_with_profile();
+        let first = ws.current_set.clone();
+        let second = add_set(&mut ws, "交流用");
+        let to = |set: &str| WorkspaceCommand::AddColumn {
+            site: SiteId::X,
+            profile: p.clone(),
+            set: Some(SetId(set.into())),
+        };
+        ws.apply(to(&first.0)).unwrap();
+        assert_eq!((&ws.columns[0].set, &ws.current_set), (&first, &second));
+        assert_eq!(ws.apply(to("s9")), Err(WorkspaceError::SetNotFound));
+        assert_eq!(ws.columns.len(), 1);
     }
 
     #[test]

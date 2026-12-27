@@ -200,7 +200,7 @@ fun ZoomRow(column: Column, onChange: (Int) -> Unit) {
     }
 }
 
-private fun shortUrl(url: String) = url.removePrefix("https://").removeSuffix("/")
+internal fun shortUrl(url: String) = url.removePrefix("https://").removeSuffix("/")
 
 /** ホームの上のタブ（おすすめ、固定したリストなど）を変えても URL が変わらないサイトで、ホームにいるときの説明 */
 private fun startPageHint(site: SiteId, url: String): String? {
