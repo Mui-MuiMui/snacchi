@@ -14,6 +14,9 @@ function findPill(doc: Document): HTMLElement | null {
   return null;
 }
 
-export function refresh(doc: Document, opened: boolean): RefreshResult {
-  return refreshPage(doc, opened, findPill(doc));
+// ホーム上部のタブでリストを出している間（onListTab）は、読み込み直すとタブが「おすすめ」などに戻るので、X の「新しいポストを表示」だけで更新する。
+// 見送り（busy）と答えると、しばらく見ていないときにアプリが読み込み直すので、更新したものとして扱う
+export function refresh(doc: Document, opened: boolean, onListTab = false): RefreshResult {
+  const result = refreshPage(doc, opened, findPill(doc));
+  return onListTab ? "done" : result;
 }
