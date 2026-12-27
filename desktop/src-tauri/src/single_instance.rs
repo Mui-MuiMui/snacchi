@@ -88,7 +88,7 @@ impl Instance {
     /// 2 つ目が渡してきたものを受け取り始める
     pub fn listen(&self, app: &AppHandle) {
         let app = app.clone();
-        self.receive(move |request| launch::request(&app, request));
+        self.receive(move |text| launch::request(&app, launch::Request::from_text(text)));
     }
 
     fn receive(&self, on_request: impl Fn(String) + Send + 'static) {

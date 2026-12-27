@@ -603,6 +603,11 @@ pub fn columns_of(site: SiteId) -> Vec<ColumnId> {
     })
 }
 
+/// そのサイトのカラムか。なければ false
+pub fn is_column_of(id: &ColumnId, site: SiteId) -> bool {
+    with(|h| h.entry(id).is_some_and(|e| e.column.site == site))
+}
+
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
     let column = id.clone();
