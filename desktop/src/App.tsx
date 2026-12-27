@@ -12,16 +12,19 @@ import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
 import { Columns } from "./components/Columns";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EmptyState } from "./components/EmptyState";
+import { ReuseColumnsDialog } from "./components/ReuseColumnsDialog";
 import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar } from "./components/Sidebar";
+import { reusable } from "./columnView";
 import { getBackend } from "./ipc";
 import { plural, tr } from "./lang";
+import { useOverlay } from "./state/useOverlay";
 import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
-/** `url` があれば、カラムを足したあとにそれを開く */
-type Dialog = { kind: "add"; site?: SiteId; url?: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
+/** `url` があれば、カラムを足したあとにそれを開く。`set` は足す先で、なければ今のセット */
+type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
 
 function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): string {
   return tr(
@@ -38,6 +41,8 @@ export function App() {
   const [closedUpdate, setClosedUpdate] = useState<UpdateState | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scroller = useRef<HTMLElement | null>(null);
+  // 2 つの画面を行き来する間に、サイトのページが一瞬出ないようにする
+  useOverlay(dialog?.kind === "add" || dialog?.kind === "reuse");
 
   // 枠の UI を押したら、最小化から戻したときにサイトへ入力先を戻さない（Rust が最後のサイトの入力先を覚えているため）
   useEffect(() => {
@@ -214,13 +219,13 @@ export function App() {
     })();
   }, [launched, ready, dialog, openFound]);
 
-  const add = useCallback(async (choice: AddColumnChoice, url?: string, urlSite?: SiteId) => {
+  const add = useCallback(async (choice: AddColumnChoice, { url, site: urlSite, set }: { url?: string; site?: SiteId; set?: string }) => {
     setDialog(null);
     const had = new Set(workspace?.columns.map((c) => c.id));
     // 途中で別のサイトを選び直したら、その URL は開かない
     const addColumn = async (profile: string) => {
       const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
-      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile } : { type: "add_column", site: choice.site, profile });
+      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile, set } : { type: "add_column", site: choice.site, profile, set });
       const column = (await added).columns.find((c) => !had.has(c.id));
       if (column && url && choice.site === urlSite) open({ column: column.id, url });
     };
@@ -235,6 +240,8 @@ export function App() {
 
   if (!workspace) return <div className="app" aria-busy="true" />;
   const columns = workspace.columns.filter((c) => c.set === workspace.current_set);
+  /** 選べるものがあるときだけ、登録済みから選ぶ画面を開ける */
+  const reuse = (set: string = workspace.current_set) => (reusable(workspace, set).length > 0 ? () => setDialog({ kind: "reuse", set }) : undefined);
   const suspended = columns.filter((c) => statuses[c.id]?.lifecycle !== "live" && statuses[c.id] !== undefined).length;
 
   return (
@@ -252,9 +259,9 @@ export function App() {
       />
       <div className="main">
         {!settingsOpen && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
-        {settingsOpen && <SettingsView workspace={workspace} update={update} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
+        {settingsOpen && <SettingsView workspace={workspace} statuses={statuses} update={update} onAddTo={(set) => (reuse(set) ?? (() => setDialog({ kind: "add", set })))()} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} active={active} onActivate={activate} />
-        {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} />}
+        {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} onReuse={reuse()} />}
         {(settingsOpen || columns.length === 0) && shell.globalNotice && (
           <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
         )}
@@ -264,8 +271,14 @@ export function App() {
       </div>
       {dialog?.kind === "add" && (
         <AddColumnDialog
-          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog.url, dialog.site)}
-          onSupported={(site, url) => setDialog({ kind: "add", site, url })} onClose={() => setDialog(null)}
+          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog)}
+          onSupported={(site, url) => setDialog({ kind: "add", site, url, set: dialog.set })} onReuse={dialog.url ? undefined : reuse(dialog.set)} onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "reuse" && (
+        <ReuseColumnsDialog
+          workspace={workspace} statuses={statuses} set={dialog.set} onNew={() => setDialog({ kind: "add", set: dialog.set })} onClose={() => setDialog(null)}
+          onSubmit={(cmds) => { setDialog(null); void (async () => { for (const c of cmds) await apply(c); })(); }}
         />
       )}
       {dialog?.kind === "choose" && (

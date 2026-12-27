@@ -20,6 +20,8 @@ type Props = {
   onSubmit: (c: AddColumnChoice) => void;
   /** 入れた URL が対応サイトのものだった。そのサイトのカラムとして追加し直す */
   onSupported: (site: SiteId, url: string) => void;
+  /** あれば、登録済みのカラムとプロファイルから選ぶ画面に切り替えられる */
+  onReuse?: () => void;
   onClose: () => void;
 };
 
@@ -27,7 +29,7 @@ type Props = {
 const firstProfile = (profiles: Profile[], site: SiteId): string => (site === "web" ? undefined : profiles.find((p) => p.site === site)?.id) ?? NEW;
 
 /** サイトとプロファイルを 1 画面で選ぶ。開いている間はサイトのページを隠す */
-export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSupported, onClose }: Props) {
+export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSupported, onReuse, onClose }: Props) {
   useOverlay(true);
   const titleId = useId();
   const [site, setSite] = useState<SiteId>(initialSite);
@@ -104,6 +106,7 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
           </div>
         </fieldset>
         <div className="dialog-actions">
+          {onReuse && <><button type="button" className="secondary" onClick={onReuse}>{tr("登録済みから選ぶ", "Choose existing")}</button><span className="spacer" /></>}
           <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
           <button type="submit" className="primary" disabled={!canSubmit}>{tr("カラムを追加", "Add column")}</button>
         </div>

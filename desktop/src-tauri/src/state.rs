@@ -174,6 +174,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p,
+                set: None,
             })
             .unwrap();
 
@@ -191,6 +192,7 @@ mod tests {
             .apply(WorkspaceCommand::AddColumn {
                 site: SiteId::X,
                 profile: p,
+                set: None,
             })
             .unwrap();
         let id = ws.columns[0].id.clone();

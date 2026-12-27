@@ -1,5 +1,6 @@
 [
   { "type": "add_column", "site": "x", "profile": "p1" },
+  { "type": "add_column", "site": "x", "profile": "p1", "set": "s2" },
   { "type": "add_web_column", "url": "https://bsky.app/", "profile": "p3" },
   { "type": "remove_column", "id": "c1" },
   { "type": "move_column", "id": "c1", "to": 2 },

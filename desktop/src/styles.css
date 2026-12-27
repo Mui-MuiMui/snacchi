@@ -247,6 +247,8 @@ fieldset { border: 0; min-width: 0; }
 .column-choice-text { min-width: 0; display: flex; flex-direction: column; font-weight: 600; }
 .column-choice-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .column-choice-text small { font-weight: 400; color: var(--color-text-muted); }
+.column-choice .hint { margin-left: auto; flex: none; }
+.reuse-groups { max-height: min(420px, 50vh); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-16); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 
 /* ---- 設定 ---- */
@@ -276,7 +278,10 @@ fieldset { border: 0; min-width: 0; }
 .profile-list, .setting-columns { display: flex; flex-direction: column; gap: var(--space-6); }
 .profile-row, .setting-columns li:not(.setting-set) { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
 .profile-row .profile-name, .setting-column-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: var(--space-8); }
-.profile-row .text-input { flex: 1; }
+.profile-row .text-input { flex: 1; min-width: 0; }
+.profile-row button[aria-expanded] { display: inline-flex; align-items: center; gap: var(--space-4); }
+.set-columns { display: flex; flex-direction: column; gap: var(--space-6); padding-left: var(--space-16); }
+.set-columns select { max-width: 110px; }
 .profile-mono { width: 22px; height: 22px; border-radius: 50%; background: var(--color-chip); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font: var(--font-badge); }
 .width-input { display: inline-flex; align-items: center; gap: var(--space-6); }
 .width-input .text-input { width: 88px; }

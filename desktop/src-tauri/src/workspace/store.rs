@@ -267,6 +267,7 @@ mod tests {
         ws.apply(WorkspaceCommand::AddColumn {
             site: SiteId::X,
             profile: p,
+            set: None,
         })
         .unwrap();
         ws

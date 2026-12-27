@@ -1,7 +1,11 @@
 import tokens from "../../design/tokens.json";
 import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
+import type { ColumnSet } from "./bindings/ColumnSet";
+import type { Profile } from "./bindings/Profile";
+import type { SetId } from "./bindings/SetId";
 import type { SiteId } from "./bindings/SiteId";
+import type { Workspace } from "./bindings/Workspace";
 import { plural, tr } from "./lang";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
@@ -38,6 +42,25 @@ export const clampColumnWidth = (px: number): number => Math.round(Math.min(widt
 /** 暗号化されていない http は、気づけるように残す */
 export function displayUrl(url: string): string {
   return url.replace(/^https:\/\//, "").replace(/\/$/, "");
+}
+
+/** 同じアカウントのカラムを見分けるための、いまのページ */
+export const columnPage = (c: Column, statuses: Record<string, ColumnStatus>): string => displayUrl(statuses[c.id]?.url ?? c.url);
+
+/** セットに入れ直せるもの。`column` があればそのコピー、なければ、カラムを閉じたプロファイル */
+export type Reusable = { profile: Profile; column?: Column };
+
+/**
+ * `set` に入れられる、ほかのセットのカラムと、どのセットにもカラムのないプロファイル。
+ * 閉じた `web` は開く URL が残っていないので入れない。決まりは `Model.kt` と同じ
+ */
+export function reusable({ sets, columns, profiles }: Workspace, set: SetId): Array<{ set: ColumnSet | null; items: Reusable[] }> {
+  const others = sets.filter((s) => s.id !== set).map((s) => ({
+    set: s,
+    items: columns.filter((c) => c.set === s.id).flatMap((column) => profiles.filter((p) => p.id === column.profile).map((profile) => ({ profile, column }))),
+  }));
+  const closed = profiles.filter((p) => p.site !== "web" && !columns.some((c) => c.profile === p.id)).map((profile) => ({ profile }));
+  return [...others, { set: null, items: closed }].filter((g) => g.items.length > 0);
 }
 
 export function refreshLabel(secs: number | null): string | null {

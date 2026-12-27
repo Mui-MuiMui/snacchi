@@ -6,20 +6,24 @@ import app.snacchi.media.validateTemplate
 import app.snacchi.site.PostLink
 import app.snacchi.site.WebAddress
 import app.snacchi.tr
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** ワークスペースを変える手段はこれだけ。形は Windows 版の `WorkspaceCommand` と同じ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 sealed interface Command {
+    /** `set` がなければ、今のセットに足す */
     @Serializable @SerialName("add_column")
-    data class AddColumn(val site: SiteId, val profile: String) : Command
+    data class AddColumn(val site: SiteId, val profile: String, @EncodeDefault(EncodeDefault.Mode.NEVER) val set: String? = null) : Command
 
     /** `SiteId.Web` のカラムを足す */
     @Serializable @SerialName("add_web_column")
-    data class AddWebColumn(val url: String, val profile: String) : Command
+    data class AddWebColumn(val url: String, val profile: String, @EncodeDefault(EncodeDefault.Mode.NEVER) val set: String? = null) : Command
 
     @Serializable @SerialName("remove_column")
     data class RemoveColumn(val id: String) : Command
@@ -93,11 +97,11 @@ private const val MAX_NAME = 64
 
 /** 検査に通らなければ例外を投げ、ワークスペースは変わらない */
 fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
-    is Command.AddColumn -> add(cmd.site, cmd.profile, cmd.site.home ?: fail(tr("開けない URL です", "This URL can’t be opened")), null)
+    is Command.AddColumn -> add(cmd.site, cmd.profile, cmd.site.home ?: fail(tr("開けない URL です", "This URL can’t be opened")), null, cmd.set)
     is Command.AddWebColumn -> {
         // 対応サイトの URL は、画面が先に見分けて、そのサイトのカラムとして足す
         val url = (WebAddress.parse(cmd.url) as? WebAddress.Web)?.url ?: fail(tr("開けない URL です", "This URL can’t be opened"))
-        add(SiteId.Web, cmd.profile, url, url)
+        add(SiteId.Web, cmd.profile, url, url, cmd.set)
     }
     is Command.RemoveColumn -> {
         column(cmd.id)
@@ -324,9 +328,9 @@ fun Workspace.atStartPages(): Workspace = copy(columns = columns.map { it.copy(u
 
 private fun fail(message: String): Nothing = throw WorkspaceException(message)
 
-private fun Workspace.add(site: SiteId, profile: String, url: String, home: String?): Workspace {
+private fun Workspace.add(site: SiteId, profile: String, url: String, home: String?, set: String?): Workspace {
     if (profile(profile).site != site) fail(tr("プロファイルのサイトとカラムのサイトが違います", "The profile and the column are for different sites"))
-    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home, set = currentSet))
+    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home, set = set?.let { set(it).id } ?: currentSet))
 }
 
 private fun Workspace.copyColumn(c: Column, set: String) = copy(columns = columns + c.copy(id = "c${nextNumber(columnIds, "c")}", set = set))

@@ -76,13 +76,14 @@ export function createMockBackend(): Backend {
     const cols = (f: (c: Column) => Column, id: string) => ws.columns.map((c) => (c.id === id ? f(c) : c));
     switch (cmd.type) {
       case "add_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: ws.current_set }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: cmd.site, profile: cmd.profile, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set ?? ws.current_set }] };
       case "add_web_column":
-        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: ws.current_set }] };
+        return { ...ws, columns: [...ws.columns, { id: `c${++seq}`, site: "web", profile: cmd.profile, url: cmd.url, home: cmd.url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set ?? ws.current_set }] };
       case "remove_column": return { ...ws, columns: ws.columns.filter((c) => c.id !== cmd.id) };
       case "move_column": {
         const list = [...ws.columns]; const i = list.findIndex((c) => c.id === cmd.id);
-        const [m] = list.splice(i, 1); if (m) list.splice(cmd.to, 0, m);
+        const to = list.indexOf(list.filter((c) => c.set === list[i]?.set)[cmd.to]!);
+        const [m] = list.splice(i, 1); if (m) list.splice(to, 0, m);
         return { ...ws, columns: list };
       }
       case "set_column_width": return { ...ws, columns: cols((c) => ({ ...c, width_px: cmd.width_px }), cmd.id) };
