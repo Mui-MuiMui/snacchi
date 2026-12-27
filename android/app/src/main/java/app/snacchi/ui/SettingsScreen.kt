@@ -90,7 +90,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             }
             Section(tr("自動更新と通知", "Auto-refresh and notifications")) {
                 QuietHoursRow(s.quietHours) { update(s.copy(quietHours = it)) }
-                if (app.workspace.columns.any { it.refreshesXOften(app.workspace.columns) }) RefreshWarning()
+                if (app.workspace.columns.any { it.refreshesOften(app.workspace.columns) }) RefreshWarning()
                 val sets = app.workspace.sets
                 val columns = sets.flatMap { s -> app.workspace.columns.filter { it.set == s.id } }
                 columns.forEachIndexed { i, c ->

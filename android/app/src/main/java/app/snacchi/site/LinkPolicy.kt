@@ -23,12 +23,12 @@ private fun sameHost(current: String?, host: String): Boolean {
     return matches(now, to) || matches(to, now)
 }
 
-private class HttpUrl(val host: String, val path: String)
+internal class HttpUrl(val host: String, val path: String)
 
 // java.net.URI は、| や下線のあるホストを受け付けない。どちらも実際のリンクにあるので、要る所だけを自分で読む
 private val HTTP_URL = Regex("https?://(?:[^/\\\\?#]*@)?(\\[[^]]+]|[^/\\\\?#:@]+)(?::\\d*)?([/\\\\][^?#]*)?(?:[?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
-private fun httpUrl(s: String): HttpUrl? = HTTP_URL.matchEntire(s)?.destructured?.let { (host, path) -> HttpUrl(host, path) }
+internal fun httpUrl(s: String): HttpUrl? = HTTP_URL.matchEntire(s)?.destructured?.let { (host, path) -> HttpUrl(host, path) }
 
 private fun inSite(site: SiteId, host: String) = site.navigationHosts.any { matches(host, it) } && site.outsideHosts.none { matches(host, it) }
 

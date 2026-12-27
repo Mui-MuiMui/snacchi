@@ -201,14 +201,19 @@ class CoreTest {
         assertTrue("$woken", woken.all { it.second <= 9020 })
     }
 
-    @Test fun manyFrequentRefreshesOfXAreWarnedAbout() {
+    @Test fun manyFrequentRefreshesOfOneSiteAreWarnedAbout() {
         fun x(id: String, secs: Int?, site: SiteId = SiteId.X, set: String = "s1", notify: Boolean = false) = Column(id, site, "p1", "", autoRefreshSecs = secs, set = set, notify = notify)
-        fun warned(vararg c: Column) = c.first().refreshesXOften(c.toList())
+        fun warned(vararg c: Column) = c.first().refreshesOften(c.toList())
         assertTrue(warned(x("c1", 60)))
         assertFalse(warned(x("c1", 300), x("c2", 300)))
         assertTrue(warned(x("c1", 900), x("c2", 300), x("c3", 300)))
         assertFalse(warned(x("c1", null), x("c2", 60), x("c3", 60), x("c4", 60)))
-        assertFalse(warned(x("c1", 60, SiteId.Bluesky)))
+        assertTrue(warned(x("c1", 60, SiteId.Bluesky)))
+        assertTrue(warned(x("c1", 300, SiteId.Pommu), x("c2", 300, SiteId.Pommu), x("c3", 300, SiteId.Pommu)))
+        assertFalse(warned(x("c1", 300), x("c2", 300), x("c3", 300, SiteId.Bluesky))) // 違うサイトは一緒に数えない
+        fun web(id: String, home: String) = x(id, 300, SiteId.Web).copy(home = home)
+        assertTrue(warned(web("c1", "https://a.example/"), web("c2", "https://www.a.example/x"), web("c3", "https://a.example/y")))
+        assertFalse(warned(web("c1", "https://a.example/"), web("c2", "https://b.example/"), web("c3", "https://c.example/")))
         assertFalse(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2"))) // ほかのセットを出している間は止まる
         assertTrue(warned(x("c1", 300), x("c2", 300), x("c3", 300, set = "s2", notify = true)))
     }

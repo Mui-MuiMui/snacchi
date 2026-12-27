@@ -54,7 +54,7 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 - **Open copied URLs**: copy a post’s URL and press a button to open it in that site’s column
 - **Open links from other apps** (Android): links to posts on supported sites can open in snacchi. Choose the sites with “Open phone settings” in snacchi’s settings
 - **Open a URL from the command line** (Windows): `snacchi.exe <URL>` opens a supported site’s URL in its column. This also works with tools that pick an app for each URL
-- **Auto-refresh**: every 1, 5, or 15 minutes, set for each column. It waits while you’re scrolled down reading or have unsent text, and columns refresh at different times. Refreshing many X columns at short intervals can get your account limited or suspended, so use a longer interval if you have many
+- **Auto-refresh**: every 1, 5, or 15 minutes, set for each column. It waits while you’re scrolled down reading or have unsent text, and columns refresh at different times. Refreshing many columns at short intervals can get your account limited or suspended, so use a longer interval if you have many
 - **New-post alerts**: columns get a badge, and you can turn on Windows notifications. Pommu and Chiact need auto-refresh to be on. Not available for mixi2
 - **Notifications after you close the window** (Windows): turn this on under “Startup and closing” to keep snacchi in the system tray. snacchi can also open when your PC starts
 - **Quiet hours**: pause notifications at night, for example. Badges keep counting, and when quiet hours end, one notification sums up what you haven’t seen

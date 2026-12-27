@@ -169,12 +169,12 @@ fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
     }
 }
 
-/** X のカラムをたくさん更新しているときの注意。選ぶのは止めない */
+/** カラムをたくさん更新しているときの注意。選ぶのは止めない */
 @Composable
 fun RefreshWarning() {
     Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
         GlyphIcon(Glyph.Warn, null, Modifier.size(16.dp), LocalPalette.current.textMuted)
-        Text(tr("X のカラムを短い間隔でたくさん更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many X columns at short intervals can get your account limited or suspended."), fontSize = 13.sp)
+        Text(tr("短い間隔でたくさんのカラムを更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many columns at short intervals can get your account limited or suspended."), fontSize = 13.sp)
     }
 }
 
@@ -265,7 +265,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             HorizontalDivider()
             Text(tr("自動更新", "Auto-refresh"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
             RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
-            if (column.refreshesXOften(app.workspace.columns)) RefreshWarning()
+            if (column.refreshesOften(app.workspace.columns)) RefreshWarning()
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
