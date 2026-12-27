@@ -20,6 +20,7 @@ const TARGETS = [
   "desktop/src-tauri/tauri.conf.json",
   "android/app/src/main/*",
   "adapters/src/*",
+  "site/src/content/*",
 ];
 const SKIP = /\.test\.tsx?$|^desktop\/src\/bindings\/|\.(?:png|ico|jpg|webp)$/;
 

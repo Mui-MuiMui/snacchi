@@ -1,0 +1,73 @@
+---
+title: Other settings
+description: Save folder and file names, keyboard shortcuts, language, memory, and moving your setup.
+---
+
+import Shot from "~/components/Shot.astro";
+
+## Save folder and file names
+
+Change these under “Saving” in Settings.
+
+- **Save to**: select “Browse” (“Choose” on Android) and pick a folder
+- **File name**: combine variables such as `{account}`. The default is `{account}_{mediaId}`. On Android, tap “Apply” after you change it
+
+| Variable | Meaning |
+|---|---|
+| `{site}` | Site name |
+| `{account}` | Account name of the person who posted |
+| `{postId}` | Post ID |
+| `{mediaId}` | Image or video ID |
+| `{n}` | Position in the post |
+| `{date}` | Date you saved it |
+
+Add `/`, as in `{site}/{account}_{mediaId}`, to sort files into folders.
+
+## Keyboard shortcuts (Windows)
+
+<Shot name="windows-shortcuts" alt="The list of keyboard shortcuts in Settings" />
+
+| Keys | Action |
+|---|---|
+| Ctrl + 1–9 | Go to column 1–9 |
+| Ctrl + Tab | Next column |
+| Ctrl + Shift + Tab | Previous column |
+| Ctrl + R, F5 | Reload the selected column |
+| Ctrl + T | Add column |
+| Ctrl + PageDown | Next set |
+| Ctrl + PageUp | Previous set |
+| Ctrl + , (comma) | Open or close settings |
+
+## Language
+
+Under “Language” in Settings, choose “System”, “日本語”, or “English”. This changes only snacchi’s own screens, not the sites in the columns.
+
+<Shot name="windows-language" alt="“Language” in Settings, with “System”, “日本語”, and “English” buttons" />
+
+## Appearance
+
+Under “Appearance” in Settings, choose “Light”, “Dark”, or “System”. To change a site’s colors, use that site’s own settings.
+
+## Memory
+
+Columns that aren’t in view are paused after a while, then unloaded. By default, they’re paused after 5 minutes and unloaded after 30. Change the times under “Memory” in Settings.
+
+- An unloaded column reopens the same page when you view it
+- Columns with notifications on, and columns with auto-refresh on in the current set, aren’t paused
+- Columns with unsent text aren’t unloaded
+
+## Move your columns and settings
+
+Export your columns and settings to a file, then import it on another PC or phone. Files work between Windows and Android.
+
+1. On the old device, go to “Columns and settings file” in Settings, select “Export”, and save the file (1 in the screenshot).
+2. Copy the file to the new device.
+3. On the new device, select “Import” in Settings and choose the file (2).
+4. If the new device already has columns, select “Replace” to confirm.
+5. Log in to each column. Logins aren’t included in the file.
+
+<Shot name="windows-file" alt="“Columns and settings file” in Settings. 1 is “Export”, 2 is “Import”" />
+
+:::caution
+Importing closes the columns on the new device and replaces them with the ones in the file.
+:::

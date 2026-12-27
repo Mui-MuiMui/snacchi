@@ -18,6 +18,7 @@ const ENGLISH_NAMES: Record<string, string> = { "X 本アカ": "X main", "X 趣�
 function sampleWorkspace(params: URLSearchParams): Workspace {
   const base = fixture as Workspace;
   if (params.get("scenario") === "empty") return { ...base, columns: [], profiles: [], settings: { ...base.settings, language: params.get("lang") === "en" ? "en" : base.settings.language } };
+  if (params.get("scenario") === "guide") return guideWorkspace(base, params);
   // `?sets=2` で、セットを使っているところを見せる
   const many = params.get("sets") !== null;
   const other = many ? "s2" : "s1";
@@ -41,7 +42,34 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   return { columns, sets: named(sets), current_set: "s1", profiles: named(profiles), profile_seq: 5, settings };
 }
 
-function sampleStatuses(ws: Workspace): ColumnStatus[] {
+/** 使い方のサイトに載せる画面（`site/scripts/shots-windows.mjs`）。知らせを出さず、URL は本物のサイトの最初のページにする */
+function guideWorkspace(base: Workspace, params: URLSearchParams): Workspace {
+  const ja = params.get("lang") !== "en";
+  const many = params.get("sets") !== null;
+  const column = (id: string, site: Column["site"], profile: string, url: string, set: string, auto_refresh_secs: number | null): Column => ({ id, site, profile, url, width_px: 380, zoom_percent: 100, auto_refresh_secs, notify: false, set });
+  const columns = [
+    column("c1", "x", "p1", "https://x.com/home", "s1", 300),
+    column("c2", "x", "p2", "https://x.com/home", "s1", null),
+    column("c3", "bluesky", "p3", "https://bsky.app/", "s1", 900),
+    column("c4", "pommu", "p4", "https://ch.dlsite.com/pommu", "s2", null),
+  ];
+  const profiles: Workspace["profiles"] = [
+    { id: "p1", name: ja ? "X メイン" : "X main", site: "x" },
+    { id: "p2", name: ja ? "X 趣味" : "X hobby", site: "x" },
+    { id: "p3", name: "Bluesky", site: "bluesky" },
+    { id: "p4", name: "Pommu", site: "pommu" },
+  ];
+  const sets = many ? [{ id: "s1", name: ja ? "ふだん用" : "Everyday" }, { id: "s2", name: ja ? "絵を見る用" : "Art" }] : [{ id: "s1", name: ja ? "セット 1" : "Set 1" }];
+  const settings = { ...base.settings, save_root: "C:\\Users\\you\\Pictures\\snacchi", language: ja ? ("ja" as const) : ("en" as const), theme: "light" as const };
+  return { columns: columns.filter((c) => many || c.set === "s1"), sets, current_set: "s1", profiles: profiles.filter((p) => many || p.id !== "p4"), profile_seq: 4, settings };
+}
+
+/** `&list` で、X のホーム上部のタブでリストを見ているところにする */
+function guideStatus(c: Column, params: URLSearchParams): Partial<ColumnStatus> {
+  return { can_go_back: false, home_list: params.get("list") !== null && c.site === "x" ? { url: "https://x.com/i/lists/1234567890" } : null };
+}
+
+function sampleStatuses(ws: Workspace, params: URLSearchParams): ColumnStatus[] {
   const by: Record<string, Partial<ColumnStatus>> = {
     c1: { new_items: 0, title: "ホーム / X" },
     c2: { new_items: 12, title: "Pommu" },
@@ -52,7 +80,7 @@ function sampleStatuses(ws: Workspace): ColumnStatus[] {
   };
   return ws.columns.map((c) => ({
     column: c.id, url: c.url, title: "", can_go_back: true, can_go_forward: false,
-    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null, ...by[c.id],
+    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null, ...(params.get("scenario") === "guide" ? guideStatus(c, params) : by[c.id]),
   }));
 }
 
@@ -64,12 +92,13 @@ export function createMockBackend(): Backend {
   const emit = <E extends keyof ShellEvents>(e: E, p: ShellEvents[E]) => handlers.get(e)?.forEach((h) => (h as (x: typeof p) => void)(p));
   let seq = 100;
   // `?update=available`、`later`（「あとで」を押したあと）、`downloading`、`draft`、`failed`
+  const next = params.get("scenario") === "guide" ? "1.0.0" : "0.2.0";
   const updates = (): Record<string, UpdateState> => ({
-    available: { type: "available", version: "0.2.0", ask: true },
-    later: { type: "available", version: "0.2.0", ask: false },
-    downloading: { type: "downloading", version: "0.2.0", percent: 42 },
-    draft: { type: "draft", version: "0.2.0" },
-    failed: { type: "failed", version: "0.2.0", message: tr("ダウンロードしたファイルが、リリースのものと一致しません", "The downloaded file doesn’t match the release") },
+    available: { type: "available", version: next, ask: true },
+    later: { type: "available", version: next, ask: false },
+    downloading: { type: "downloading", version: next, percent: 42 },
+    draft: { type: "draft", version: next },
+    failed: { type: "failed", version: next, message: tr("ダウンロードしたファイルが、リリースのものと一致しません", "The downloaded file doesn’t match the release") },
   });
 
   function reduce(cmd: WorkspaceCommand): Workspace {
@@ -122,8 +151,8 @@ export function createMockBackend(): Backend {
     getWorkspace: async () => {
       // 状態と知らせの見本は、画面が描かれたあとに流し込む
       setTimeout(() => {
-        sampleStatuses(ws).forEach((s) => emit("column_status", s));
-        if (params.get("scenario") !== "empty") {
+        sampleStatuses(ws, params).forEach((s) => emit("column_status", s));
+        if (!["empty", "guide"].includes(params.get("scenario") ?? "")) {
           emit("notice", { column: "c1", message: tr("URL をコピーしました", "URL copied"), failed: false });
           emit("download_progress", { column: "c2", file_name: "video.mp4", received_bytes: 18_000_000, total_bytes: 30_000_000 });
         }

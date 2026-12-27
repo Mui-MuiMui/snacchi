@@ -1,0 +1,29 @@
+---
+title: Install on Windows
+description: How to download snacchi.exe, and what to do when you see “Windows protected your PC”.
+---
+
+import Shot from "~/components/Shot.astro";
+
+There is no installer. Download `snacchi.exe` and run it.
+
+1. Open the [releases page](https://github.com/Mui-MuiMui/snacchi/releases/latest) and download `snacchi.exe` under “Assets”.
+2. Move `snacchi.exe` to a folder you can write to, such as Documents. Updates fail in folders that need administrator permission, such as `Program Files`.
+3. Double-click `snacchi.exe`.
+4. If you see “Windows protected your PC”, select “More info”, then “Run anyway”.
+
+:::caution[Before you select “Run anyway”]
+The screen in step 4 appears because `snacchi.exe` isn’t signed. Only run a copy you downloaded from the releases page above.
+:::
+
+snacchi opens with a list of sites to choose from. Continue with [Basics](../basics/).
+
+<Shot name="windows-empty" alt="The first screen, with buttons for X, Bluesky, Pommu, and other sites under “Add a site”" />
+
+## Uninstall
+
+1. If snacchi opens when your PC starts, go to “Startup and closing” in Settings and turn off “Open when the PC starts”.
+2. Quit snacchi. If its icon is in the system tray, right-click it and select “Quit”.
+3. Delete `snacchi.exe`.
+
+Your columns, settings, and logins stay on your PC after you delete `snacchi.exe`. To remove them too, delete the folders and registry keys in [What stays after you delete snacchi.exe](../../faq/#what-stays-after-you-delete-snacchiexe).

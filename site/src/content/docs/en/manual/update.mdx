@@ -1,0 +1,69 @@
+---
+title: Update the app
+description: How to update from the new-version dialog, and how to get through the warnings on Android.
+---
+
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+When a new version is out, a dialog appears when you start snacchi. The Android version also checks when you open the app, if at least 6 hours have passed since the last check.
+
+Your columns, settings, and logins are kept.
+
+## Windows
+
+Select “Update”. snacchi restarts when the download is done.
+
+<Shot name="windows-update-dialog" alt="The new-version dialog, with “Update” outlined" />
+
+If you select “Later”, the dialog won’t appear again for that version. To update later, select “Update to x.y.z” at the top of Settings. While an update is available, the Settings button has a dot.
+
+<Shot name="windows-update-settings" alt="The top of Settings, with the update button outlined" />
+
+## Android
+
+Android may ask you to confirm each update. This is what appears the first time you update, in order. The screenshots are from Android 17.
+
+### 1. Start the update
+
+Tap “Update”. If you tapped “Later”, update from the top of Settings or from a column’s “…” menu.
+
+<Phones>
+  <Shot name="android-update-dialog" alt="The new-version dialog, with “Update” outlined" />
+</Phones>
+
+### 2. Allow installs from snacchi
+
+snacchi needs this permission to install its own updates. If you tap “Always allow”, you won’t be asked next time. “Only this time” also works.
+
+<Phones>
+  <Shot name="android-update-allow" alt="Android asking whether to let snacchi install apps, with “Always allow” outlined" />
+</Phones>
+
+### 3. Confirm the update
+
+Tap “Update”. This screen may not appear from the second update on.
+
+<Phones>
+  <Shot name="android-update-confirm" alt="“Update this app?” with “Update” outlined" />
+</Phones>
+
+### 4. Google Play Protect warning
+
+If “App scan recommended” appears, tap “Scan app”, or tap “More details” and then “Install without scanning”. This warning may appear again on later updates.
+
+<Phones>
+  <Shot name="android-update-protect" alt="Google Play Protect, with “More details” outlined" />
+  <Shot name="android-update-protect-details" alt="The same screen with details open and “Install without scanning” outlined" />
+</Phones>
+
+snacchi restarts when the update is done. The version is shown at the bottom of Settings.
+
+## If the update fails
+
+| Message | What to do |
+|---|---|
+| Can’t write to the folder that contains snacchi.exe | Quit snacchi, move `snacchi.exe` to a folder you can write to, such as Documents, and start it again |
+| The downloaded file doesn’t match the release | Wait a while, then select “Try again” |
+| This update is signed differently from the installed snacchi | Uninstall snacchi, then install the APK from the [releases page](https://github.com/Mui-MuiMui/snacchi/releases/latest). This removes your logins and settings, so [export your settings](../settings/#move-your-columns-and-settings) first |
+| Not enough storage space | Delete files you don’t need, then tap “Try again” |

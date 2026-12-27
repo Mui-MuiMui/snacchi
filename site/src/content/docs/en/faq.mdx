@@ -1,0 +1,96 @@
+---
+title: FAQ
+description: Account limits, missing notifications, where your data is stored, uninstalling, and more.
+---
+
+## Accounts and logins
+
+### Can auto-refresh get my account limited?
+
+Yes. Refreshing many columns at short intervals can get your account limited or suspended. If you have many columns, choose a longer interval, such as 15 minutes, or turn on auto-refresh only for the columns you check most.
+
+### Does snacchi save my passwords?
+
+No. You log in on each site’s own page, inside the column. What stays on your device is the data the site saves to keep you logged in, such as cookies.
+
+### Another browser opens while I’m logging in
+
+Some sites open their login page in a separate window. That window opens in your usual browser, so the login in snacchi doesn’t finish. Use a login method that stays on the same page, such as your email and password.
+
+### Can I show two accounts on the same site?
+
+Yes. Choose “New profile” when you add a column. See [Profiles and accounts](../manual/basics/#profiles-and-accounts).
+
+## Auto-refresh and notifications
+
+### Auto-refresh is on, but the column doesn’t refresh
+
+Columns don’t refresh while you’re scrolled down reading, while there’s unsent text, or while a post or image is open. See [Auto-refresh](../manual/refresh-and-notifications/#auto-refresh) for the other cases.
+
+### I don’t get notifications
+
+Check these in order:
+
+1. Notifications are on in the column’s “…” menu.
+2. For Pommu and Chiact, auto-refresh is on too.
+3. It isn’t within the quiet hours in Settings.
+4. Notifications for snacchi are allowed in Windows or on your phone.
+5. On Windows, snacchi is still running. To get notifications after you close the window, turn on the [system tray setting](../manual/refresh-and-notifications/#notifications-after-you-close-the-window-windows).
+
+Notifications aren’t available for mixi2 or for columns you added by URL.
+
+### “Checking for new posts” stays on my Android phone
+
+It’s shown while any column has notifications on. Swipe it away to dismiss it. To stop showing it, turn off the “Checking for new posts” category for snacchi in your phone’s notification settings.
+
+## Saving
+
+### I can’t save an image
+
+- Crepu doesn’t support saving images or videos
+- If a file with the same name is already in the folder, it isn’t saved again
+- On Bluesky, videos from people who host their data outside Bluesky’s own servers can’t be saved
+
+If you see “Couldn’t read this post”, the site may have changed. Please report it on [GitHub Issues](https://github.com/Mui-MuiMui/snacchi/issues).
+
+## Links
+
+### X links open in the official X app on Android
+
+Change the official X app’s settings first. See step 1 in [Open links in snacchi](../manual/android-links/).
+
+## Data and uninstalling
+
+### Where is my data stored?
+
+On Windows:
+
+| Data | Location |
+|---|---|
+| Columns and settings | `%APPDATA%\app.snacchi` |
+| Logins | `%LOCALAPPDATA%\app.snacchi` |
+| Saved images and videos | `snacchi` in your Pictures folder (you can change this in Settings) |
+
+On Android, settings and logins are in the app’s private storage, and images and videos are in `Pictures/snacchi`.
+
+### What stays after you delete snacchi.exe
+
+This data stays on your PC. If you no longer need it, quit snacchi, then delete it.
+
+| What | Location |
+|---|---|
+| Columns and settings | Folder `%APPDATA%\app.snacchi` |
+| Logins and the notification icon | Folder `%LOCALAPPDATA%\app.snacchi` |
+| App name registered for notifications | Registry key `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\app.snacchi` |
+| Opening at startup (if it was still on) | Value `snacchi` in the registry key `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` |
+| Saved images and videos | `snacchi` in your Pictures folder |
+
+To open a folder, enter its location, such as `%APPDATA%`, in File Explorer’s address bar.
+
+### Can I move my setup to another PC or phone?
+
+You can export your columns and settings to a file and import it there. Logins can’t be moved, so log in again on the new device. See [the steps](../manual/settings/#move-your-columns-and-settings).
+
+## Bugs and requests
+
+Please write on [GitHub Issues](https://github.com/Mui-MuiMui/snacchi/issues). It helps to include your OS, your snacchi version (at the bottom of Settings), the site, and what you did. If you attach screenshots, make sure they don’t show personal information.

@@ -1,0 +1,74 @@
+---
+title: Auto-refresh and notifications
+description: Auto-refresh, new-post notifications, quiet hours, and the system tray.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+:::caution[Refreshing too often can affect your account]
+Refreshing many columns at short intervals can get your account limited or suspended. If you have many columns, choose a longer interval, such as 15 minutes.
+:::
+
+## Auto-refresh
+
+In a column’s “…” menu, choose “Off”, “1 min”, “5 min”, or “15 min” (1 in the screenshot).
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    <Shot name="windows-column-menu" alt="A column’s menu. 1 is the refresh interval, 2 is “Notify me”, 3 is zoom, 4 is moving or copying to another set" />
+  </TabItem>
+  <TabItem label="Android">
+    <Phones>
+      <Shot name="android-column-menu" alt="A column’s menu. 1 is auto-refresh, 2 is “Notify me”, 3 is the start page" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+A column doesn’t refresh while:
+
+- you’re scrolled down reading
+- it has unsent text
+- a post or image is open
+- it’s in a [set](../column-sets/) that isn’t showing, and it has auto-refresh but not notifications
+- its notifications are off, and snacchi is in the background (Android) or closed to the system tray (Windows)
+
+Columns with notifications on are an exception. Once they’ve been out of view for 5 minutes, they refresh to check for new posts even if you were in the middle of reading, and an open post goes back to the feed. They still wait while there’s unsent text. On Windows, this applies only to Pommu and Chiact while snacchi is closed to the system tray. You can change the 5 minutes under [“Memory” in Settings](../settings/#memory).
+
+Columns with the same interval refresh at different times.
+
+## New-post notifications
+
+Turn on “Notify me” in a column’s “…” menu (2 in the screenshot).
+
+| Site | What is counted | Auto-refresh |
+|---|---|---|
+| X, Bluesky, Crepu | The unread count on the site’s own notifications, including likes and follows | Not needed |
+| Pommu, Chiact | New posts in the feed | Required. “Notify me” isn’t available while it’s off |
+| mixi2 | Not available | – |
+
+On Android, a “Checking for new posts” notification is shown while any column has notifications on. It lets snacchi keep checking in the background. To hide it, turn off the “Checking for new posts” category for snacchi in your phone’s notification settings. You’ll still get new-post notifications.
+
+## Quiet hours
+
+1. Open Settings.
+2. Under “Auto-refresh and notifications”, turn on “Quiet hours” (3 in the screenshot).
+3. Enter the start and end times.
+
+<Shot name="windows-refresh" alt="“Auto-refresh and notifications” in Settings. 1 is a column’s refresh interval, 2 is “Notify me”, 3 is quiet hours" />
+
+snacchi keeps checking during quiet hours, and badges keep counting. When they end, one notification sums up what you haven’t seen.
+
+You can also change auto-refresh and notifications for each column here (1 and 2).
+
+## Notifications after you close the window (Windows)
+
+Under “Startup and closing” in Settings, turn on “Keep running in the system tray when closed”. Closing the window no longer quits snacchi, and columns with notifications on keep checking.
+
+<Shot name="windows-tray" alt="“Startup and closing” in Settings, with “Keep running in the system tray when closed” outlined" />
+
+- **Open the window**: select the snacchi icon in the system tray. It has a dot when there are new posts
+- **Quit**: right-click the icon and select “Quit”
+
+Turn on “Open when the PC starts” to start snacchi when you sign in to Windows.

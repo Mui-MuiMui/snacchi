@@ -1,0 +1,5 @@
+# ルートのワークスペースに入れない。アプリの CI とリリースで、サイトの部品をインストールさせないため
+packages: []
+onlyBuiltDependencies:
+  - esbuild
+  - sharp

@@ -1,0 +1,72 @@
+# 使い方のサイト
+
+snacchi の機能紹介、マニュアル、FAQ。[Astro](https://astro.build/) の [Starlight](https://starlight.astro.build/) で作り、GitHub Pages（`https://mui-muimui.github.io/snacchi/`）で公開する。
+
+アプリのワークスペース（ルートの `pnpm-workspace.yaml`）には入れていない。アプリの CI とリリースで、サイトの部品をインストールさせないため。
+
+## 手元で見る
+
+```powershell
+cd site
+pnpm install
+pnpm dev        # http://localhost:4321/snacchi/ 。書き換えるとすぐに反映される。検索は使えない
+pnpm build      # dist/ に作り、リンク切れも調べる
+pnpm preview    # 作ったものを見る。検索も使える
+```
+
+## 文を書く
+
+- 日本語は `src/content/docs/`、英語は `src/content/docs/en/`。同じ名前のファイルを必ず両方直す
+- 利用者がする操作は「〜します」、アプリが自動でする動作は「〜されます」と書く
+- 具体的に短く書く。「適切に」「柔軟に」のような曖昧な言葉、比喩、同じ説明の繰り返しを避ける。体言止めは箇条書きと表の中だけにする
+- 見出しに「です・ます」を付けない。言葉の決まりはリポジトリの `CLAUDE.md` と同じで、`node scripts/wording/check.mjs`（`pnpm check` に入っている）が調べる
+- 書く内容は、実際の画面とコードで確かめる。画面の文字は、アプリの `tr("日本語", "English")` のとおりに書く
+- リンクは `../basics/` のような相対パスで書く
+
+## 画面を載せる
+
+`<Shot name="windows-main" alt="…" />` と書く。画像と、囲む場所は別に持つ。
+
+| ファイル | 中身 |
+|---|---|
+| `src/shots/<ja か en>/<名前>.webp` | 画面だけの画像。枠線は焼き込まない |
+| `src/shots/<ja か en>/<名前>.json` | 囲む場所。画像に対する %（`x`・`y`・`w`・`h`）。2 つ以上あると、並び順に番号が付く |
+
+`android-` で始まるものは、スマホの絵の枠に入る（`src/components/Shot.astro`）。画像を差し替えるときは、同じ名前で置き換え、位置が変わっていれば `.json` も直す。
+
+**タイムライン、アカウント名、個人の情報を写さない。** 実機の画面を使うときは、通知のアイコンなども確かめる。
+
+### Windows の画面を撮る
+
+アプリの画面のコードを、開発用の見本データ（`desktop/src/dev/mockBackend.ts` の `scenario=guide`）で開いて撮る。先にルートで `pnpm install` をしておく。Edge を使う。
+
+```powershell
+node scripts/shots-windows.mjs            # すべて（日本語と英語）
+node scripts/shots-windows.mjs sets       # 名前に sets が付くもの
+```
+
+### Android の画面を撮る
+
+Play ストア入りの Android 17 のエミュレーターを、ログインせずに使う。**中の snacchi を何度もアンインストールするので、撮影用の仮想スマホを別に作る。** この PC には `snacchi-guide`（Chrome の初回画面は済み）がある。
+
+```powershell
+$env:ADB = "<Android SDK>\platform-tools\adb.exe"; $env:SERIAL = "emulator-5554"
+$env:RELEASE_APK = "<最新のリリースの snacchi.apk>"; $env:OLD_APK = "<ひとつ前のリリースの snacchi.apk>"
+$env:DEBUG_APK = "<手元のサーバーを見に行くデバッグ用の APK。docs/release.md>"; $env:NEXT_VERSION = "1.0.0"
+node scripts/shots-android.mjs ja download install update dialog add app
+```
+
+| 名前 | 撮るもの |
+|---|---|
+| `download` | Chrome でのダウンロードの警告と、Chrome からのインストールの許可。Chrome の初回画面は、先に手で済ませておく |
+| `install` | 初めてのインストール |
+| `update` | `OLD_APK` から最新のリリースへの更新 |
+| `dialog` | 更新のダイアログ |
+| `add`、`app` | カラムの追加、メニュー、リンクの設定 |
+
+## 公開する
+
+**公開の前に、毎回ユーザーの許可をもらう。**
+
+1. 最初の一度だけ、GitHub のリポジトリの Settings → Pages で、Source を「GitHub Actions」にする
+2. Actions の「Site」を手で開始する（`gh workflow run Site --ref dev`）

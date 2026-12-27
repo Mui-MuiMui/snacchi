@@ -1,0 +1,28 @@
+---
+title: snacchi
+description: How to use snacchi, a browser for Windows and Android that shows X, Bluesky, Pommu, Chiact, mixi2, and Crepu side by side.
+template: splash
+hero:
+  tagline: A browser for Windows and Android that shows X, Bluesky, Pommu, Chiact, mixi2, and Crepu side by side
+  image:
+    file: ../../../../../design/icon/app-icon.svg
+    alt: ""
+  actions:
+    - text: Install on Windows
+      link: ./manual/install-windows/
+      icon: right-arrow
+    - text: Install on Android
+      link: ./manual/install-android/
+      icon: right-arrow
+      variant: secondary
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+<CardGrid>
+  <LinkCard title="Features" href="./features/" description="What snacchi does, and which sites it supports" />
+  <LinkCard title="Manual" href="./manual/basics/" description="Installing, updating, columns, notifications, and settings" />
+  <LinkCard title="FAQ" href="./faq/" description="Account limits, where your data is stored, and missing notifications" />
+</CardGrid>
+
+snacchi is an unofficial app made by one person. It isn’t affiliated with any of these social networks.
