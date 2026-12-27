@@ -38,6 +38,9 @@ it("ホーム上部のタブでリストを出している間は、タブが戻�
   let clicks = 0;
   document.body.addEventListener("click", () => clicks++);
   select(2);
+  Object.defineProperty(window, "scrollY", { value: window.innerHeight, configurable: true });
+  expect([refresh(), clicks]).toEqual(["done", 0]); // 下を読んでいる間は押さない
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
   expect([refresh(), clicks]).toEqual(["done", 1]); // X の部品があれば押す
   document.querySelector('[role="button"]')?.remove();
   expect([refresh(), clicks]).toEqual(["done", 1]);
