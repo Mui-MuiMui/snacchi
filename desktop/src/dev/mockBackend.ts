@@ -155,7 +155,7 @@ export function createMockBackend(): Backend {
     openCopiedUrl: async () => {
       const url = "https://x.com/sample/status/1";
       const mine = ws.columns.filter((c) => c.site === "x");
-      if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id) };
+      if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id), reason: null };
       if (!mine[0]) return { type: "no_column", site: "x", url };
       emit("confirm_open", { column: mine[0].id, url });
       return { type: "opening" };

@@ -15,7 +15,7 @@ use crate::{post_link, tray};
 /// 起動のときに頼まれたこと
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Request {
-    /// 開くカラム。指定がなければ `None`
+    /// 開くカラム。指定がなければ `None`。指定はあるが ID の形でなければ、空の ID
     pub column: Option<ColumnId>,
     /// 開くもの。URL とは限らない。なければ空
     pub url: String,
@@ -32,7 +32,7 @@ impl Request {
 
     pub fn from_text(text: String) -> Self {
         match text.split_once('\n') {
-            Some((id, url)) if is_id(id) => Self {
+            Some((id, url)) if id.is_empty() || is_id(id) => Self {
                 column: Some(ColumnId(id.into())),
                 url: url.into(),
             },
@@ -78,7 +78,8 @@ fn is_http(arg: &str) -> bool {
 
 /// 引数のうち、使うもの。URL を振り分けるツールは最後に付けるので、最後の URL を選ぶ。
 /// URL がなければ、使えないことを知らせるために最後の引数を返す。引数がなければ空。
-/// カラムは `--column c2` か `--column=c2`。ID の形でなければ、見つからないカラムとして扱う
+/// カラムは `--column c2` か `--column=c2`。設定でコピーした `--column c2` を、ID の場所に貼ったり、
+/// 1 つの引数として渡したりしても読み取る
 pub fn pick(args: impl Iterator<Item = String>) -> Request {
     const COLUMN: &str = "--column";
     let mut column = None;
@@ -87,15 +88,17 @@ pub fn pick(args: impl Iterator<Item = String>) -> Request {
     while let Some(arg) = args.next() {
         let id = match arg.strip_prefix(COLUMN) {
             // 値を忘れて URL が続いていれば、URL は URL として使う
-            Some("") => args.next_if(|a| !is_http(a)).unwrap_or_default(),
-            Some(value) if value.starts_with('=') => value[1..].into(),
+            Some("") => args
+                .next_if(|a| !is_http(a) && !a.starts_with(COLUMN))
+                .unwrap_or_default(),
+            Some(value) if value.starts_with(['=', ' ']) => value[1..].into(),
             _ => {
                 rest.push(arg);
                 continue;
             }
         };
         let id = id.trim().to_ascii_lowercase();
-        column = Some(ColumnId(if is_id(&id) { id } else { "0".into() }));
+        column = Some(ColumnId(if is_id(&id) { id } else { String::new() }));
     }
     let url = rest.iter().rfind(|a| is_http(a));
     let url = url.or(rest.last()).cloned().unwrap_or_default();
@@ -143,17 +146,19 @@ mod tests {
             &["--column", "c2", url][..],
             &["--column=c2", url],
             &[url, "--column", "C2"],
+            &["--column", "--column", "c2", url],
+            &["--column c2", url],
         ] {
             assert_eq!(asked(args), to(Some("c2"), url), "{args:?}");
         }
         assert_eq!(asked(&[url]), to(None, url));
-        // 指定を間違えたときは、指定がなかったことにせず、見つからないカラムにする
+        // 指定を間違えたときは、指定がなかったことにしない
         for args in [
             &["--column", url][..],
             &["--column=", url],
             &["--column", "c 2", url],
         ] {
-            assert_eq!(asked(args), to(Some("0"), url), "{args:?}");
+            assert_eq!(asked(args), to(Some(""), url), "{args:?}");
         }
         assert_eq!(asked(&["--column", "c2"]).url, "");
     }
@@ -164,6 +169,7 @@ mod tests {
             to(None, ""),
             to(None, "https://x.com/a"),
             to(Some("c2"), "https://x.com/a"),
+            to(Some(""), "https://x.com/a"),
             to(None, "https://x.com/a\nb"),
         ] {
             assert_eq!(Request::from_text(request.to_text()), request);

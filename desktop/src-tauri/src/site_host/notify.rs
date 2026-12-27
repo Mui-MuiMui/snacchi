@@ -17,7 +17,7 @@ const KEEP: usize = 32;
 
 static SHOWN: Mutex<VecDeque<(i32, ColumnId)>> = Mutex::new(VecDeque::new());
 
-fn site_name(site: SiteId) -> &'static str {
+pub(crate) fn site_name(site: SiteId) -> &'static str {
     match site {
         SiteId::X => "X",
         SiteId::Bluesky => "Bluesky",

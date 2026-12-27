@@ -142,6 +142,8 @@ pub enum CopiedUrl {
         site: SiteId,
         url: String,
         columns: Vec<ColumnId>,
+        /// 指定されたカラムで開けなかった理由。指定がなければ `None`
+        reason: Option<String>,
     },
     /// 開き始めた。書きかけの文があれば、`confirm_open` で確かめる
     Opening,

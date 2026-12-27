@@ -5,4 +5,8 @@ import type { SiteId } from "./SiteId";
 /**
  * `open_copied_url()` と `take_launch_url()` の結果
  */
-export type CopiedUrl = { "type": "none" } | { "type": "no_column", site: SiteId, url: string, } | { "type": "choose", site: SiteId, url: string, columns: Array<ColumnId>, } | { "type": "opening" };
+export type CopiedUrl = { "type": "none" } | { "type": "no_column", site: SiteId, url: string, } | { "type": "choose", site: SiteId, url: string, columns: Array<ColumnId>, 
+/**
+ * 指定されたカラムで開けなかった理由。指定がなければ `None`
+ */
+reason: string | null, } | { "type": "opening" };
