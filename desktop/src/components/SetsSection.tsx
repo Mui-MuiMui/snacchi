@@ -111,7 +111,7 @@ function SetColumns({ workspace, statuses, set, onApply, onAdd, onRename, onDele
         <button type="button" className="secondary" onClick={onAdd}>{tr("カラムを追加", "Add column")}</button>
         <span className="spacer" />
         <button type="button" className="secondary" onClick={onRename}>{tr("名前を変更", "Rename")}</button>
-        {onDelete && <button type="button" className="secondary" onClick={onDelete}>{tr("セットを削除", "Delete set")}</button>}
+        {onDelete && <button type="button" className="danger" onClick={onDelete}>{tr("セットを削除", "Delete set")}</button>}
       </div>
       {closing && (
         <ConfirmDialog
