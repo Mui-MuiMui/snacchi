@@ -27,6 +27,30 @@ it("一覧から投稿や画像を開いている間は、更新を見送る", (
   expect(refresh()).toBe("reload");
 });
 
+it("ホーム上部のタブでリストを出している間は、タブが戻らないように読み込み直さない", () => {
+  const { refresh } = (window as unknown as { __snacchi: { refresh(): string } }).__snacchi;
+  const select = (at: number) => {
+    document.body.innerHTML = ["おすすめ", "フォロー中", "絵"].map((t, i) => `<div role="tab" aria-selected="${i === at}">${t}</div>`).join("") + '<div role="button">3 件のポストを表示</div>';
+  };
+  const box = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 100, 20);
+  HTMLElement.prototype.checkVisibility = () => true;
+  let clicks = 0;
+  document.body.addEventListener("click", () => clicks++);
+  select(2);
+  Object.defineProperty(window, "scrollY", { value: window.innerHeight, configurable: true });
+  expect([refresh(), clicks]).toEqual(["done", 0]); // 下を読んでいる間は押さない
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  expect([refresh(), clicks]).toEqual(["done", 1]); // X の部品があれば押す
+  document.querySelector('[role="button"]')?.remove();
+  expect([refresh(), clicks]).toEqual(["done", 1]);
+  select(1);
+  document.querySelector('[role="button"]')?.remove();
+  expect(refresh()).toBe("reload");
+  document.body.innerHTML = "";
+  HTMLElement.prototype.getBoundingClientRect = box;
+});
+
 it("画像や動画を開いている間は、横の動きをサイトに任せる。投稿の詳細では使える", () => {
   const { swipeFree } = (window as unknown as { __snacchi: { swipeFree(x: number, y: number): boolean } }).__snacchi;
   document.elementFromPoint = () => document.body;
