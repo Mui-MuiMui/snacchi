@@ -97,7 +97,7 @@ export function ColumnFrame({ column, profileName, active, onActivate, otherSets
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label={tr("読み込み中", "Loading")} />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} url={url} refreshesOften={refreshesOften} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} url={url} homeList={status?.home_list ?? null} refreshesOften={refreshesOften} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -143,11 +143,12 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, url, refreshesOften, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; refreshesOften: boolean; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; homeList: ColumnStatus["home_list"]; refreshesOften: boolean; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
   const { start_url: start } = column;
   const home = start ?? column.home;
   const startsHere = start !== undefined && displayUrl(start) === displayUrl(url);
   const startHint = startPageHint(column.site, url);
+  const list = startHint ? homeList : null; // ホームを離れた直後は、前の値が残っていることがある
   const setStart = (page: string | null) => onApply({ type: "set_start_page", id: column.id, url: page });
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -196,8 +197,10 @@ function ColumnMenu({ column, url, refreshesOften, canStartHere, otherSets, onAp
           <button type="button" role="menuitem" aria-label={tr("最初に開くページの指定を解除", "Clear start page")} onClick={() => setStart(null)}>{tr("解除", "Clear")}</button>
         </div>
       )}
-      {!startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{tr("このページを最初に開く", "Set as start page")}</button>}
-      {startHint && <div className="menu-hint">{startHint}</div>}
+      {list && (list.url === null || list.url !== start) && <button className="menu-item" type="button" role="menuitem" disabled={list.url === null} onClick={() => setStart(list.url)}>{tr("表示中のリストを最初に開く", "Set this list as start page")}</button>}
+      {!list && !startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{startHint ? tr("ホームを最初に開く", "Set Home as start page") : tr("このページを最初に開く", "Set as start page")}</button>}
+      {list?.url === null && <div className="menu-hint">{tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")}</div>}
+      {startHint && !list && <div className="menu-hint">{startHint}</div>}
       {otherSets.length > 0 && (
         <>
           <hr />

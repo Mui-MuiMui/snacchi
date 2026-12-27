@@ -95,7 +95,7 @@ export function columnLabel(c: Column, profileName: string): string {
 
 /** ホームの上のタブ（おすすめ、固定したリストなど）を変えても、URL が変わらないサイト */
 const HOME_TABS: Partial<Record<SiteId, { home: RegExp; hint: () => string }>> = {
-  x: { home: /^https:\/\/x\.com\/(home\/?)?$/, hint: () => tr("ホーム上部で選んだタブは記憶できません。リストは、X のメニューの「リスト」から開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a list, open it from Lists in X’s menu.") },
+  x: { home: /^https:\/\/x\.com\/(home\/?)?$/, hint: () => tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.") },
   bluesky: { home: /^https:\/\/bsky\.app\/?$/, hint: () => tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.") },
 };
 

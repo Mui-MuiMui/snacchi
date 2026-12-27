@@ -8,6 +8,7 @@ import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
+import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { refresh } from "./new-items";
 import { resolveAt, textAt } from "./resolve";
@@ -25,6 +26,7 @@ export function install(win: Window & typeof globalThis): void {
   const w = win as Window & { __snacchi?: AdapterApi };
   if (w.__snacchi) return;
   const store = new PostStore();
+  const lists = new HomeLists(win);
   const opened = watchOpened(win, postOf);
   const bell = new Bell(win);
   takeBackRightClick(win);
@@ -32,7 +34,7 @@ export function install(win: Window & typeof globalThis): void {
   // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
   if (/(^|\.)x\.com$/.test(win.location.hostname)) {
     lookVisible(win.document);
-    hookNetwork(win, store);
+    hookNetwork(win, store, lists);
   }
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
@@ -45,6 +47,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,
     drawn: () => drawn(win),
+    homeList: () => lists.shown(),
   };
 }
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
+import app.snacchi.site.HomeList
 import app.snacchi.site.PostLink
 import app.snacchi.site.isLoginPage
 import app.snacchi.site.outsideHost
@@ -205,7 +206,7 @@ internal fun shortUrl(url: String) = url.removePrefix("https://").removeSuffix("
 private fun startPageHint(site: SiteId, url: String): String? {
     val page = shortUrl(url.substringBefore('?').substringBefore('#'))
     return when {
-        site == SiteId.X && page in setOf("x.com", "x.com/home") -> tr("ホーム上部で選んだタブは記憶できません。リストは、X のメニューの「リスト」から開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a list, open it from Lists in X’s menu.")
+        site == SiteId.X && page in setOf("x.com", "x.com/home") -> tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.")
         site == SiteId.Bluesky && page == "bsky.app" -> tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.")
         else -> null
     }
@@ -213,8 +214,10 @@ private fun startPageHint(site: SiteId, url: String): String? {
 
 /** 起動したときと「ホーム」で開くページを選ぶ。`url` はいまのページ。ログインの途中のページは選べない */
 @Composable
-private fun StartPageChoice(column: Column, url: String, onPick: (String?) -> Unit) {
+private fun StartPageChoice(column: Column, url: String, homeList: HomeList?, onPick: (String?) -> Unit) {
     val start = column.startUrl
+    val hint = startPageHint(column.site, url)
+    val list = homeList.takeIf { hint != null }
     Text(tr("最初に開くページ", "Start page"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
     if (start != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -222,10 +225,18 @@ private fun StartPageChoice(column: Column, url: String, onPick: (String?) -> Un
             TextButton({ onPick(null) }, Modifier.semantics { contentDescription = tr("最初に開くページの指定を解除", "Clear start page") }) { Text(tr("解除", "Clear")) }
         }
     }
-    if (start == null || shortUrl(start) != shortUrl(url)) {
-        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text(tr("このページを最初に開く", "Set as start page")) }
+    if (list != null && (list.url == null || list.url != start)) {
+        TextButton({ onPick(list.url) }, enabled = list.url != null) { Text(tr("表示中のリストを最初に開く", "Set this list as start page")) }
     }
-    startPageHint(column.site, url)?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
+    if (list == null && (start == null || shortUrl(start) != shortUrl(url))) {
+        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text(if (hint != null) tr("ホームを最初に開く", "Set Home as start page") else tr("このページを最初に開く", "Set as start page")) }
+    }
+    val note = when {
+        list == null -> hint
+        list.url == null -> tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")
+        else -> null
+    }
+    note?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
 }
 
 /** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
@@ -235,6 +246,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
     val host = app.host(column)
     val index = app.workspace.shown.indexOfFirst { it.id == column.id }
     val last = app.workspace.shown.lastIndex
+    LaunchedEffect(host) { host.findHomeList() }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +269,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
-            StartPageChoice(column, host.state.url) { app.dispatch(Command.SetStartPage(column.id, it)) }
+            StartPageChoice(column, host.state.url, host.state.homeList) { app.dispatch(Command.SetStartPage(column.id, it)) }
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text(tr("左へ移動", "Move left")) }

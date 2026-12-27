@@ -4,6 +4,7 @@ import { resolve as pathResolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
+import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { refresh } from "./new-items";
 import { layout } from "../common/layout-stub";
@@ -342,7 +343,7 @@ describe("hookNetwork", () => {
       fetch: async () => new Response(body),
       XMLHttpRequest: window.XMLHttpRequest,
     } as unknown as Window & typeof globalThis;
-    hookNetwork(fakeWin, store);
+    hookNetwork(fakeWin, store, new HomeLists(window));
     const res = await fakeWin.fetch("https://x.com/i/api/graphql/abc/HomeTimeline");
     expect(await res.text()).toBe(body);
     await new Promise((r) => setTimeout(r, 0));
