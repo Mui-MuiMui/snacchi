@@ -76,13 +76,16 @@ export const refreshOptions = (): Array<[number | null, string]> => [
 
 export const columnCount = (n: number): string => tr(`${n} カラム`, plural(n, "column"));
 
-/** X のカラムをたくさん更新しているときの注意。選ぶのは止めない */
-export const xRefreshWarning = (): string => tr("X のカラムを短い間隔でたくさん更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many X columns at short intervals can get your account limited or suspended.");
+/** カラムをたくさん更新しているときの注意。選ぶのは止めない */
+export const refreshWarning = (): string => tr("短い間隔でたくさんのカラムを更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many columns at short intervals can get your account limited or suspended.");
 
-/** 1 分ごとか、一緒に動く X のカラムが 3 つ以上のとき。別のセットの自動更新だけのカラムは、止まっているので数えない。決まりは `Model.kt` と同じ */
-export function refreshesXOften(c: Column, all: Column[]): boolean {
-  if (c.site !== "x" || c.auto_refresh_secs === null) return false;
-  return c.auto_refresh_secs <= 60 || all.filter((o) => o.site === "x" && o.auto_refresh_secs !== null && (o.set === c.set || o.notify)).length >= 3;
+/** 自動更新で同じところに負担をかけるカラムをまとめる単位。URL を指定したカラムは、サイトがそれぞれ違うのでホスト名で分ける */
+const refreshTarget = (c: Column): string => c.home ? new URL(c.home).hostname.replace(/^www\./, "") : c.site;
+
+/** 1 分ごとか、一緒に動く同じサイトのカラムが 3 つ以上のとき。別のセットの自動更新だけのカラムは、止まっているので数えない。決まりは `Model.kt` と同じ */
+export function refreshesOften(c: Column, all: Column[]): boolean {
+  if (c.auto_refresh_secs === null) return false;
+  return c.auto_refresh_secs <= 60 || all.filter((o) => refreshTarget(o) === refreshTarget(c) && o.auto_refresh_secs !== null && (o.set === c.set || o.notify)).length >= 3;
 }
 
 export function profileMono(name: string): string {

@@ -2,6 +2,7 @@ package app.snacchi.workspace
 
 import app.snacchi.Lang
 import app.snacchi.Langs
+import app.snacchi.site.httpUrl
 import app.snacchi.tr
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -143,13 +144,16 @@ data class Column(
     /** 同じ新着を数えるカラムか。サイト自身の未読の数はアカウントに 1 つで、ほかのサイトは開いているページごとに違う */
     fun hasSameNews(other: Column): Boolean = site == other.site && profile == other.profile && (site.countsOwnUnread || url == other.url)
 
+    /** 自動更新で同じところに負担をかけるカラムをまとめる単位。URL を指定したカラムは、サイトがそれぞれ違うのでホスト名で分ける */
+    private val refreshTarget: String get() = home?.let(::httpUrl)?.host?.lowercase()?.removePrefix("www.") ?: site.id
+
     /**
-     * X のカラムを、たくさん更新しているか。1 分ごとか、一緒に動く X のカラムが 3 つ以上のとき。決まりは `columnView.ts` と同じ。
+     * カラムを、たくさん更新しているか。1 分ごとか、一緒に動く同じサイトのカラムが 3 つ以上のとき。決まりは `columnView.ts` と同じ。
      * 別のセットの自動更新だけのカラムは、止まっているので数えない
      */
-    fun refreshesXOften(all: List<Column>): Boolean {
+    fun refreshesOften(all: List<Column>): Boolean {
         val secs = autoRefreshSecs ?: return false
-        return site == SiteId.X && (secs <= 60 || all.count { it.site == SiteId.X && it.autoRefreshSecs != null && (it.set == set || it.notify) } >= 3)
+        return secs <= 60 || all.count { it.refreshTarget == refreshTarget && it.autoRefreshSecs != null && (it.set == set || it.notify) } >= 3
     }
 
     /** アプリが表にある間、見えていなくても動かし続けるカラム */
