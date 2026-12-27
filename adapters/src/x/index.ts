@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
+import { lookVisible } from "../common/look-visible";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
@@ -31,7 +32,10 @@ export function install(win: Window & typeof globalThis): void {
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => viewerOf(win.location) !== null);
   // Windows ではログイン画面や埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
-  if (/(^|\.)x\.com$/.test(win.location.hostname)) hookNetwork(win, store, lists);
+  if (/(^|\.)x\.com$/.test(win.location.hostname)) {
+    lookVisible(win.document);
+    hookNetwork(win, store, lists);
+  }
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
