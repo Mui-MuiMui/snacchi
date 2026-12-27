@@ -60,6 +60,7 @@ node scripts/shots-android.mjs ja download install update dialog add app
 |---|---|
 | `download` | Chrome でのダウンロードの警告と、Chrome からのインストールの許可。Chrome の初回画面は、先に手で済ませておく |
 | `install` | 初めてのインストール |
+| `scan` | Play プロテクトの「アプリをスキャン」。`$env:SCAN_APK` に、まだスキャンしていない古いリリースの APK を指定する（一度スキャンされた APK では警告が出ないことがある） |
 | `update` | `OLD_APK` から最新のリリースへの更新 |
 | `dialog` | 更新のダイアログ |
 | `add`、`app` | カラムの追加、メニュー、リンクの設定 |
