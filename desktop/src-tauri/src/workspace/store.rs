@@ -67,6 +67,7 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     }
     check_consistency(&ws)?;
     ws.raise_profile_seq();
+    ws.raise_column_seq();
     Ok(ws)
 }
 
@@ -127,6 +128,9 @@ pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
         }
     }
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
+    if ws.column_seq > ws.max_column_number() {
+        value["column_seq"] = ws.column_seq.into();
+    }
     let unused = serde_json::to_value(Settings::default())?;
     if let Some(settings) = value["settings"].as_object_mut() {
         for key in ["close_to_tray", "quiet_hours", "language"] {

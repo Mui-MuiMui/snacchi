@@ -185,7 +185,7 @@ pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
 #[tauri::command]
 pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> Option<CopiedUrl> {
     let request = pending.take()?;
-    let Some((site, url)) = launch::supported(&request) else {
+    let Some((site, url)) = launch::supported(&request.url) else {
         notify(
             &app,
             tr(
@@ -196,6 +196,25 @@ pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> Optio
         );
         return Some(CopiedUrl::None);
     };
+    if let Some(column) = request.column {
+        if site_host::is_column_of(&column, site) {
+            site_host::open_link(&column, url);
+            return Some(CopiedUrl::Opening);
+        }
+        notify(
+            &app,
+            tr(
+                "指定した ID のカラムでは開けませんでした",
+                "Couldn’t open the URL in the column with that ID",
+            )
+            .into(),
+        );
+        // 1 つしかなくても、別のアカウントで勝手に開かないように、選んでもらう
+        let columns = site_host::columns_of(site);
+        if !columns.is_empty() {
+            return Some(CopiedUrl::Choose { site, url, columns });
+        }
+    }
     Some(open_in_column(site, url))
 }
 
