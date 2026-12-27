@@ -243,6 +243,8 @@ src/
 ├─ single_instance.rs … 二重に起動しない。2 つ目に渡された URL を受け取る（§4.9）
 ├─ launch.rs          … 起動のときに渡された URL（§4.9）
 ├─ autostart.rs       … PC の起動時に開く設定（§4.9）
+├─ toast_identity.rs … 通知を出すアプリとしての Windows への登録（§4.10）
+├─ registry.rs        … レジストリへの書き込み
 ├─ update/            … アプリの更新（§4.8）
 │   ├─ release.rs     … リリースの読み方と版の比べ方（純粋）
 │   ├─ fetch.rs       … GitHub からの取得と、SHA-256 の照合
@@ -561,6 +563,14 @@ Windows の置き換えは Capturecard_Viewer と同じ方式。新しい exe �
 - **開くのが繰り返しにならないように**：渡された URL は、必ずカラムの中で開き、既定のブラウザへは回さない。対応していない URL も、既定のブラウザへ回さずに断る。カラムから既定のブラウザへ回るのは、利用者がリンクを押したときだけ（§2.2.1）。振り分けるツールが snacchi に戻しても、1 回で止まる
 - **PC の起動時に開く**：`HKCU\...\CurrentVersion\Run` の `snacchi` に exe の場所を書く。持ち主はレジストリで、`workspace.json` には持たない（タスクマネージャーでも変えられ、二重に持つと食い違うため）。起動するたびに、今の exe の場所に書き直す。exe を移動したら、次に手で起動したときに直る。更新は同じ名前で置き換えるので、そのまま使える。オフにすると、タスクマネージャーが書いた `StartupApproved\Run` の値も消す
 - debug ビルドは、レジストリの名前を `snacchi (debug)` にして、普段使うほうの設定に触らない
+
+### 4.10 Windows の通知（`toast_identity.rs`、`site_host/notify.rs`）
+
+- **登録**：Windows は、登録のない ID（AppUserModelID）の通知を捨てる。エラーは返さず、イベントログにも「配信」と残るので、アプリからは分からない。インストーラーがないので、起動するたびに自分で登録する
+- **登録するもの**：`HKCU\Software\Classes\AppUserModelId\app.snacchi` に、表示名（`DisplayName`）とアイコンの場所（`IconUri`）を書く。アイコンは `%LOCALAPPDATA%\app.snacchi\notification-icon.png` に置く。exe を消しても残る。パスの区切りが `/` だとアイコンが出ず、Windows は ID ごとに、はじめのアイコンを覚えていることがある
+- **スタートメニューのショートカットは使わない**：それでも登録できるが、exe を移動するとリンクが切れる
+- **debug ビルド**：普段使うほうの登録に触らないよう、登録しない。`target\debug` で動かすと、プラグインが PowerShell の名前で通知を出す。登録を試すときは、`tauri build --debug --config` で `identifier` を変え、exe を `target` の外に置く
+- **確かめ方**：通知を出す処理が呼ばれた記録では足りない。画面に出たところを見る
 
 ## 5. 枠の UI（`desktop/src`）
 

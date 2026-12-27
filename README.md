@@ -88,6 +88,7 @@ pnpm tauri build --no-bundle
 |---|---|
 | カラムの並びと設定 | `%APPDATA%\app.snacchi` |
 | ログイン状態 | `%LOCALAPPDATA%\app.snacchi` |
+| 通知に出すアプリの名前とアイコンの登録 | レジストリの `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\app.snacchi` |
 | 保存した画像と動画 | ピクチャの `snacchi`（設定で変更できます） |
 
 ## 開発する人へ

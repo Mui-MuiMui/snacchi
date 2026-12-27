@@ -91,6 +91,7 @@ This creates `desktop/src-tauri/target/release/snacchi.exe`. For Android, see [C
 |---|---|
 | Columns and settings | `%APPDATA%\app.snacchi` |
 | Logins | `%LOCALAPPDATA%\app.snacchi` |
+| App name and icon registered for notifications | `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\app.snacchi` in the registry |
 | Saved images and videos | `snacchi` in your Pictures folder (you can change this in Settings) |
 
 ## For developers
