@@ -6,13 +6,14 @@ use std::io;
 use windows::{
     core::{HSTRING, PCWSTR},
     Win32::{
-        Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, WIN32_ERROR},
+        Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND},
         System::Registry::{
-            RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
-            RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
+            RegDeleteKeyValueW, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
         },
     },
 };
+
+use crate::registry::{check, set_string};
 
 struct Entry {
     /// ログインしたときに Windows が起動するもの
@@ -32,13 +33,6 @@ const ENTRY: Entry = Entry {
         "snacchi"
     },
 };
-
-fn check(e: WIN32_ERROR) -> io::Result<()> {
-    match e {
-        WIN32_ERROR(0) => Ok(()),
-        WIN32_ERROR(code) => Err(io::Error::from_raw_os_error(code as i32)),
-    }
-}
 
 impl Entry {
     fn command(&self) -> Option<String> {
@@ -88,17 +82,7 @@ impl Entry {
     }
 
     fn write(&self, command: &str) -> io::Result<()> {
-        let data: Vec<u16> = command.encode_utf16().chain([0]).collect();
-        check(unsafe {
-            RegSetKeyValueW(
-                HKEY_CURRENT_USER,
-                &HSTRING::from(self.run),
-                &HSTRING::from(self.name),
-                REG_SZ.0,
-                Some(data.as_ptr().cast()),
-                data.len() as u32 * 2,
-            )
-        })
+        set_string(self.run, self.name, command)
     }
 
     fn delete(&self, key: &str) -> io::Result<()> {
@@ -155,7 +139,7 @@ pub fn follow_exe() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::System::Registry::{RegDeleteTreeW, REG_BINARY};
+    use windows::Win32::System::Registry::{RegDeleteTreeW, RegSetKeyValueW, REG_BINARY};
 
     #[test]
     fn turning_off_leaves_nothing_and_a_moved_exe_is_followed() {
