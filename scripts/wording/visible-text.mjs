@@ -11,7 +11,7 @@ const TOKENS = [
 const TOKEN = new RegExp(TOKENS.join("|"), "g");
 
 export function visibleText(path, source) {
-  if (/\.(md|ya?ml)$/.test(path)) return source;
+  if (/\.(mdx?|ya?ml)$/.test(path)) return source;
   // Rust の単体テストは、ファイルの末尾の mod tests にまとまっている
   const code = path.endsWith(".rs") ? source.replace(/^#\[cfg\(test\)\]\r?\nmod tests \{[\s\S]*/m, "") : source;
   return code.replace(TOKEN, (token, ...rest) => (rest.at(-1).comment === undefined ? token : token.replace(/[^\n]/g, " ")));

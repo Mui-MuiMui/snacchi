@@ -1,0 +1,77 @@
+---
+title: Install on Android
+description: How to download the APK, and how to get through the warnings during installation.
+---
+
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+snacchi needs Android 12 or later. Download `snacchi.apk` and open it to start installing. Several warnings appear along the way.
+
+:::note
+These screenshots show Chrome on Android 17. The warnings, their order, and their wording vary by phone and Android version.
+:::
+
+## 1. Download the APK
+
+1. Open the [releases page](https://github.com/Mui-MuiMui/snacchi/releases/latest) in your phone’s browser.
+2. Under “Assets” near the bottom, tap `snacchi.apk` (left screenshot).
+3. When Chrome warns that the file might be harmful, tap “Download anyway” (right screenshot).
+
+<Phones>
+  <Shot name="android-download-page" alt="“Assets” on the GitHub releases page, with snacchi.apk outlined" />
+  <Shot name="android-download-warning" alt="Chrome’s warning about a possibly harmful file, with “Download anyway” outlined" />
+</Phones>
+
+:::caution
+Chrome shows this warning when you download an APK. Before you continue, make sure you’re on the releases page linked above.
+:::
+
+## 2. Open the APK
+
+1. When the download finishes, tap “Open” (left screenshot). If the message is gone, open `snacchi.apk` from “Downloads” in Chrome’s menu.
+2. When you’re asked to let Chrome install apps, tap “Only this time” (right screenshot).
+
+<Phones>
+  <Shot name="android-download-done" alt="Chrome’s download-complete message, with “Open” outlined" />
+  <Shot name="android-download-allow" alt="“Allow Chrome to install apps?” with “Only this time” outlined" />
+</Phones>
+
+If you open the APK from the Files app, this warning appears instead. Tap “Continue”.
+
+<Phones>
+  <Shot name="android-install-unknown" alt="A warning about unknown apps, with “Continue” outlined" />
+</Phones>
+
+## 3. Confirm the installation
+
+Tap “Install”.
+
+<Phones>
+  <Shot name="android-install-confirm" alt="“Install this app?” with “Install” outlined" />
+</Phones>
+
+## 4. Google Play Protect warning
+
+If “App scan recommended” appears, choose one of these. The installation may also finish without it.
+
+- **Scan**: tap “Scan app”. According to the warning, the app is sent to Google and the result appears on the same screen
+- **Don’t scan**: tap “More details”, then “Install without scanning”
+
+<Phones>
+  <Shot name="android-install-protect" alt="Google Play Protect saying “App scan recommended”, with “More details” outlined" />
+  <Shot name="android-install-protect-details" alt="The same screen with details open and “Install without scanning” outlined" />
+</Phones>
+
+## 5. Open snacchi
+
+Tap “Open” to start snacchi. Continue with [Basics](../basics/).
+
+<Phones>
+  <Shot name="android-install-done" alt="“App installed” with “Open” outlined" />
+  <Shot name="android-empty" alt="The first screen in snacchi, with “Add column” outlined" />
+</Phones>
+
+## Uninstall
+
+Uninstall snacchi from your phone’s settings or home screen, like any other app. Your columns, settings, and logins are deleted too. Saved images and videos stay.

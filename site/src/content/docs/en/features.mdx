@@ -1,0 +1,56 @@
+---
+title: Features
+description: What snacchi does, and what works on each social network.
+---
+
+import demo from "../../../../../docs/images/demo.en.svg";
+import { Image } from "astro:assets";
+
+snacchi is a browser that shows social networks side by side in columns. Each column is the site itself, so you post and reply on the site’s own pages.
+
+<Image src={demo} alt="X, Pommu, and Chiact in columns, with an image being saved from the right-click menu" />
+
+## Supported sites
+
+| Site | Browse | Copy URL | Save images | Save videos | New-post badges and notifications |
+|---|:-:|:-:|:-:|:-:|:-:|
+| X | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Bluesky | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Pommu | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
+| Chiact | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
+| mixi2 | ✓ | ✓ | One at a time (as PNG) | One at a time | – |
+| Crepu | ✓ | ✓ | – | – | ✓ |
+
+You can also open any other site in a column by entering its URL. Those columns support browsing and auto-refresh.
+
+## Viewing
+
+- **Column width and order**: drag to change them (Windows). Your layout is restored the next time you open snacchi
+- **Column sets**: name groups of columns and switch between them with a button ([Column sets](../manual/column-sets/))
+- **Multiple accounts**: each profile has its own login, so you can keep two accounts on the same site next to each other
+- **Foldable phones** (Android): columns appear side by side when the phone is open, and one at a time when it’s closed
+
+## Saving and copying
+
+- **Images and videos**: right-click a post to save them, or long-press it on Android
+- **Post URLs**: tracking parameters such as `?s=` are left out
+- **Post text** (Android): copy all of the text or just a part
+
+## New posts
+
+- **Auto-refresh**: every 1, 5, or 15 minutes, set for each column
+- **Notifications**: columns get a badge when there’s something new. Turn on notifications for a column to be notified too. You can also set [quiet hours](../manual/refresh-and-notifications/#quiet-hours)
+- **System tray** (Windows): keep getting notifications after you close the window
+
+## Working with other apps
+
+- **Open links in snacchi** (Android): links to posts that you tap in other apps open in that site’s column ([how to set it up](../manual/android-links/))
+- **Start with a URL** (Windows): `snacchi.exe <URL>` opens a post in its column ([how to write it](../manual/open-url/))
+
+## Your data
+
+- snacchi doesn’t use any social network’s API, so there are no API keys or app permissions to set up
+- You log in on each site’s own page, inside the column. snacchi doesn’t save passwords
+- Logins are stored only on your PC or phone. snacchi has no server
+- To show badges, copy URLs, and save media, snacchi reads the open page and the data that page received, on your device
+- snacchi itself connects to the internet only to save the images and videos you choose, and to check GitHub for new versions and update

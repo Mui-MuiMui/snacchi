@@ -13,7 +13,7 @@ X・Bluesky・Pommu・Chiact・mixi2・くるっぷをカラムで並べて見�
 ## 利用者向けの日本語
 
 - 画面の文字、通知、README、リリースノート、Issue、PR の文は、アプリの説明でふつうに使う言葉（カタカナ語を含む）で書く。無理に和語にしない（× 新しい版 → ○ 新しいバージョン）
-- 使わない言葉の一覧は `scripts/wording/rules.mjs`。画面の文字、README、Issue と PR のテンプレートに残っていると `pnpm check` と CI が失敗する。docs/ とコードのコメントは対象外
+- 使わない言葉の一覧は `scripts/wording/rules.mjs`。画面の文字、README、使い方のサイト、Issue と PR のテンプレートに残っていると `pnpm check` と CI が失敗する。docs/ とコードのコメントは対象外
 - これらの文を変えたら、PR を出す前に、書いた本人とは別のサブエージェントに `.claude/skills/review-japanese` のスキルで見直させる。見つかった言葉のうち、機械で見分けられるものは一覧に足す
 
 ## 画面の文（日本語と英語）
@@ -29,6 +29,7 @@ X・Bluesky・Pommu・Chiact・mixi2・くるっぷをカラムで並べて見�
 | `adapters/` | サイトに注入するアダプタ（TypeScript）。`src/protocol.ts` がアプリとの約束の型。`fixtures/` は Rust・Kotlin のテストでも読む見本データ |
 | `desktop/` | Windows 版。`src/` が枠の UI（React + Vite）、`src-tauri/` が Rust |
 | `android/` | Android 版（Kotlin + Jetpack Compose）。決まりごと（ファイル名、リンクの振り分け、更新の間隔など）は Rust と同じで、`adapters/fixtures/` と `design/tokens.json` をテストで突き合わせる |
+| `site/` | 使い方のサイト（Astro の Starlight、GitHub Pages）。アプリとは別にインストールする。文の書き方、画面の撮り方、公開の手順は `site/README.md`。**画面の文字や操作を変えたら、サイトの文と画像も直す** |
 | `scripts/wording/` | 利用者向けの文のチェック。`rules.mjs` が使わない日本語の一覧、`pairs.mjs` が日本語と英語の抜けの検査 |
 | `design/tokens.json` | 色・文字・間隔・角丸・寸法。枠の UI は CSS 変数として読む |
 | `design/icon/` | アプリのアイコンの元の SVG。`app-icon-small.svg` は 32 px 以下用 |

@@ -3,6 +3,7 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
+*.webp binary
 *.ico binary
 *.jar binary
 *.bat text eol=crlf

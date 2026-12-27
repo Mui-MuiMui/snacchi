@@ -1,0 +1,102 @@
+---
+title: Basics
+description: Adding columns, finding your way around, reordering, saving images, and copying URLs.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+## Add a column
+
+1. Select “+” (Add column) in the sidebar. On a phone, tap “Add column” in the “…” menu, or in the middle of the screen if you have no columns yet.
+2. Choose a site (1 in the screenshot). For a site that isn’t listed, choose “Web” and enter its URL.
+3. Enter a name for the new profile, such as “Work” (2).
+4. Select “Add column” (3).
+5. Log in to the site inside the new column.
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    <Shot name="windows-add-column" alt="The Add column dialog. 1 is the list of sites, 2 is the profile, 3 is the “Add column” button" />
+  </TabItem>
+  <TabItem label="Android">
+    <Phones>
+      <Shot name="android-add-column" alt="The Add column screen. 1 is the list of sites, 2 is the profile, 3 is the “Add column” button" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+### Profiles and accounts
+
+A profile keeps one login separate from the others.
+
+- To show **another account** on the same site, create a new profile for its column
+- To add another column for **the same account**, choose the existing profile. You don’t need to log in again
+
+Closing a column keeps its profile and login. To remove the login too, delete the profile under “Profiles” in Settings.
+
+## Find your way around
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    <Shot name="windows-main" alt="Three columns. 1 is “+”, 2 is “Open copied URL”, 3 is Settings, 4 is a column’s “…” button" />
+
+    1. Add a column.
+    2. Open a copied post URL in that site’s column.
+    3. Open Settings.
+    4. Open the column’s menu for auto-refresh, notifications, zoom, and more.
+  </TabItem>
+  <TabItem label="Android">
+    <Phones>
+      <Shot name="android-main" alt="snacchi on a phone, with the “…” button outlined" />
+    </Phones>
+
+    Tap the outlined “…” to open the menu. It has the column’s settings, “Add column”, “Open copied URL”, and the app’s settings.
+
+    To switch columns, tap an icon at the top or swipe left or right.
+  </TabItem>
+</Tabs>
+
+## Change width and order
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    - **Width**: drag the right edge of a column. You can also enter a width from 240 to 960 px under “Column width” in Settings
+    - **Order**: drag the name at the top of a column left or right
+    - **Close**: select “Close column” in the column’s “…” menu
+  </TabItem>
+  <TabItem label="Android">
+    - **Order**: tap “Move left” or “Move right” in the column’s “…” menu
+    - **Close**: tap “Close” in the column’s “…” menu
+    - **Width**: on foldables and tablets, columns are sized to fit the screen
+  </TabItem>
+</Tabs>
+
+## Save images and videos
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    Right-click an image or video in a post, then select “snacchi: Save this image”, “snacchi: Save all images”, or “snacchi: Save video”. Files are saved to the `snacchi` folder in Pictures.
+  </TabItem>
+  <TabItem label="Android">
+    Long-press an image or video in a post, then tap “Save this image”, “Save all images”, or “Save video”. Files are saved to `Pictures/snacchi`.
+  </TabItem>
+</Tabs>
+
+You can [change the folder and file names](../settings/#save-folder-and-file-names) in Settings. What you can save [depends on the site](../../features/#supported-sites).
+
+## Copy a post’s URL or text
+
+- **URL**: right-click the post and select “snacchi: Copy post URL”. On Android, long-press it and tap “Copy URL”
+- **Text** (Android): long-press the post and tap “Copy text” or “Select text to copy”
+
+## Open a copied URL
+
+1. Copy a post’s URL.
+2. Select “Open copied URL”.
+
+The post opens in that site’s column. If you have several columns for the site, you’re asked which one to use.
+
+<Shot name="windows-choose-column" alt="The “Open in” dialog, listing two X columns" />
+
+On Android, you can also open a post by sharing it to snacchi from another app.
