@@ -196,26 +196,46 @@ pub fn take_launch_url(app: AppHandle, pending: State<launch::Pending>) -> Optio
         );
         return Some(CopiedUrl::None);
     };
-    if let Some(column) = request.column {
-        if site_host::is_column_of(&column, site) {
-            site_host::open_link(&column, url);
-            return Some(CopiedUrl::Opening);
-        }
-        notify(
-            &app,
-            tr(
-                "指定した ID のカラムでは開けませんでした",
-                "Couldn’t open the URL in the column with that ID",
-            )
-            .into(),
-        );
-        // 1 つしかなくても、別のアカウントで勝手に開かないように、選んでもらう
-        let columns = site_host::columns_of(site);
-        if !columns.is_empty() {
-            return Some(CopiedUrl::Choose { site, url, columns });
-        }
+    let Some(column) = request.column else {
+        return Some(open_in_column(site, url));
+    };
+    let found = site_host::site_of(&column);
+    if found == Some(site) {
+        site_host::open_link(&column, url);
+        return Some(CopiedUrl::Opening);
     }
-    Some(open_in_column(site, url))
+    let reason = why_not(&column, found);
+    let columns = site_host::columns_of(site);
+    if columns.is_empty() {
+        notify(&app, reason);
+        return Some(CopiedUrl::NoColumn { site, url });
+    }
+    // 1 つしかなくても、別のアカウントで勝手に開かないように、選んでもらう
+    Some(CopiedUrl::Choose {
+        site,
+        url,
+        columns,
+        reason: Some(reason),
+    })
+}
+
+/// 指定されたカラムで開けない理由。`found` は、そのカラムのサイト
+fn why_not(ColumnId(id): &ColumnId, found: Option<SiteId>) -> String {
+    match found.map(site_host::site_name) {
+        _ if id.is_empty() => tr(
+            "「--column」の ID を読み取れませんでした",
+            "Couldn’t read the ID after “--column”",
+        )
+        .into(),
+        Some(name) => tr!(
+            "ID「{id}」は {name} のカラムなので、この URL を開けません",
+            "The column with ID “{id}” is for {name}, so it can’t open this URL"
+        ),
+        None => tr!(
+            "ID「{id}」のカラムがありません",
+            "There’s no column with ID “{id}”"
+        ),
+    }
 }
 
 fn open_in_column(site: SiteId, url: String) -> CopiedUrl {
@@ -229,6 +249,7 @@ fn open_in_column(site: SiteId, url: String) -> CopiedUrl {
             site,
             url,
             columns: many.to_vec(),
+            reason: None,
         },
     }
 }

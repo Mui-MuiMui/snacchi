@@ -24,7 +24,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く。`set` は足す先で、なければ今のセット */
-type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string; reason: string | null } | { kind: "open"; target: ConfirmOpen } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
 
 function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): string {
   return tr(
@@ -104,7 +104,7 @@ export function App() {
   }, [jump]);
   const openFound = useCallback((r: CopiedUrl) => {
     if (r.type === "no_column") setDialog({ kind: "add", site: r.site, url: r.url });
-    if (r.type === "choose") setDialog({ kind: "choose", columns: r.columns, url: r.url });
+    if (r.type === "choose") setDialog({ kind: "choose", columns: r.columns, url: r.url, reason: r.reason });
   }, []);
   /** 起動のときに渡された URL が、まだあるかもしれない */
   const [launched, setLaunched] = useState(false);
@@ -282,7 +282,7 @@ export function App() {
         />
       )}
       {dialog?.kind === "choose" && (
-        <ChooseColumnDialog columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
+        <ChooseColumnDialog reason={dialog.reason} columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "open" && (
         <ConfirmDialog title={tr("入力中の文章があります", "You have unsent text")} text={tr("別のページを開くと消えます。", "Opening another page will discard it.")} action={tr("開く", "Open")} onConfirm={() => open(dialog.target)} onClose={() => setDialog(null)} />
