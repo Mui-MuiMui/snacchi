@@ -30,6 +30,12 @@ class CoreTest {
         assertEquals("p2", w.apply(Command.CreateProfile(SiteId.X, "a")).profiles.single().id)
     }
 
+    @Test fun aListShownOnHomeBecomesItsOwnPage() {
+        assertEquals(HomeList("https://x.com/i/lists/1234567890"), Adapter.parseHomeList("""{"id":"1234567890"}"""))
+        for (id in listOf("null", "12", "\"\"", "\"12/../34\"", "\"123456789012345678901\"")) assertEquals(HomeList(null), Adapter.parseHomeList("""{"id":$id}"""))
+        for (raw in listOf(null, "null", "", "3")) assertEquals(null, Adapter.parseHomeList(raw))
+    }
+
     @Test fun aColumnGoesBackToItsStartPageUntilItIsCleared() {
         val list = "https://x.com/i/lists/1"
         fun Workspace.elsewhere() = copy(columns = columns.map { it.copy(url = "https://x.com/a/status/1") })

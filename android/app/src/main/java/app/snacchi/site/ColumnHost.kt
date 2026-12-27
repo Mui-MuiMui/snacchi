@@ -123,6 +123,13 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         web?.evaluateJavascript(Adapter.HAS_DRAFT) { done(it == "true") } ?: done(false)
     }
 
+    /** いま出しているリストを調べる。メニューを開いたときに呼ぶ */
+    fun findHomeList() {
+        state.homeList = null
+        val w = web ?: return
+        w.evaluateJavascript(Adapter.HOME_LIST) { if (w === web) state.homeList = Adapter.parseHomeList(it) }
+    }
+
     fun reload() {
         state.error = null
         stopReconnecting()

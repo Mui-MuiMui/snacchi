@@ -80,6 +80,14 @@ pub enum LifecycleState {
     Discarded,
 }
 
+/// X のホーム上部のタブで出しているリスト。タブを変えてもページの URL は変わらない
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HomeList {
+    /// リスト専用のページ。まだ分からなければ `None`
+    pub url: Option<String>,
+}
+
 /// `column_status` イベント
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -96,6 +104,8 @@ pub struct ColumnStatus {
     pub account: Option<String>,
     /// ログインしているか。アダプタが判定できないときは `None`（UI は URL から推測する）
     pub logged_in: Option<bool>,
+    /// X のホーム上部のタブで出しているリスト。リストを出していなければ `None`
+    pub home_list: Option<HomeList>,
     /// 読み込みに失敗したときの理由（WebView2 の `WebErrorStatus` の名前）。失敗していなければ `None`
     pub load_error: Option<String>,
 }

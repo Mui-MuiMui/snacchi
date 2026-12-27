@@ -10,7 +10,7 @@ const col = (id: string, site: Column["site"], over: Partial<Column> = {}): Colu
   id, site, profile: id, url: "", width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: "s1", ...over,
 });
 const st = (id: string, over: Partial<ColumnStatus>): ColumnStatus => ({
-  column: id, url: "https://x.com/home", title: "", can_go_back: true, can_go_forward: false, loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...over,
+  column: id, url: "https://x.com/home", title: "", can_go_back: true, can_go_forward: false, loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null, ...over,
 });
 
 const CASES: Array<{ title: string; column: Column; name: string; status: ColumnStatus; failed?: boolean; notice?: Notice }> = [

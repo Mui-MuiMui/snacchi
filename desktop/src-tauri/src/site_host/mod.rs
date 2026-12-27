@@ -47,7 +47,8 @@ use windows::{
 
 use crate::adapter_bridge::COLUMNS_MOVING_SCRIPT;
 use crate::ipc::{
-    event, ColumnStatus, ConfirmOpen, LayoutReport, LifecycleState, NavigateAction, Notice,
+    event, ColumnStatus, ConfirmOpen, HomeList, LayoutReport, LifecycleState, NavigateAction,
+    Notice,
 };
 use crate::lang::tr;
 use crate::lifecycle::{step, Effect, Lifecycle, LifecycleConfig, LifecycleEvent};
@@ -100,6 +101,8 @@ pub(crate) struct Page {
     pub loading: bool,
     pub account: Option<String>,
     pub logged_in: Option<bool>,
+    /// X のホームのタブで出しているリスト
+    pub home_list: Option<HomeList>,
     pub load_error: Option<String>,
     /// アダプタが数えた新着の数（`newItems()`）。自動更新も通知もオフなら 0
     pub new_items: u32,
@@ -186,6 +189,7 @@ impl Entry {
             new_items: self.page.new_items,
             account: self.page.account.clone(),
             logged_in: self.page.logged_in,
+            home_list: self.page.home_list.clone(),
             load_error: self.page.load_error.clone(),
         }
     }
@@ -730,6 +734,10 @@ pub fn shell_clicked() {
         h.last_focus = None;
         h.want_focus = None;
     });
+    // メニューを開いたとき、前のタブのリストを出さない
+    for id in ids() {
+        view::poll_page_status(&id);
+    }
 }
 
 fn column_focused(app: &AppHandle, id: &ColumnId) {

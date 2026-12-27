@@ -52,7 +52,7 @@ function sampleStatuses(ws: Workspace): ColumnStatus[] {
   };
   return ws.columns.map((c) => ({
     column: c.id, url: c.url, title: "", can_go_back: true, can_go_forward: false,
-    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null, ...by[c.id],
+    loading: false, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null, ...by[c.id],
   }));
 }
 
@@ -141,7 +141,7 @@ export function createMockBackend(): Backend {
       emit("workspace_changed", ws);
       if (cmd.type === "add_column") {
         const c = ws.columns[ws.columns.length - 1];
-        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, load_error: null });
+        if (c) emit("column_status", { column: c.id, url: c.url, title: "", can_go_back: false, can_go_forward: false, loading: true, lifecycle: "live", new_items: 0, account: null, logged_in: null, home_list: null, load_error: null });
       }
     },
     reportLayout: async (r) => { Object.assign(window, { __lastLayout: r }); },

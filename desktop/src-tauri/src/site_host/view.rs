@@ -743,6 +743,7 @@ pub(super) fn poll_page_status(id: &ColumnId) {
                     update_page(&id, generation, |p| {
                         p.account = page.account;
                         p.logged_in = page.logged_in;
+                        p.home_list = page.home_list;
                     });
                 }
                 Ok(())

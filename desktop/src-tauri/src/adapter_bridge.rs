@@ -6,6 +6,7 @@
 use serde::Deserialize;
 use url::Url;
 
+use crate::ipc::HomeList;
 use crate::lang::tr;
 use crate::workspace::SiteId;
 
@@ -203,12 +204,13 @@ pub fn resolve_script(x: f64, y: f64) -> Option<String> {
 }
 
 /// ページの状態（ログイン中のアカウント名とログイン前かどうか）をアダプタから取るスクリプト。
-/// `account()` と `loggedIn()` はアダプタの任意の同期関数で、なければその項目は返さない
+/// `account()`、`loggedIn()`、`homeList()` はアダプタの任意の同期関数で、なければその項目は返さない
 pub const STATUS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
     if (!a || a.protocol !== 1) return JSON.stringify({}); \
     const r = {}; \
     try { if (typeof a.account === \"function\") r.account = a.account(); } catch (e) {} \
     try { if (typeof a.loggedIn === \"function\") r.loggedIn = a.loggedIn(); } catch (e) {} \
+    try { if (typeof a.homeList === \"function\") r.homeList = a.homeList(); } catch (e) {} \
     return JSON.stringify(r); })()";
 
 /// `STATUS_SCRIPT` の結果。取れなかった項目は `None`
@@ -216,6 +218,8 @@ pub const STATUS_SCRIPT: &str = "(() => { const a = window.__snacchi; \
 pub struct PageStatus {
     pub account: Option<String>,
     pub logged_in: Option<bool>,
+    /// X のホームのタブで出しているリスト。リストでなければ `None`
+    pub home_list: Option<HomeList>,
 }
 
 /// 値はページの中で作られたものなので、アカウント名は `check_id` を通ったものだけを採る。
@@ -231,6 +235,18 @@ pub fn parse_status(json: &str) -> PageStatus {
             .filter(|s| check_id("account", s).is_ok())
             .map(str::to_string),
         logged_in: map.get("loggedIn").and_then(|v| v.as_bool()),
+        home_list: map
+            .get("homeList")
+            .and_then(|v| v.as_object())
+            .map(|v| HomeList {
+                url: v
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| {
+                        (1..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    .map(|id| format!("https://x.com/i/lists/{id}")),
+            }),
     }
 }
 
@@ -372,12 +388,17 @@ mod tests {
 
     #[test]
     fn status_keeps_only_values_that_pass_the_checks() {
-        let ok = parse_status(r#"{"account":"alice_01","loggedIn":true}"#);
+        let ok = parse_status(
+            r#"{"account":"alice_01","loggedIn":true,"homeList":{"id":"1234567890"}}"#,
+        );
         assert_eq!(
             ok,
             PageStatus {
                 account: Some("alice_01".into()),
-                logged_in: Some(true)
+                logged_in: Some(true),
+                home_list: Some(HomeList {
+                    url: Some("https://x.com/i/lists/1234567890".into())
+                }),
             }
         );
         let out = parse_status(r#"{"loggedIn":false}"#);
@@ -385,7 +406,8 @@ mod tests {
             out,
             PageStatus {
                 account: None,
-                logged_in: Some(false)
+                logged_in: Some(false),
+                home_list: None,
             }
         );
         // 表示やファイル名に使えない文字、型違い、壊れた JSON は取れなかったことにする
@@ -394,6 +416,16 @@ mod tests {
             PageStatus::default()
         );
         assert_eq!(parse_status(r#"{"account":null}"#), PageStatus::default());
+        for list in [
+            "null",
+            r#""""#,
+            r#""12/../34""#,
+            "12",
+            r#""123456789012345678901""#,
+        ] {
+            let got = parse_status(&format!(r#"{{"homeList":{{"id":{list}}}}}"#)).home_list;
+            assert_eq!(got, Some(HomeList { url: None }), "{list}");
+        }
         assert_eq!(parse_status("not json"), PageStatus::default());
         assert_eq!(parse_status("[]"), PageStatus::default());
     }
