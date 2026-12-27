@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnSet } from "../bindings/ColumnSet";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
@@ -7,7 +7,7 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { columnCount, columnPage, freeName } from "../columnView";
 import { plural, tr } from "../lang";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { IconClose, IconDown, IconUp } from "./Icons";
+import { IconClose, IconCopy, IconDown, IconUp } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
 type Props = { workspace: Workspace; statuses: Record<string, ColumnStatus>; onApply: (cmd: WorkspaceCommand) => void; onAddTo: (set: string) => void };
@@ -77,6 +77,23 @@ function openWithArrow(e: React.KeyboardEvent<HTMLSelectElement>) {
   e.currentTarget.showPicker();
 }
 
+/** カラムの ID。押すと、起動するときの指定（`snacchi.exe --column c2 <URL>`）に貼れる形でコピーする */
+function ColumnIdButton({ id, name }: { id: string; name: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [copied]);
+  const option = `--column ${id}`;
+  return (
+    <button type="button" className="column-id" aria-label={tr(`${name} の「${option}」をコピー`, `Copy “${option}” for ${name}`)} title={tr(`「${option}」をコピー`, `Copy “${option}”`)} onClick={() => void navigator.clipboard.writeText(option).then(() => setCopied(true))}>
+      <span role="status">{copied ? tr("コピーしました", "Copied") : `ID: ${id}`}</span>
+      <IconCopy />
+    </button>
+  );
+}
+
 /** 1 つのセットの中身。カラムの追加、並べ替え、別のセットへの移動、閉じると、セットの名前の変更と削除 */
 function SetColumns({ workspace, statuses, set, onApply, onAdd, onRename, onDelete }: { workspace: Workspace; statuses: Record<string, ColumnStatus>; set: ColumnSet; onApply: (cmd: WorkspaceCommand) => void; onAdd: () => void; onRename: () => void; onDelete?: () => void }) {
   const { sets, profiles } = workspace;
@@ -95,6 +112,7 @@ function SetColumns({ workspace, statuses, set, onApply, onAdd, onRename, onDele
                 <SiteMark site={c.site} home={c.home} size={18} />
                 <span className="column-choice-text"><span>{name}</span><small>{columnPage(c, statuses)}</small></span>
               </span>
+              <ColumnIdButton id={c.id} name={name} />
               {sets.length > 1 && (
                 <select aria-label={tr(`${name} のセット`, `Set for ${name}`)} value={set.id} onKeyDown={openWithArrow} onChange={(e) => onApply({ type: "move_column_to_set", id: c.id, set: e.target.value })}>
                   {sets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}

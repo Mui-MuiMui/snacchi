@@ -32,7 +32,7 @@ pub fn run() {
             .skip(1)
             .map(|a| a.to_string_lossy().into()),
     );
-    let Some(instance) = Instance::claim(&paths::instance_name(), &request) else {
+    let Some(instance) = Instance::claim(&paths::instance_name(), &request.to_text()) else {
         return; // すでに動いているほうに任せた
     };
     tauri::Builder::default()
