@@ -42,7 +42,7 @@ export function install(win: Window & typeof globalThis): void {
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     textAt: (x, y) => textAt(win.document, store, x, y),
     newItems: () => bell.count(),
-    refresh: () => refresh(win.document, opened()),
+    refresh: () => refresh(win.document, opened(), lists.shown() !== null),
     hasDraft: () => isWriting(win.document),
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,

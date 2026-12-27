@@ -1,0 +1,72 @@
+/* 色は design/tokens.json の accent に合わせる */
+:root {
+  --sl-color-accent-low: #1e2a4a;
+  --sl-color-accent: #5a72b5;
+  --sl-color-accent-high: #c3cdea;
+  --shot-mark: #e5342a;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #dde3f3;
+  --sl-color-accent: #2f4377;
+  --sl-color-accent-high: #1c2947;
+}
+
+.shot { margin: 1.25rem 0; }
+.shot-screen { position: relative; }
+.shot-screen img { display: block; width: 100%; height: auto; margin: 0; }
+.shot-window .shot-screen { border: 1px solid var(--sl-color-gray-5); border-radius: 8px; }
+.shot-window img { border-radius: 7px; }
+
+/* スマホの絵。特定の機種には似せない。外側の細い線は、背景が暗いときに本体の形が見えるようにするもの */
+.shot-phone {
+  position: relative;
+  width: 260px;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 34px;
+  background: #33353b;
+  box-shadow: 0 0 0 1.5px #8b8f99;
+}
+.shot-phone::after {
+  content: "";
+  position: absolute;
+  top: 24%;
+  right: -5px;
+  width: 4px;
+  height: 11%;
+  border-radius: 0 3px 3px 0;
+  background: #8b8f99;
+}
+.shot-phone img { border-radius: 24px; }
+
+/* 白い縁は、暗い画面の上でも枠線が見えるようにするもの */
+.shot-mark {
+  position: absolute;
+  margin: 0 !important;
+  border: 3px solid var(--shot-mark);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1.5px #fff;
+  pointer-events: none;
+}
+.shot-number {
+  position: absolute;
+  top: -13px;
+  left: -13px;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: var(--shot-mark);
+  color: #fff;
+  font: 700 14px/21px system-ui, sans-serif;
+  text-align: center;
+}
+
+/* 小さいボタンは、番号で隠れないように、番号を右に出す */
+.shot-small .shot-number { top: calc(50% - 12px); left: calc(100% + 5px); }
+
+.phones { display: flex; flex-wrap: wrap; gap: 0 2rem; }
+.phones .shot { margin-top: 1.25rem !important; }
+
+/* 見出しを、言葉の途中で折り返さない（対応しているブラウザだけ） */
+:lang(ja) :is(h1, h2, h3) { word-break: auto-phrase; }

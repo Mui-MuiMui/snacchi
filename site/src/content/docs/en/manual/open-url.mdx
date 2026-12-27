@@ -1,0 +1,54 @@
+---
+title: Open a URL from outside (Windows)
+description: How to start snacchi.exe with a URL, and how to choose a column with --column.
+---
+
+import Shot from "~/components/Shot.astro";
+
+Start `snacchi.exe` with a supported site’s URL to open it in that site’s column. If snacchi is already running, the URL opens in its window.
+
+```powershell
+.\snacchi.exe "https://x.com/<account>/status/<post ID>"
+```
+
+If you have several columns for the site, you’re asked which one to use. URLs outside the [supported sites](../../features/#supported-sites) can’t be opened.
+
+## Choose the column
+
+Add `--column` and a column’s ID to open the URL there without being asked.
+
+```powershell
+.\snacchi.exe --column c2 "https://x.com/<account>/status/<post ID>"
+```
+
+To find the ID:
+
+1. Under “Column sets” in Settings, select “Edit” (1 in the screenshot).
+2. Select the button next to the column’s name, such as “ID: c2” (2). It’s copied as `--column c2`.
+
+<Shot name="windows-column-id" alt="“Column sets” in Settings. 1 is “Edit”, 2 is a column’s ID button" />
+
+### When the ID changes
+
+| Action | ID |
+|---|---|
+| Reordering, or moving to another set | Stays the same |
+| Closing a column and adding it again | New ID |
+| Copying to another set | The copy gets a new ID |
+| Importing a settings file | Every column gets a new ID |
+
+If there’s no column with that ID, or it’s for a different site, snacchi tells you why and asks which column to use.
+
+## Use with tools that pick an app for each URL
+
+If you add `snacchi.exe` to a tool such as BrowseRouter, links you select in other apps can open in snacchi. Set the tool to start snacchi like this:
+
+```text
+<path to snacchi.exe> --column c2 <URL>
+```
+
+- `--column c2` is optional. It works before or after the URL
+- If there are several URLs, the last one is opened
+- Send only supported sites’ URLs to snacchi. It can’t open other URLs
+
+See the tool’s own documentation for how to edit its settings.

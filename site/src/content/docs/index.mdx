@@ -1,0 +1,28 @@
+---
+title: snacchi
+description: X・Bluesky・Pommu・Chiact・mixi2・くるっぷを横に並べて見る、Windows と Android 用のブラウザ「snacchi」の使い方。
+template: splash
+hero:
+  tagline: X・Bluesky・Pommu・Chiact・mixi2・くるっぷを横に並べて見る、Windows と Android 用のブラウザ
+  image:
+    file: ../../../../design/icon/app-icon.svg
+    alt: ""
+  actions:
+    - text: Windows 版をインストール
+      link: ./manual/install-windows/
+      icon: right-arrow
+    - text: Android 版をインストール
+      link: ./manual/install-android/
+      icon: right-arrow
+      variant: secondary
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+<CardGrid>
+  <LinkCard title="機能紹介" href="./features/" description="snacchi でできること、対応している SNS" />
+  <LinkCard title="マニュアル" href="./manual/basics/" description="インストール、更新、カラムの使い方、通知、設定" />
+  <LinkCard title="よくある質問" href="./faq/" description="アカウントの制限、データの保存場所、通知が届かないとき" />
+</CardGrid>
+
+snacchi は個人で作っている非公式のアプリで、各 SNS の運営元とは関係ありません。

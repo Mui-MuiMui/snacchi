@@ -1,0 +1,38 @@
+---
+/**
+ * アプリの画面。説明している場所を枠線で囲み、2 か所以上あるときは番号を付ける。
+ * 画像は src/shots/<言語>/<name>.webp、囲む場所は同じ名前の .json（画像に対する % の [{ x, y, w, h }]）。
+ * `android-` で始まるものは、スマホの絵の枠に入れる
+ */
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+
+interface Props {
+  name: string;
+  /** 画面の説明。囲んだ場所と番号は読み上げられないので、本文でも説明する */
+  alt: string;
+}
+interface Box { x: number; y: number; w: number; h: number }
+
+const { name, alt } = Astro.props;
+const file = `../shots/${Astro.locals.starlightRoute.lang}/${name}`;
+const images = import.meta.glob<{ default: ImageMetadata }>("../shots/*/*.webp", { eager: true });
+const boxes = import.meta.glob<{ default: Box[] }>("../shots/*/*.json", { eager: true });
+const image = images[`${file}.webp`]?.default;
+if (!image) throw new Error(`画像がありません: ${file}.webp`);
+const marks = boxes[`${file}.json`]?.default ?? [];
+const phone = name.startsWith("android-");
+---
+
+<figure class:list={["shot", phone ? "shot-phone" : "shot-window"]} style={phone ? undefined : `max-width: ${image.width / 2}px`}>
+  <div class="shot-screen">
+    <Image src={image} alt={alt} />
+    {
+      marks.map(({ x, y, w, h }, i) => (
+        <span class:list={["shot-mark", { "shot-small": w < 9 }]} style={`left: ${x}%; top: ${y}%; width: ${w}%; height: ${h}%`} aria-hidden="true">
+          {marks.length > 1 && <span class="shot-number">{i + 1}</span>}
+        </span>
+      ))
+    }
+  </div>
+</figure>

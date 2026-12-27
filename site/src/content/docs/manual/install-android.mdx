@@ -1,0 +1,77 @@
+---
+title: Android 版のインストール
+description: APK のダウンロードと、インストール中に表示される警告の進め方。
+---
+
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+Android 12 以降で使えます。`snacchi.apk` をダウンロードして開くと、インストールが始まります。途中で警告が何度か表示されます。
+
+:::note
+画像は、Android 17 で Chrome を使ったときのものです。機種や Android のバージョンによって、表示される警告、順番、文章が変わります。
+:::
+
+## 1. APK のダウンロード
+
+1. スマホのブラウザで[リリースのページ](https://github.com/Mui-MuiMui/snacchi/releases/latest)を開きます。
+2. 下の方にある「Assets」の `snacchi.apk` を押します（左の画面）。
+3. 「有害なファイルの可能性があります」と表示されたら、「ダウンロードを続行」を押します（右の画面）。
+
+<Phones>
+  <Shot name="android-download-page" alt="GitHub のリリースのページの「Assets」。snacchi.apk が囲まれている" />
+  <Shot name="android-download-warning" alt="Chrome の「有害なファイルの可能性があります」という警告。「ダウンロードを続行」が囲まれている" />
+</Phones>
+
+:::caution
+Chrome は、APK をダウンロードするときにこの警告を表示します。進める前に、上のリリースのページを開いていることを確認してください。
+:::
+
+## 2. APK を開く
+
+1. ダウンロードが終わったら、「開く」を押します（左の画面）。表示が消えた場合は、Chrome のメニューの「ダウンロード」から `snacchi.apk` を開きます。
+2. Chrome からのインストールの許可を求められたら、「今回のみ」を押します（右の画面）。
+
+<Phones>
+  <Shot name="android-download-done" alt="Chrome の、ダウンロードが完了したという表示。「開く」が囲まれている" />
+  <Shot name="android-download-allow" alt="「アプリのインストールを Chrome に許可しますか？」という画面。「今回のみ」が囲まれている" />
+</Phones>
+
+「ファイル」アプリから APK を開いた場合は、許可の代わりに次の警告が表示されます。「続行」を押します。
+
+<Phones>
+  <Shot name="android-install-unknown" alt="不明なアプリをインストールすると保護が低下する、という警告。「続行」が囲まれている" />
+</Phones>
+
+## 3. インストールの確認
+
+「インストール」を押します。
+
+<Phones>
+  <Shot name="android-install-confirm" alt="「このアプリをインストールしますか？」という確認。「インストール」が囲まれている" />
+</Phones>
+
+## 4. Google Play プロテクトの警告
+
+「アプリのスキャンをおすすめします」と表示された場合は、次のどちらかを選びます。表示されずに、インストールが終わることもあります。
+
+- **スキャンする**：「アプリをスキャン」を押します。警告の画面では、アプリが Google に送信され、結果が同じ画面に表示されると説明されています
+- **スキャンしない**：「詳細」を押し、「スキャンせずにインストール」を押します
+
+<Phones>
+  <Shot name="android-install-protect" alt="「アプリのスキャンをおすすめします」という Google Play プロテクトの画面。「詳細」が囲まれている" />
+  <Shot name="android-install-protect-details" alt="「詳細」を開いた画面。「スキャンせずにインストール」が囲まれている" />
+</Phones>
+
+## 5. 起動
+
+「開く」を押すと、snacchi が起動します。続きは[基本の使い方](../basics/)で説明します。
+
+<Phones>
+  <Shot name="android-install-done" alt="「アプリをインストールしました」という画面。「開く」が囲まれている" />
+  <Shot name="android-empty" alt="初めて起動した snacchi の画面。「カラムを追加」が囲まれている" />
+</Phones>
+
+## アンインストール
+
+ほかのアプリと同じように、スマホの設定かホーム画面からアンインストールします。カラムの並び、設定、ログイン状態も削除されます。保存した画像と動画は残ります。

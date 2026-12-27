@@ -1,0 +1,203 @@
+// Android の画面を、エミュレーターで撮る。使い方と準備は README.md
+//   node scripts/shots-android.mjs <ja|en> <install|update|dialog|add|app> ...
+// アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { saveShot } from "./shot-store.mjs";
+
+const { ADB = "adb", SERIAL = "emulator-5554", RELEASE_APK, OLD_APK, DEBUG_APK } = process.env;
+const [lang, ...flows] = process.argv.slice(2);
+const PACKAGE = "app.snacchi";
+const tr = (ja, en) => (lang === "ja" ? ja : en);
+
+const adb = (...args) => execFileSync(ADB, ["-s", SERIAL, ...args], { maxBuffer: 1e8, stdio: ["pipe", "pipe", "ignore"] });
+const sh = (command) => adb("shell", command).toString().trim();
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+function nodes() {
+  const xml = adb("exec-out", "uiautomator dump /dev/tty").toString();
+  return [...xml.matchAll(/<node [^>]*>/g)].map(([node]) => {
+    const get = (key) => new RegExp(` ${key}="([^"]*)"`).exec(node)?.[1] ?? "";
+    return { text: get("text") || get("content-desc"), type: get("class").split(".").pop(), box: get("bounds").match(/\d+/g)?.map(Number) ?? [0, 0, 0, 0] };
+  });
+}
+
+/** 文字が出るまで待つ。`nth` は、同じ文字がいくつもあるときの順番 */
+async function find(text, nth = 0) {
+  for (let i = 0; i < 25; i++) {
+    const all = nodes();
+    const same = all.filter((n) => n.text === text);
+    const hit = (same.length > 0 ? same : all.filter((n) => n.text.includes(text))).at(nth);
+    if (hit) return hit;
+    await sleep(500);
+  }
+  throw new Error(`「${text}」が画面に出ません:\n${nodes().map((n) => n.text).filter(Boolean).join("\n")}`);
+}
+const grow = ([l, t, r, b], by = 14) => [Math.max(4, l - by), Math.max(4, t - by), Math.min(1076, r + by), Math.min(2396, b + by)];
+const boxOf = async (text, nth) => grow((await find(text, nth)).box);
+/** 文字だけの大きさで返る部品（Compose のボタンなど）は、押せる範囲まで広げて囲む */
+const around = async (text, x, y, nth) => {
+  const [l, t, r, b] = (await find(text, nth)).box;
+  return [Math.max(8, l - x), t - y, Math.min(1072, r + x), b + y];
+};
+const tapAt = async (x, y) => { sh(`input tap ${x} ${y}`); await sleep(700); };
+const tap = async (text, nth) => { const [l, t, r, b] = (await find(text, nth)).box; await tapAt((l + r) >> 1, (t + b) >> 1); };
+const shot = async (name, ...marks) => saveShot(lang, `android-${name}`, adb("exec-out", "screencap", "-p"), marks, 0.7);
+const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`); await sleep(700); };
+
+function setUp() {
+  sh(`cmd locale set-device-locale ${tr("ja-JP", "en-US")}`);
+  sh("cmd uimode night no");
+  // 時計や通知のアイコンを、いつも同じにする
+  sh("settings put global sysui_demo_allowed 1");
+  for (const c of ["enter", "clock -e hhmm 1000", "battery -e level 100 -e plugged false", "network -e wifi show -e level 4 -e fully true", "network -e mobile hide", "notifications -e visible false"]) sh(`am broadcast -a com.android.systemui.demo -e command ${c}`);
+}
+/** Play プロテクトは、一度通したアプリを覚えていて、次から警告を出さない */
+const forgetScans = () => sh("pm clear com.android.vending");
+const uninstall = () => { try { sh(`pm uninstall ${PACKAGE}`); } catch { /* 入っていない */ } };
+
+/** Play プロテクトの「詳細」を開くと、文の最後の行に「スキャンせずにインストール」が出る */
+async function skipScan(name) {
+  await shot(`${name}-protect`, await around(tr("詳細", "More details"), 40, 30));
+  await tap(tr("詳細", "More details"));
+  const [, , , bottom] = (await find(tr("スキャンせずにインストール", "Install without scanning"))).box;
+  await shot(`${name}-protect-details`, [270, bottom - 72, 810, bottom + 18]);
+  await tapAt(540, bottom - 27);
+}
+
+const run = {
+  /** Chrome でのダウンロードと、Chrome からのインストールの許可。Chrome の初回画面は、先に手で済ませておく */
+  async download() {
+    uninstall();
+    sh("rm -f /sdcard/Download/snacchi*.apk; pm clear com.google.android.packageinstaller; appops set com.android.chrome REQUEST_INSTALL_PACKAGES default; am force-stop com.android.chrome");
+    sh("am start -a android.intent.action.VIEW -d https://github.com/Mui-MuiMui/snacchi/releases/latest com.android.chrome");
+    await sleep(6000);
+    // リリースの説明が長いので、いちばん下の「Assets」まで一気に送る
+    sh("for i in 1 2 3 4 5 6 7 8; do input swipe 540 2000 540 300 120; done");
+    await sleep(1500);
+    await shot("download-page", await boxOf("snacchi.apk"));
+    await tap("snacchi.apk");
+    await shot("download-warning", await boxOf(tr("ダウンロードを続行", "Download anyway")));
+    await tap(tr("ダウンロードを続行", "Download anyway"));
+    // 完了の知らせはすぐに消えるので、撮ったらすぐに押す
+    const open = (await find(tr("開く", "Open"))).box;
+    await shot("download-done", grow(open));
+    await tapAt((open[0] + open[2]) >> 1, (open[1] + open[3]) >> 1);
+    const allow = tr("今回のみ", "Only this time");
+    await shot("download-allow", await boxOf(allow));
+    await tap(allow);
+    await sleep(1500);
+    console.log(nodes().filter((n) => n.text).map((n) => n.text.slice(0, 80)).slice(-8).join("\n"));
+  },
+  /** 「ファイル」アプリから、APK を初めてインストールする */
+  async install() {
+    uninstall();
+    forgetScans();
+    sh("rm -f /sdcard/Download/snacchi.apk; pm clear com.google.android.packageinstaller; am force-stop com.google.android.documentsui");
+    adb("push", RELEASE_APK, "/sdcard/Download/snacchi.apk");
+    sh("am start -a android.intent.action.VIEW_DOWNLOADS");
+    await sleep(1500);
+    await tap("snacchi.apk");
+    await shot("install-unknown", await boxOf(tr("続行", "Continue")));
+    await tap(tr("続行", "Continue"));
+    await find(tr("このアプリをインストールしますか", "Install this app"));
+    await shot("install-confirm", await boxOf(tr("インストール", "Install")));
+    await tap(tr("インストール", "Install"));
+    await skipScan("install");
+    await shot("install-done", await boxOf(tr("開く", "Open")));
+  },
+  /** アプリの中から、OLD_APK を最新のリリースに更新する */
+  async update() {
+    uninstall();
+    forgetScans();
+    adb("install", OLD_APK);
+    sh(`monkey -p ${PACKAGE} -c android.intent.category.LAUNCHER 1`);
+    await tap("更新する"); // 0.3.0 は日本語だけ
+    await find(tr("常に許可", "Always allow"));
+    await shot("update-allow", await boxOf(tr("常に許可", "Always allow")));
+    await tap(tr("常に許可", "Always allow"));
+    await find(tr("このアプリを更新しますか", "Update this app"));
+    await shot("update-confirm", await boxOf(tr("更新", "Update")));
+    await tap(tr("更新", "Update"));
+    await skipScan("update");
+    await sleep(4000);
+    console.log(sh(`dumpsys package ${PACKAGE} | grep versionName`));
+  },
+  /** snacchi の更新のダイアログ。DEBUG_APK は、手元のサーバーを見に行くビルド（docs/release.md） */
+  async dialog() {
+    const version = process.env.NEXT_VERSION;
+    const server = createServer((_, res) => res.end(JSON.stringify({ tag_name: `v${version}`, assets: [{ name: "snacchi.apk" }, { name: "SHA256SUMS.txt" }] }))).listen(8799);
+    // 同じ処理の中で adb を待つと、サーバーが答えられない。間を置いてから撮る
+    adb("reverse", "tcp:8799", "tcp:8799");
+    installDebug();
+    launch();
+    await sleep(5000);
+    await shot("update-dialog", await around(tr("更新する", "Update"), 32, 36, -1));
+    await tap(tr("あとで", "Later"));
+    server.close();
+  },
+  /** カラムのない画面と、カラムの追加 */
+  async add() {
+    installDebug();
+    launch();
+    await sleep(2500);
+    await shot("empty", await around(tr("カラムを追加", "Add column"), 64, 36));
+    await tap(tr("カラムを追加", "Add column"));
+    await sleep(600);
+    const [, top] = (await find("X")).box;
+    const [, , , bottom] = (await find("Web")).box;
+    await shot("add-column", [40, top - 80, 1040, bottom + 20], await around(tr("新しいプロファイル", "New profile"), 110, 36), await around(tr("カラムを追加", "Add column"), 320, 36, -1));
+  },
+  /** カラムのメニューと、ほかのアプリのリンク */
+  async app() {
+    installDebug();
+    launch();
+    await sleep(1500);
+    sh(`am force-stop ${PACKAGE}`);
+    execFileSync(ADB, ["-s", SERIAL, "shell", `run-as ${PACKAGE} sh -c 'cat > files/workspace.json'`], { input: JSON.stringify(workspace()) });
+    launch();
+    await sleep(6000);
+    await shot("main", await around(tr("メニュー", "Menu"), 20, 20));
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    const [, refresh] = (await find(tr("自動更新", "Auto-refresh"))).box;
+    const [, notify, , notifyEnd] = (await find(tr("新着を通知する", "Notify me"))).box;
+    const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
+    const [, moves] = (await find(tr("左へ移動", "Move left"))).box;
+    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, moves - 70]);
+    await tap(tr("設定", "Settings"));
+    const links = tr("スマホの設定を開く", "Open phone settings");
+    for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);
+    await shot("links-settings", await around(links, 64, 36));
+    await tap(links);
+    await sleep(1500);
+    const add = tr("リンクを追加", "Add link");
+    await shot("links-system", await around(tr("アプリ内", "In the app"), 150, 40), await around(add, 150, 40));
+    await tap(add);
+    // 一覧の並びは決まっていない
+    for (const host of ["x.com", "twitter.com"]) await tap(host);
+    await shot("links-choose", await boxOf("twitter.com"), await boxOf("x.com"), await boxOf(tr("追加", "Add"), -1));
+    await tap(tr("追加", "Add"), -1);
+    sh("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://x.com/snacchi_example/status/1");
+    await sleep(1500);
+    console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
+  },
+};
+/** 見本のカラム。ログインしていないので、サイトの最初の画面だけが出る */
+function workspace() {
+  const column = (id, site, profile, url) => ({ id, site, profile, url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: "s1" });
+  return {
+    columns: [column("c1", "x", "p1", "https://x.com/home"), column("c2", "bluesky", "p2", "https://bsky.app/")],
+    sets: [{ id: "s1", name: tr("セット 1", "Set 1") }], current_set: "s1",
+    profiles: [{ id: "p1", name: tr("X メイン", "X main"), site: "x" }, { id: "p2", name: "Bluesky", site: "bluesky" }], profile_seq: 2,
+    settings: { save_root: "", filename_template: "{account}_{mediaId}", suspend_after_secs: 300, discard_after_secs: 1800, theme: "light", close_to_tray: false, quiet_hours: { on: false, start_mins: 1380, end_mins: 420 }, language: "system" },
+  };
+}
+function installDebug() {
+  uninstall();
+  adb("install", "-g", DEBUG_APK);
+}
+const launch = () => sh(`am start -n ${PACKAGE}/.MainActivity`);
+
+setUp();
+for (const flow of flows) await run[flow]();
