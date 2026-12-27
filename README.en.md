@@ -8,6 +8,8 @@
   It doesn’t use any social network’s API.
 </p>
 
+<p align="center"><a href="https://mui-muimui.github.io/snacchi/en/"><b>Manual and FAQ</b></a></p>
+
 <p align="center"><a href="README.md">日本語</a> | English</p>
 
 snacchi brings together social networks that you can only use in a browser. Each column is the site itself, so everything looks the way you’re used to, and you can post and reply as usual.
@@ -72,6 +74,8 @@ Download snacchi from the [releases page](https://github.com/Mui-MuiMui/snacchi/
 - **Android**: open `snacchi.apk` to install it. The first time, allow installs from the app you downloaded it with
 
 Press “+”, choose a site, and log in inside the column. snacchi tells you when a new version is out. You can also update later with the “Update to x.y.z” button at the top of Settings.
+
+For help with the warnings during installation, and for how to use each feature, see the [manual](https://mui-muimui.github.io/snacchi/en/), which has screenshots.
 
 ## Building from source
 

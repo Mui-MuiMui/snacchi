@@ -68,5 +68,4 @@ node scripts/shots-android.mjs ja download install update dialog add app
 
 **公開の前に、毎回ユーザーの許可をもらう。**
 
-1. 最初の一度だけ、GitHub のリポジトリの Settings → Pages で、Source を「GitHub Actions」にする
-2. Actions の「Site」を手で開始する（`gh workflow run Site --ref dev`）
+変更を dev にマージしてから、Actions の「Site」を手で開始する（`gh workflow run Site --ref dev`）。公開できるのは dev からだけ。
