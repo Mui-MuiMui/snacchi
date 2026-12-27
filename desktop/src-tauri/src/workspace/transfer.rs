@@ -321,7 +321,9 @@ mod tests {
             if let Some(root) = c.get("windows_save_root") {
                 expected["settings"]["save_root"] = root.clone();
             }
-            assert_eq!(to_json(&ws).unwrap(), expected, "{name}");
+            let mut got = to_json(&ws).unwrap();
+            got.as_object_mut().unwrap().remove("column_seq"); // Windows だけが持つ
+            assert_eq!(got, expected, "{name}");
         }
     }
 

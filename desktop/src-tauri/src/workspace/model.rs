@@ -239,6 +239,11 @@ pub struct Workspace {
     /// 古い保存ファイルにはないので 0 で読み、読み込み時に既存 ID の最大値まで引き上げる
     #[serde(default)]
     pub profile_seq: u32,
+    /// カラム ID に使った最大の番号。`snacchi.exe --column c2` と書いておいたものが、別のカラムを指さないように、
+    /// 閉じて空いた番号も使い回さない。UI には渡さず、`store` が保存ファイルに書く
+    #[serde(default, skip_serializing)]
+    #[ts(skip)]
+    pub column_seq: u32,
     pub settings: Settings,
     /// 知らないサイトのカラムとプロファイル。UI には渡さず、`store` が保存ファイルに書き戻す
     #[serde(skip)]
@@ -259,6 +264,7 @@ impl Default for Workspace {
             sets,
             profiles: vec![],
             profile_seq: 0,
+            column_seq: 0,
             settings: Settings::default(),
             kept: Kept::default(),
             unknown: UnknownFields::new(),

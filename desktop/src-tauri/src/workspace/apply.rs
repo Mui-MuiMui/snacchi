@@ -368,7 +368,7 @@ impl Workspace {
         let set = set.unwrap_or_else(|| self.current_set.clone());
         self.set_index(&set)?;
         let column = Column {
-            id: ColumnId(next_id("c", self.column_ids())),
+            id: self.next_column_id(),
             url,
             home,
             start_url: None,
@@ -391,6 +391,7 @@ impl Workspace {
         let sets_changed = self.sets != sets || self.current_set != sets[0].id;
         let mut next = Workspace {
             columns: vec![],
+            column_seq: self.column_seq.max(self.max_column_number()),
             current_set: sets[0].id.clone(),
             sets,
             kept: Kept {
@@ -479,7 +480,7 @@ impl Workspace {
                 return Err(WorkspaceError::InvalidRefreshInterval);
             }
             // 閉じるカラムの ID は使い回さない。WebView と通知が、前のカラムのものと混ざらないように
-            let id = next_id("c", self.column_ids().chain(next.column_ids()));
+            let ColumnId(id) = next.next_column_id();
             let width_px = clamp_column_width(c.width_px);
             let zoom_percent = clamp_zoom(c.zoom_percent);
             let set = c.set.and_then(|s| set_of.get(&s).cloned());
@@ -566,7 +567,7 @@ impl Workspace {
 
     fn copy_column(&mut self, from: usize, set: SetId) -> Change {
         let column = Column {
-            id: ColumnId(next_id("c", self.column_ids())),
+            id: self.next_column_id(),
             set,
             ..self.columns[from].clone()
         };
@@ -786,41 +787,58 @@ impl Workspace {
         self.profile_seq = self.profile_seq.max(max);
     }
 
-    /// 読めなかった設定ファイルの代わりに、空で始める。プロファイル ID は、ファイルに見える番号の次から使う。
+    /// 使った番号より大きい ID を返す。閉じたカラムの ID も数えるので、使い回さない
+    fn next_column_id(&mut self) -> ColumnId {
+        self.raise_column_seq();
+        self.column_seq += 1;
+        ColumnId(format!("c{}", self.column_seq))
+    }
+
+    /// 今ある ID の最大番号まで `column_seq` を引き上げる
+    pub fn raise_column_seq(&mut self) {
+        self.column_seq = self.column_seq.max(self.max_column_number());
+    }
+
+    /// 今あるカラムの、ID の最大番号。知らないサイトのものも数える
+    pub fn max_column_number(&self) -> u32 {
+        let kept = self.kept.columns.iter().map(|c| c.text("id"));
+        let ids = self.columns.iter().map(|c| c.id.0.as_str()).chain(kept);
+        ids.filter_map(column_number).max().unwrap_or(0)
+    }
+
+    /// 読めなかった設定ファイルの代わりに、空で始める。プロファイルとカラムの ID は、ファイルに見える番号の次から使う。
     /// 同じ番号を使い直すと、残っているログイン情報を、前の掃除のつもりで消してしまう
     pub fn empty_after(unreadable: &str) -> Self {
         let parts: Vec<&str> = unreadable.split('"').collect();
-        let ids = parts.iter().filter_map(|s| profile_number(s));
-        let seq = parts
-            .windows(2)
-            .filter(|w| w[0] == "profile_seq")
-            .filter_map(|w| {
+        let last = |number: fn(&str) -> Option<u32>, key: &str| {
+            let ids = parts.iter().filter_map(|s| number(s));
+            let seq = parts.windows(2).filter(|w| w[0] == key).filter_map(|w| {
                 let digits = |c: char| !c.is_ascii_digit();
                 w[1].trim_matches(digits).split(digits).next()?.parse().ok()
             });
-        Self {
             // 壊れた大きな番号で、次の番号があふれないようにする
-            profile_seq: ids
-                .chain(seq)
+            ids.chain(seq)
                 .filter(|n| *n < 1_000_000_000)
                 .max()
-                .unwrap_or(0),
+                .unwrap_or(0)
+        };
+        Self {
+            profile_seq: last(profile_number, "profile_seq"),
+            column_seq: last(column_number, "column_seq"),
             ..Self::default()
         }
     }
+}
 
-    /// 使われているカラム ID。知らないサイトのものも数える
-    fn column_ids(&self) -> impl Iterator<Item = &str> {
-        let kept = self.kept.columns.iter().map(|c| c.text("id"));
-        self.columns.iter().map(|c| c.id.0.as_str()).chain(kept)
-    }
+fn column_number(id: &str) -> Option<u32> {
+    id.strip_prefix('c')?.parse().ok()
 }
 
 fn profile_number(id: &str) -> Option<u32> {
     id.strip_prefix('p')?.parse().ok()
 }
 
-/// `prefix` + 数字のうち、いま使われている最大の数の次を返す（カラム用）
+/// `prefix` + 数字のうち、いま使われている最大の数の次を返す（セット用）
 fn next_id<'a>(prefix: &str, existing: impl Iterator<Item = &'a str>) -> String {
     let max = existing
         .filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok())
@@ -1001,13 +1019,22 @@ mod tests {
 
     #[test]
     fn ids_are_not_reused_after_removal() {
+        use crate::workspace::store::{from_json, to_json};
         let (mut ws, p) = ws_with_profile();
-        let a = add(&mut ws, &p);
+        add(&mut ws, &p);
         let b = add(&mut ws, &p);
+        assert!(to_json(&ws).unwrap().get("column_seq").is_none()); // 0.2.0 でも読める形
         ws.apply(WorkspaceCommand::RemoveColumn { id: b }).unwrap();
-        let c = add(&mut ws, &p);
-        assert_ne!(a, c);
-        assert_eq!(c.0, "c2"); // 最大が c1 なので次は c2。消えた最後の ID は再利用しうるが、いま存在する ID とは重ならない
+        // 閉じたあとに起動し直しても、覚えている
+        let mut ws = from_json(to_json(&ws).unwrap()).unwrap();
+        assert_eq!(add(&mut ws, &p).0, "c3");
+        // 設定ファイルが壊れて、空から始めるときも
+        ws.apply(WorkspaceCommand::RemoveColumn {
+            id: ColumnId("c3".into()),
+        })
+        .unwrap();
+        let text = to_json(&ws).unwrap().to_string();
+        assert_eq!(Workspace::empty_after(&text).column_seq, 3);
     }
 
     #[test]
