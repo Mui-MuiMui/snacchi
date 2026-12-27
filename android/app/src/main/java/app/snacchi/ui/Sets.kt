@@ -1,5 +1,6 @@
 package app.snacchi.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -131,7 +132,7 @@ private fun SetSheet(app: AppState, set: ColumnSet, onClose: () -> Unit) {
                 }
             }
             Button({ adding = true }, Modifier.fillMaxWidth()) { Text(tr("カラムを追加", "Add column")) }
-            if (others.isNotEmpty()) TextButton({ deleting = true }, Modifier.fillMaxWidth()) { Text(tr("セットを削除", "Delete set"), color = p.danger) }
+            if (others.isNotEmpty()) OutlinedButton({ deleting = true }, Modifier.fillMaxWidth(), border = BorderStroke(1.dp, p.danger)) { Text(tr("セットを削除", "Delete set"), color = p.danger) }
         }
     }
     if (adding) AddToSet(app, set.id) { adding = false }
