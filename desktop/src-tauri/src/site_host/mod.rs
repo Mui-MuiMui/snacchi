@@ -10,6 +10,7 @@
 //! | `container` | 見える範囲と帯の子ウィンドウ、重なり順 |
 //! | `env` | 共有の環境、プロファイルの置き場所 |
 //! | `view` | 1 カラム分の WebView の作成・休止・破棄とイベント |
+//! | `recovery` | WebView2 のプロセスが終わったカラムの復旧 |
 //! | `cover` | 再読み込みの間、前の画面を重ねておく |
 //! | `context_menu`、`menu` | 右クリックからアダプタを呼び、項目を足す |
 //! | `keys` | キーボード操作 |
@@ -28,6 +29,7 @@ mod menu;
 mod notify;
 mod page_fetch;
 mod policy;
+mod recovery;
 mod status;
 mod view;
 
@@ -96,6 +98,8 @@ pub(crate) enum Slot {
 /// ページが教えてくれたこと。`column_status` に載せる
 #[derive(Default, Clone)]
 pub(crate) struct Page {
+    /// いま開いているページ。サイトの外にいる間は、覚えてある `Column::url` と違う
+    pub url: Option<String>,
     pub title: String,
     pub can_go_back: bool,
     pub can_go_forward: bool,
@@ -129,6 +133,7 @@ pub(crate) struct Entry {
     pub draft: bool,
     pub page: Page,
     pub timer: Timer,
+    pub recovery: recovery::Recovery,
     /// 再読み込みの間、上に重ねている前の画面
     pub cover: Option<cover::Cover>,
     /// 再読み込みを頼まれて、前の画面を撮っているところ。頼まれた時刻
@@ -152,6 +157,7 @@ impl Entry {
             ever_created: false,
             draft: false,
             page: Page::default(),
+            recovery: recovery::Recovery::default(),
             cover: None,
             reload_asked: None,
             emitted: None,
@@ -163,6 +169,11 @@ impl Entry {
             Slot::Ready(v) => Some(v),
             _ => None,
         }
+    }
+
+    /// いま開いているページ。WebView がなければ、次に開くページ
+    pub fn url(&self) -> &str {
+        self.page.url.as_deref().unwrap_or(&self.column.url)
     }
 
     fn status(&self) -> ColumnStatus {
@@ -181,7 +192,7 @@ impl Entry {
         };
         ColumnStatus {
             column: self.column.id.clone(),
-            url: self.column.url.clone(),
+            url: self.url().to_string(),
             title: self.page.title.clone(),
             can_go_back: self.page.can_go_back,
             can_go_forward: self.page.can_go_forward,

@@ -24,8 +24,8 @@ use crate::workspace::{ColumnId, SiteId, WorkspaceCommand};
 
 use super::policy::{self, LinkTarget, Opens};
 use super::{
-    adapters, context_menu, cover, emit_status, env, login_history, notice, status, with, Page,
-    Slot, View,
+    adapters, context_menu, cover, emit_status, env, login_history, notice, recovery, status, with,
+    Page, Slot, View,
 };
 
 // ---------------------------------------------------------------- 作る
@@ -270,6 +270,22 @@ unsafe fn configure(
                         context_menu::on_requested(&id, generation, &wv, &args)
                     }
                     _ => Ok(()),
+                }
+            })),
+            &mut token,
+        )?;
+        wv.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new({
+                let id = key.clone();
+                move |_, args| {
+                    if let Some(args) = args {
+                        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                        args.ProcessFailedKind(&mut kind)?;
+                        if let Some(ended) = recovery::ended(kind) {
+                            recovery::schedule(&id, generation, ended);
+                        }
+                    }
+                    Ok(())
                 }
             })),
             &mut token,
@@ -545,15 +561,17 @@ unsafe fn on_source_changed(id: &ColumnId, generation: u64, wv: &ICoreWebView2) 
         if policy::openable(&url).is_none() {
             return; // about:blank やエラーのページは覚えない
         }
-        let current = with(|h| {
-            h.entry(id)
-                .and_then(|e| e.view())
-                .is_some_and(|v| v.generation == generation)
+        let site = with(|h| {
+            let e = h.entry_mut(id)?;
+            e.view().filter(|v| v.generation == generation)?;
+            e.page.url = Some(url.clone());
+            Some(e.column.site)
         });
-        if current {
+        let Some(site) = site else { return };
+        if policy::remembered(site, &url) {
             remember_url(id, &url);
-            emit_status(id);
         }
+        emit_status(id);
     }
 }
 
@@ -757,7 +775,7 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     let opened = with(|h| {
         let away = h.is_away(id);
         let e = h.entry(id)?;
-        (away && !e.page.loading && e.page.can_go_back && policy::is_post_page(&e.column.url))
+        (away && !e.page.loading && e.page.can_go_back && policy::is_post_page(e.url()))
             .then(|| e.view().cloned())?
     });
     if let Some(v) = opened {
@@ -1001,6 +1019,7 @@ pub(super) fn destroy(id: &ColumnId) {
         let old = std::mem::replace(&mut e.slot, Slot::Empty);
         e.suspended = false;
         e.draft = false;
+        e.page.url = None;
         e.applied_bounds = None;
         e.applied_visible = false;
         e.page.loading = false;

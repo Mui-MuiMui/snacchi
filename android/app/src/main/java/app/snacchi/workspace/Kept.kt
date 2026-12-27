@@ -1,5 +1,6 @@
 package app.snacchi.workspace
 
+import app.snacchi.media.settleTemplate
 import app.snacchi.plural
 import app.snacchi.tr
 import kotlinx.serialization.KSerializer
@@ -37,7 +38,9 @@ fun workspaceFrom(file: JsonElement): Workspace {
     val all = file.jsonObject
     fun kept(key: String) = (all[key] as? JsonArray).orEmpty().mapIndexedNotNull { i, item -> if (isKept(item)) KeptItem(i, item.jsonObject) else null }
     val usable = all.mapValues { (key, value) -> if ((key == "columns" || key == "profiles") && value is JsonArray) JsonArray(value.filterNot(::isKept)) else value }
-    return WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), JsonObject(usable)).copy(kept = Kept(kept("columns"), kept("profiles"))).checked()
+    val ws = WorkspaceJson.decodeFromJsonElement(Workspace.serializer(), JsonObject(usable))
+    val settings = ws.settings.copy(filenameTemplate = settleTemplate(ws.settings.filenameTemplate))
+    return ws.copy(settings = settings, kept = Kept(kept("columns"), kept("profiles"))).checked()
 }
 
 /** 保存ファイルの形 */

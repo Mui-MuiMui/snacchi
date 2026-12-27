@@ -4,6 +4,8 @@ import app.snacchi.media.FilenameVars
 import app.snacchi.media.Hls
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
+import app.snacchi.media.settleTemplate
+import app.snacchi.media.validateTemplate
 import app.snacchi.site.Adapter
 import app.snacchi.site.BridgeException
 import app.snacchi.site.PostLink
@@ -66,6 +68,17 @@ class SharedFixturesTest {
             val name = c["name"]!!.text
             c["expected"]?.let { assertEquals(name, it.text, got.getOrNull()) }
             c["error"]?.let { assertEquals(name, it.text, (got.exceptionOrNull() as? TemplateException)?.code) }
+        }
+    }
+
+    /** 設定で受け付ける形式と、前のバージョンで決めた形式の直し方 */
+    @Test fun filenameTemplates() {
+        for (c in read("filename-templates.json").jsonArray.map { it.jsonObject }) {
+            val name = c["name"]!!.text
+            val template = c["template"]!!.text
+            val got = runCatching { validateTemplate(template) }.exceptionOrNull() as? TemplateException
+            assertEquals(name, c["error"]?.text, got?.code)
+            assertEquals(name, c["settled"]!!.text, settleTemplate(template))
         }
     }
 

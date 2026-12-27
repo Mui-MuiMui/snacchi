@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use serde::Deserialize;
 use serde_json::Value;
 use snacchi_lib::adapter_bridge::{parse_resolve, Resolved};
-use snacchi_lib::media::filename::{render_filename, FilenameVars};
+use snacchi_lib::media::filename::{
+    render_filename, settle_template, validate_template, FilenameVars,
+};
 use snacchi_lib::workspace::SiteId;
 
 fn fixtures() -> PathBuf {
@@ -86,6 +88,20 @@ fn filename_cases() {
             (Err(e), None, Some(code)) => assert_eq!(e.code(), code, "{}", c.name),
             (got, want, code) => panic!("{}: {got:?} / {want:?} / {code:?}", c.name),
         }
+    }
+}
+
+/// 設定で受け付ける形式と、前のバージョンで決めた形式の直し方
+#[test]
+fn filename_templates() {
+    let text = fs::read_to_string(fixtures().join("filename-templates.json")).unwrap();
+    let cases: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
+    for c in cases {
+        let template = c["template"].as_str().unwrap();
+        let error = validate_template(template).err().map(|e| e.code());
+        assert_eq!(error, c["error"].as_str(), "{}", c["name"]);
+        let settled = settle_template(template.into());
+        assert_eq!(settled, c["settled"].as_str().unwrap(), "{}", c["name"]);
     }
 }
 

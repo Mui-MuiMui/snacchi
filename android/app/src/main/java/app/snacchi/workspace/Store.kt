@@ -12,6 +12,19 @@ val WorkspaceJson = Json {
     classDiscriminator = "type"
 }
 
+/** 続けて失敗している間、最初の 1 回だけ知らせる */
+class SaveFailures {
+    var failing = false
+        private set
+
+    /** 保存の結果を受け取る。利用者に知らせるなら true */
+    fun report(saved: Boolean): Boolean {
+        val first = !saved && !failing
+        failing = !saved
+        return first
+    }
+}
+
 /** `workspace.json` の読み書き。一時ファイルに書いてから置き換えるので、途中で落ちても壊れない */
 class Store(private val file: File) {
     /** ファイルがなければ空。壊れていれば例外（上書きして消さないため、呼ぶ側で退避する） */
