@@ -4,10 +4,13 @@
 //! WebView に触るコマンドは `async` にしない。
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
+use windows::core::HSTRING;
+use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 
 use crate::autostart;
 use crate::ipc::{
@@ -370,11 +373,11 @@ fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings,
         .map_err(|e| e.to_string())?;
     let mut file =
         SettingsFile::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| e.to_string())?;
-    // 別の PC で書き出したものなど、ここにないフォルダは使わない
+    // この PC のドライブにあるフォルダだけを使う。別の PC で書き出したものなど、ここにないフォルダは使わない
     file.settings.windows_save_root = file
         .settings
         .windows_save_root
-        .filter(|root| Path::new(root).is_dir());
+        .filter(|root| on_local_drive(Path::new(root)) && Path::new(root).is_dir());
     let closes_hidden = now.kept.columns.len() as u32;
     let closes = now.columns.len() as u32 + closes_hidden;
     now.apply(WorkspaceCommand::Import { file: file.clone() })
@@ -385,6 +388,22 @@ fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings,
         closes,
         closes_hidden,
     })
+}
+
+/// `C:\...` の形で、この PC のドライブを指しているか。フォルダがあるかどうかは調べない
+fn on_local_drive(path: &Path) -> bool {
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return false;
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return false;
+    };
+    if parts.next() != Some(Component::RootDir) {
+        return false;
+    }
+    let root = HSTRING::from(format!("{}:\\", char::from(letter)));
+    unsafe { GetDriveTypeW(&root) != DRIVE_REMOTE }
 }
 
 fn settings_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
@@ -402,6 +421,30 @@ fn file_dialog(app: &AppHandle) -> FileDialogBuilder<Wry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_full_paths_on_a_local_drive_are_used() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(on_local_drive(here));
+        let slashes = here.to_string_lossy().replace('\\', "/");
+        assert!(on_local_drive(Path::new(&slashes)));
+        for other in [
+            "",
+            "snacchi",
+            r"\snacchi",
+            "C:snacchi",
+            r"\\server\share",
+            "//server/share",
+            r"\/server/share",
+            r"\\?\UNC\server\share",
+            "//?/UNC/server/share",
+            r"\\?\C:\snacchi",
+            r"\\.\C:\snacchi",
+            r"\??\UNC\server\share",
+        ] {
+            assert!(!on_local_drive(Path::new(other)), "{other}");
+        }
+    }
 
     #[test]
     fn a_folder_from_another_pc_is_not_used() {
