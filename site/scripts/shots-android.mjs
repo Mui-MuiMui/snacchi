@@ -190,6 +190,10 @@ const run = {
     const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
     const [, moves] = (await find(tr("左へ移動", "Move left"))).box;
     await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, moves - 70]);
+    const save = tr("いいねした画像・動画を保存", "Save liked images and videos");
+    await tapAt(970, (await find(save)).box[1] + 20);
+    const [, saveTop, , saveBottom] = (await find(save)).box;
+    await shot("save-liked", [40, saveTop - 34, 1040, saveBottom + 34]);
     await tap(tr("設定", "Settings"));
     const links = tr("スマホの設定を開く", "Open phone settings");
     for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);

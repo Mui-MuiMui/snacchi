@@ -7,6 +7,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -79,6 +80,10 @@ object Adapter {
     const val HAS_DRAFT = "(() => { $HAVE try { return ok && a.hasDraft() === true; } catch (e) { return false; } })()"
     const val NEW_ITEMS = "(() => { $HAVE try { return ok ? a.newItems() : null; } catch (e) { return null; } })()"
     const val REFRESH = "(() => { $HAVE try { return ok ? a.refresh() : 'reload'; } catch (e) { return 'reload'; } })()"
+    /** いいねした投稿を受け取る。呼んでいる間だけ、アダプタがいいねを見張る */
+    const val TAKE_LIKED = "(() => { $HAVE try { return ok && a.takeLiked ? a.takeLiked() : []; } catch (e) { return []; } })()"
+    private const val MAX_LIKED = 20
+
     const val DRAWN = "(() => { $HAVE try { return ok ? a.drawn() : null; } catch (e) { return null; } })()"
 
     /** X のホームのタブで出しているリスト */
@@ -89,6 +94,14 @@ object Adapter {
         val o = runCatching { json.parseToJsonElement(raw ?: "null") as? JsonObject }.getOrNull() ?: return null
         val id = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(Regex("[0-9]{1,20}")::matches)
         return HomeList(id?.let { "https://x.com/i/lists/$it" })
+    }
+
+    /** 検査に通らない投稿は捨てる。決まりは `adapter_bridge.rs` と同じ */
+    fun parseLiked(expected: SiteId, raw: String?): List<PostRef> {
+        val posts = runCatching { json.parseToJsonElement(raw ?: "[]") as? JsonArray }.getOrNull() ?: return emptyList()
+        return posts.take(MAX_LIKED).mapNotNull { p ->
+            runCatching { json.decodeFromJsonElement(PostRef.serializer(), p).also { check(expected, it) } }.getOrNull()
+        }
     }
 
     fun parseDrawn(raw: String?): Drawn? = runCatching { json.decodeFromString<Drawn?>(raw ?: "null") }.getOrNull()

@@ -32,6 +32,10 @@ zoom_percent: number,
  */
 auto_refresh_secs: number | null, notify: boolean, 
 /**
+ * いいねした投稿の画像と動画を保存する。使えるサイトは `SiteId::saves_liked`。オンのときだけ書き出す
+ */
+save_liked?: boolean, 
+/**
  * どのセットのカラムか。保存ファイルになければ、読み込むときに今のセットにする
  */
 set: SetId, };

@@ -143,6 +143,7 @@ export interface AdapterApi {
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
+  takeLiked?(): PostRef[];                        // 前に呼ばれてから、利用者がいいねを付けた投稿（§4.6）
   drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
@@ -523,6 +524,12 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
 - 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
+- **いいねした投稿の保存**（要件 F5-11）：カラムの `save_liked`。オンのときだけ保存ファイルに書く
+  - アダプタ（`adapters/src/common/likes.ts` と、サイトごとの `likes.ts`）が、利用者のクリック（`isTrusted`）をサイトより先に見る。押す前にいいねが付いていなければ、その投稿を覚える。サイトの画面がいいね済みに変わったら、`takeLiked()` で渡す。通信はしない
+  - アプリは、オンで見えているカラムに 1 秒ごとに `takeLiked()` を聞く。10 秒聞かれなければ、アダプタは見張るのをやめる。サイトからアプリへ送る入口は増やさない（§2.1）
+  - いいね済みの見分け方：X は `data-testid` が `unlike`、Bluesky は塗りつぶしのハート、Pommu は `like-icon-active`、Chiact はリアクションの `aria-pressed`
+  - 返ってきた投稿は、右クリックのときと同じ検査を通す。1 度に受け取るのは 20 件まで
+  - 保存は 1 件ずつ。X では、ファイルごとに 3 秒あける（`liked_save_interval`）。保存済みのものは取りに行かないので、待たない
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける
 

@@ -48,5 +48,6 @@ export interface AdapterApi {
   swipeFree(x: number, y: number): boolean; // その場所の横の動きを、サイトが使わないか。座標は CSS ピクセル
   columnsMoving(): void; // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   homeList?(): HomeList | null; // ホーム上部のタブで出しているリスト。リストでなければ null。URL から分からないサイト（X）だけが持つ
+  takeLiked?(): PostRef[]; // 前に呼ばれてから、利用者がいいねを付けた投稿（メディアのあるものだけ）。呼ばれている間だけ見張る。いいねの保存に対応するサイトだけが持つ
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
 }

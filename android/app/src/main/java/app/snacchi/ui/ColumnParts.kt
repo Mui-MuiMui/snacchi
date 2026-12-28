@@ -187,6 +187,15 @@ fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
     }
 }
 
+@Composable
+fun SaveLikedSwitch(column: Column, onChange: (Boolean) -> Unit) {
+    val label = column.site.saveLikedLabel ?: return
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(column.saveLiked, onChange)
+    }
+}
+
 private const val ZOOM_STEP = 10
 
 @Composable
@@ -267,6 +276,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
             if (column.refreshesOften(app.workspace.columns)) RefreshWarning()
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
+            SaveLikedSwitch(column) { app.dispatch(Command.SetSaveLiked(column.id, it)) }
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
             StartPageChoice(column, host.state.url, host.state.homeList) { app.dispatch(Command.SetStartPage(column.id, it)) }

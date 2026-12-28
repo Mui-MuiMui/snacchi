@@ -117,6 +117,17 @@ export const countsNew = (site: SiteId): boolean => !(site in NO_NOTIFY);
 /** 通知の項目に添える文字。`null` なら項目を出さない */
 export const notifyLabel = (site: SiteId): string | null => (countsNew(site) ? tr("通知する", "Notify me") : (NO_NOTIFY[site]?.() ?? null));
 
+/** いいねした投稿のメディアを保存する項目に添える文字。`null` なら、使えないので項目を出さない。サイトは `workspace/site.rs` の `saves_liked` と同じ */
+export function saveLikedLabel(site: SiteId): string | null {
+  switch (site) {
+    case "x":
+    case "bluesky": return tr("いいねした画像・動画を保存", "Save liked images and videos");
+    case "pommu": return tr("いいねした画像を保存", "Save liked images");
+    case "chiact": return tr("リアクションした画像を保存", "Save images I react to");
+    default: return null;
+  }
+}
+
 /** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
 const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky" || site === "crepu";
 

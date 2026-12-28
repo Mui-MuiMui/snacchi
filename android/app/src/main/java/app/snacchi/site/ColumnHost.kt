@@ -43,6 +43,9 @@ interface HostEvents {
     fun inCurrentSet(column: Column): Boolean
     fun urlChanged(column: Column, url: String)
     fun resolved(column: Column, result: Result<Resolved>)
+
+    /** いいねした投稿のメディアを保存する */
+    fun liked(column: Column, post: PostRef)
     fun newItems(column: Column, count: Int)
 
     /** 未読がないと分かった（X、Bluesky、くるっぷ）。数えられなかったときは呼ばない */
@@ -204,6 +207,15 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             if (n != before) Log.i("snacchi", "${column.site.id} new=$before->$n")
             if (scheduler.observe(n, column.notifies)) events.newItems(column, n)
             if (n == 0 && column.site.countsOwnUnread) events.allRead(column)
+        }
+    }
+
+    /** いいねした投稿を受け取る。保存がオンで、見えているカラムだけ。1 秒ごとに呼ばれる */
+    fun takeLiked() {
+        if (!column.saveLiked || column.site.saveLikedLabel == null || hiddenSince != null || paused || state.loading) return
+        val w = web ?: return
+        w.evaluateJavascript(Adapter.TAKE_LIKED) { raw ->
+            if (w === web) Adapter.parseLiked(column.site, raw).forEach { events.liked(column, it) }
         }
     }
 

@@ -3,12 +3,14 @@ import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
 import { hookResponses } from "../common/hook-responses";
+import { Likes } from "../common/likes";
 import { lookVisible } from "../common/look-visible";
 import { watchOpened } from "../common/opened";
 import { isWriting, refreshPage } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
+import { likeRule } from "./likes";
 import { HOST, resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -22,6 +24,7 @@ export function install(win: Window & typeof globalThis): void {
   const store = new PostStore();
   const opened = watchOpened(win, postOf);
   const bell = new Bell(win);
+  const likes = new Likes(win, likeRule(win.document, store));
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => false); // 画像の表示はダイアログなので、画面を覆うもので分かる
   // Windows では埋め込みの枠にもアダプタが入る。応答を読むのは、サイト自身のページだけにする
@@ -41,6 +44,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, false),
     columnsMoving,
     drawn: () => drawn(win),
+    takeLiked: () => likes.take(),
   };
 }
 

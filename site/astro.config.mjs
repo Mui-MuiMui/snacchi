@@ -29,6 +29,7 @@ export default defineConfig({
             page("manual/basics", "基本の使い方", "Basics"),
             page("manual/refresh-and-notifications", "自動更新と通知", "Auto-refresh and notifications"),
             page("manual/start-page", "最初に開くページ", "Start page"),
+            page("manual/save-liked", "いいねした投稿の保存", "Save posts you like"),
             page("manual/column-sets", "カラムのセット", "Column sets"),
             page("manual/android-links", "リンクを snacchi で開く（Android）", "Open links in snacchi (Android)"),
             page("manual/open-url", "URL を指定して開く（Windows）", "Open a URL from outside (Windows)"),

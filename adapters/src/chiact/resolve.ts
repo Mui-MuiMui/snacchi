@@ -7,6 +7,8 @@ import type { PostStore } from "./store";
 // - 詳細は /posts/<uuid>。フィードから開くと /home?post=<uuid> のモーダル
 // - 画像は https://cdn.private.chiact.net/posts/<postId>/media/<mediaId>/<種類>/<ハッシュ>?…署名。
 //   種類は thumbnail_timeline_960 や original。署名つきで期限があり、種類を差し替えられない
+// - 一覧の画像は、画面に近いものだけが読み込まれる。すべての画像は、ページが受け取ったデータから読む（store.ts）
+// - 画像を大きく開いた画面は <div role="dialog" data-signed-image-post-uuid="<uuid>">
 // - 画像の上に data-testid="image-save-guard-overlay" の透明画像が重なっている
 // - 本文は article の section の最初の p。一覧では 1 行だけ見せ、「続きを読む」のボタンが付く
 // - アカウント名（ID）は画面に出ていない（表示名だけ）。ページが受け取ったデータから読む（store.ts）。分からなければ "chiact" にする
@@ -46,34 +48,42 @@ function imagesIn(root: Element): HTMLImageElement[] {
   );
 }
 
-function postAt(doc: Document, x: number, y: number): { el: Element; article: HTMLElement | null; uuid: string } | null {
-  const el = doc.elementFromPoint(x, y);
+export const POST = "[data-signed-image-post-uuid]";
+
+function postOf(doc: Document, el: Element | null): { el: Element; article: HTMLElement | null; uuid: string } | null {
   if (!el) return null;
-  const article = el.closest<HTMLElement>("article[data-signed-image-post-uuid]");
+  const article = el.closest<HTMLElement>(POST);
   const uuid = article?.dataset.signedImagePostUuid ?? (el.closest("article") ? null : pagePostUuid(doc.location));
   return uuid && UUID.test(uuid) ? { el, article, uuid } : null;
 }
 
 export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
-  const at = postAt(doc, x, y);
+  const at = postOf(doc, doc.elementFromPoint(x, y));
   return at && (store.caption(at.uuid.toLowerCase()) ?? textOf(at.article?.querySelector("section p")));
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
+  resolveFrom(doc, store, doc.elementFromPoint(x, y));
+
+export function resolveFrom(doc: Document, store: PostStore, target: Element | null): ResolveResult {
   if (!/(^|\.)chiact\.net$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
-  const at = postAt(doc, x, y);
+  const at = postOf(doc, target);
   if (!at) return { ok: false, reason: "no_post" };
   const { el, article, uuid } = at;
 
   const root = article ?? doc.body;
-  const imgs = imagesIn(root);
-  const media: MediaRef[] = [];
+  const shown: MediaRef[] = [];
   let hit: number | null = null;
-  for (const img of imgs) {
-    const ref = mediaOf(img, media.length, store);
-    if (!ref || media.some((m) => m.mediaId === ref.mediaId)) continue;
-    media.push(ref);
+  for (const img of imagesIn(root)) {
+    const ref = mediaOf(img, shown.length, store);
+    if (!ref || shown.some((m) => m.mediaId === ref.mediaId)) continue;
+    shown.push(ref);
   }
+  // 画面の URL のほうが署名が新しいことがあるので、出ている画像はそちらを使う
+  const all = store.images(uuid.toLowerCase());
+  const media = all
+    ? all.map((i, index): MediaRef => ({ kind: "image", index, mediaId: i.mediaId, url: shown.find((m) => m.mediaId === i.mediaId)?.url ?? store.original(i.mediaId) ?? i.url, ext: "avif" }))
+    : shown;
   // 座標の下の画像。保護用の透明画像が上に重なるので、同じ枠の中の画像で探す
   const frame = el.closest("button, [data-testid^='post-image-viewer']");
   const under = frame ? imagesIn(frame)[0] : undefined;

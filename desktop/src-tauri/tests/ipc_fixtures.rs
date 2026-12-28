@@ -26,7 +26,7 @@ fn workspace_command_samples_round_trip() {
     let value = fixture("workspace-commands.json");
     let cmds: Vec<WorkspaceCommand> =
         serde_json::from_value(value.clone()).expect("WorkspaceCommand に変換できない");
-    assert_eq!(cmds.len(), 21);
+    assert_eq!(cmds.len(), 22);
     assert_eq!(serde_json::to_value(&cmds).unwrap(), value);
 }
 

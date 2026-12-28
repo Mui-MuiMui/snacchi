@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import app.snacchi.site.ColumnHost
@@ -56,6 +57,10 @@ internal fun <T> await(result: CompletableFuture<T>, limitMs: Long): T = try {
 /** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
+
+    /** いいねした投稿の保存。1 件ずつ、間をあける。手で頼んだ保存を待たせないように、別のスレッドにする */
+    private val likedWorker = Executors.newSingleThreadExecutor()
+    private var likedFetched = 0L
     private val main = Handler(Looper.getMainLooper())
 
     private companion object {
@@ -64,11 +69,11 @@ class Saver(private val app: Context) {
     }
 
     /** 頼まれている保存がすべて終わってから、メインスレッドで呼ぶ */
-    fun whenDone(then: () -> Unit) = worker.execute { main.post(then) }
+    fun whenDone(then: () -> Unit) = worker.execute { likedWorker.execute { main.post(then) } }
 
-    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings) {
+    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings, liked: Boolean = false) {
         val profile = host.column.profile
-        worker.execute {
+        (if (liked) likedWorker else worker).execute {
             var saved = 0
             var lastName = ""
             val result = try {
@@ -83,7 +88,7 @@ class Saver(private val app: Context) {
                         ),
                     )
                     lastName = path.substringAfterLast('/')
-                    if (store(to, host, profile, post, m, path, toPng)) saved++
+                    if (store(to, host, profile, post, m, path, toPng, liked)) saved++
                 }
                 Notice(summary(media.size, saved, lastName))
             } catch (e: TemplateException) {
@@ -111,10 +116,18 @@ class Saver(private val app: Context) {
         }
     }
 
+    /** いいねした投稿の保存で、前に取りに行ってから決まった間があくまで待つ */
+    private fun waitForTurn(site: SiteId) {
+        val rest = likedFetched + site.likedSaveIntervalMs - SystemClock.elapsedRealtime()
+        if (likedFetched > 0 && rest > 0) Thread.sleep(rest)
+        likedFetched = SystemClock.elapsedRealtime()
+    }
+
     /** 保存したら true、同じ名前がすでにあれば false */
-    private fun store(to: Destination, host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean): Boolean {
+    private fun store(to: Destination, host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean, liked: Boolean): Boolean {
         val video = m.kind == MediaKind.Video
         if (to.exists(path, video)) return false
+        if (liked) waitForTurn(post.site)
 
         // Pommu の CDN は、ブラウザ以外からの取得を断る。カラムのページに取らせる
         val viaPage = post.site == SiteId.Pommu && !video

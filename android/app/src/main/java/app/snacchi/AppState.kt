@@ -467,6 +467,7 @@ class AppState(private val app: Application) : HostEvents {
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
+        hosts.values.forEach { it.takeLiked() }
     }
 
     // ---- ColumnHost から
@@ -486,6 +487,10 @@ class AppState(private val app: Application) : HostEvents {
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }
+    }
+
+    override fun liked(column: Column, post: PostRef) {
+        saver.save(hosts[column.id] ?: return, post, post.media, workspace.settings, liked = true)
     }
 
     private fun unreadable(host: ColumnHost) =

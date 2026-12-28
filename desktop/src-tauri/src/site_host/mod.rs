@@ -430,6 +430,7 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
             }
             let job = move || {
                 cover::reload_overdue();
+                polling::save_liked();
                 if full {
                     tick()
                 } else {
