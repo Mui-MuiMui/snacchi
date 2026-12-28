@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
     /** PC の設定に出ている QR コードを読み取る */
     fun scanSyncCode() = withLocalNetwork {
         scan.launch(
-            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false)
+            // 開いたときの向きのままにする。PC の画面に向けて傾けても回らない
+            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true)
                 .setPrompt(tr("PC の snacchi に表示された QR コードを写してください", "Point the camera at the QR code in snacchi on your PC")),
         )
     }
