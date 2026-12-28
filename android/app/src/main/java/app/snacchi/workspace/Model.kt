@@ -37,19 +37,15 @@ enum class SiteId(
     private val nameEn: String = nameJa,
     /** 検索のページの URL の、言葉の前まで。確かめられないサイトは null */
     val searchPrefix: String? = null,
-    /** 投稿の画面を開く公開の URL の、文の前まで。文を渡せる URL がないサイトは null。Pommu は、開くとサイトに保存された下書きが消えるので使わない */
-    val composePrefix: String? = null,
 ) {
     @SerialName("x")
-    X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com"), 
-        searchPrefix = "https://x.com/search?q=", composePrefix = "https://x.com/intent/tweet?text=",
-    ),
+    X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com"), searchPrefix = "https://x.com/search?q="),
 
     @SerialName("bluesky")
     Bluesky(
         "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social", "video.bsky.app"),
         outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com", "video.cdn.bsky.app"),
-        searchPrefix = "https://bsky.app/search?q=", composePrefix = "https://bsky.app/intent/compose?text=",
+        searchPrefix = "https://bsky.app/search?q=",
     ),
 
     @SerialName("pommu")
@@ -86,16 +82,10 @@ enum class SiteId(
     val label: String get() = tr(nameJa, nameEn)
 
     /** `query` の検索のページ。決まりは Windows 版（`site.rs`）と同じで、`adapters/fixtures/searches.json` で突き合わせる */
-    fun searchUrl(query: String): String? = searchPrefix?.let { withWords(it, query) }
-
-    /** `text` を投稿欄に入れて開くページ */
-    fun composeUrl(text: String): String? = composePrefix?.let { withWords(it, text) }
-
-    /** 投稿の画面を開くためのページか。X は `/intent/tweet` を `/intent/post` に変える */
-    fun isComposePage(url: String): Boolean = composePrefix != null && url.startsWith(composePrefix.substringBefore("/intent/") + "/intent/")
-
-    private fun withWords(prefix: String, words: String): String? =
-        words.trim().ifEmpty { null }?.let { prefix + URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    fun searchUrl(query: String): String? {
+        val words = query.trim().ifEmpty { return null }
+        return searchPrefix?.let { it + URLEncoder.encode(words, "UTF-8").replace("+", "%20") }
+    }
 
     /** このサイトの検索のページか。言葉は問わない */
     fun isSearchPage(url: String): Boolean = searchPrefix != null && url.substringBefore('#').substringBefore('?') == searchPrefix.substringBefore('?')

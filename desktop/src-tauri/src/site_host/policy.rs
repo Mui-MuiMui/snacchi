@@ -114,7 +114,6 @@ pub fn openable(uri: &str) -> Option<Url> {
 pub fn remembered(site: SiteId, url: &str) -> bool {
     match openable(url) {
         Some(_) if site == SiteId::Web => true,
-        Some(_) if site.is_compose_page(url) => false, // 開くたびに、前の文が入ってしまう
         Some(u) => {
             u.scheme() == "https" && classify(site, None, url, Opens::Here) == LinkTarget::InColumn
         }
@@ -176,7 +175,6 @@ mod tests {
             (SiteId::X, "https://example.com/", false),
             (SiteId::X, "http://x.com/home", false),
             (SiteId::X, "about:blank", false),
-            (SiteId::X, "https://x.com/intent/post?text=a", false),
             (SiteId::Chiact, "https://chiact.net/posts/1", true),
             (SiteId::Web, "https://example.com/", true),
             (SiteId::Web, "http://example.com/", true),

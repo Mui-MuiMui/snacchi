@@ -157,12 +157,6 @@ pub(super) unsafe fn on_source_changed(id: &ColumnId, generation: u64, wv: &ICor
             let e = h.entry_mut(id)?;
             e.view().filter(|v| v.generation == generation)?;
             e.page.url = Some(url.clone());
-            // WebView がなかったカラムは、投稿の画面を開くために `column.url` を借りている
-            if e.column.site.is_compose_page(&url) {
-                if let Some(before) = &e.before_open {
-                    e.column.url = before.clone();
-                }
-            }
             Some(e.column.site)
         });
         let Some(site) = site else { return };

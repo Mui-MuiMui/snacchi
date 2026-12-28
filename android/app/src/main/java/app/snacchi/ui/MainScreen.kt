@@ -135,7 +135,6 @@ fun MainScreen(app: AppState) {
         )
     }
     if (app.searchOpen) SearchSheet(app) { app.searchOpen = false }
-    if (app.composeOpen) ComposeSheet(app) { app.composeOpen = false }
     app.pendingImport?.let { picked ->
         val hidden = app.workspace.kept.columns.size
         AlertDialog(
@@ -149,7 +148,7 @@ fun MainScreen(app: AppState) {
             dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
-    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || app.searchOpen || app.composeOpen || menu != null || app.pendingImport != null)
+    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || app.searchOpen || menu != null || app.pendingImport != null)
     if (app.readLaterOpen) ReadLaterScreen(app) { app.readLaterOpen = false }
     if (app.settingsOpen) SettingsScreen(app) { app.settingsOpen = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
@@ -323,7 +322,6 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
             UpdateProgress(app)
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column")) }
             if (app.searchable.isNotEmpty()) IconButton({ app.searchOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Search, tr("まとめて検索", "Search sites")) }
-            if (app.postable.isNotEmpty()) IconButton({ app.composeOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Pen, tr("まとめて入力", "Write a post")) }
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, tr("コピーした URL を開く", "Open copied URL")) }
             IconButton({ app.readLaterOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Bookmark, tr("あとで見る", "Saved for later")) }
             IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, tr("設定", "Settings")) }
