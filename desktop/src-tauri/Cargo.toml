@@ -47,7 +47,7 @@ windows = { version = "0.62", features = [
 ureq = "2"
 sha2 = "0.11"
 base64 = "0.22"
-# 端末どうしの同期（architecture.md §4.9）。ring と tokio は、ureq と Tauri がすでに使っている
+# 端末どうしの同期（architecture.md §4.11）。ring と tokio は、ureq と Tauri がすでに使っている
 ring = "0.17"
 tokio = { version = "1", features = ["io-util", "net", "time"] }
 qrcode = { version = "0.14", default-features = false }

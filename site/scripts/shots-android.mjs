@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|compose|later> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|compose|later|sync> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -235,6 +235,16 @@ const run = {
     const [, , , bottom] = (await find("2026")).box;
     const [l, t, r, b] = (await find(tr("一覧から削除", "from the list"))).box;
     await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
+  },
+  /** 「あとで見る」の同期。PC とつなぐ前の設定の画面 */
+  async sync() {
+    await launchWith({ "workspace.json": workspace() });
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    await tap(tr("設定", "Settings"));
+    const scan = tr("QR コードを読み取る", "Scan QR code");
+    for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
+    await shot("sync", await around(scan, 60, 24));
   },
 };
 async function sitesSheet(name, open, action, side, text) {

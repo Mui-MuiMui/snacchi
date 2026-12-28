@@ -1,4 +1,4 @@
-//! 「あとで見る」の一覧と、削除の記録。追加、削除、ほかの端末の一覧との突き合わせ（architecture.md §4.9）。
+//! 「あとで見る」の一覧と、削除の記録。追加、削除、ほかの端末の一覧との突き合わせ（architecture.md §4.11）。
 //! Android 版の `ReadLater.kt` と同じ決まりで、`adapters/fixtures/sync/merge-cases.json` で突き合わせる。
 
 use std::collections::BTreeSet;

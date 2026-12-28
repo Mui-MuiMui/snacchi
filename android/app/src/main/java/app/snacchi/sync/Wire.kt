@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * PC との通信の形（docs/architecture.md §4.9）。Windows 版の `wire.rs` と同じで、`adapters/fixtures/sync/wire.json` で突き合わせる。
+ * PC との通信の形（docs/architecture.md §4.11）。Windows 版の `wire.rs` と同じで、`adapters/fixtures/sync/wire.json` で突き合わせる。
  * スマホから `hello` を送り、PC が `here` を返す。どちらも、QR コードで渡した鍵を持つ証明が付いている。
  */
 object Wire {

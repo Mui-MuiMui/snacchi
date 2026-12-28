@@ -1,4 +1,4 @@
-//! 端末どうしの通信の形（architecture.md §4.9）。QR コードで渡した鍵を、持っている相手とだけ話す。
+//! 端末どうしの通信の形（architecture.md §4.11）。QR コードで渡した鍵を、持っている相手とだけ話す。
 //!
 //! 1. スマホ → PC：`hello`（乱数と、鍵を持つ証明）。UDP で PC を探すときと、TCP でつないだときの両方で送る
 //! 2. PC → スマホ：`here`（乱数と、鍵を持つ証明）。鍵が合わなければ、何も返さない
@@ -192,7 +192,7 @@ mod tests {
         assert!(answer(&key, &hello[..GREETING - 1], [4; RANDOM]).is_none());
         let (here, _) = answer(&key, &hello, [4; RANDOM]).unwrap();
         assert!(phone::open(&key, &[3; RANDOM], &here).is_some());
-        // 前に録った返事を使い回しても、通らない
+        // 前に記録した返事を使い回しても、通らない
         assert!(phone::open(&key, &[5; RANDOM], &here).is_none());
         assert!(phone::open(&other, &[3; RANDOM], &here).is_none());
     }

@@ -92,6 +92,7 @@ node scripts/shots-android.mjs ja download install update dialog add app
 | `add`、`app` | カラムの追加、メニュー、リンクの設定 |
 | `search`、`compose` | まとめて検索、まとめて入力 |
 | `later` | 「あとで見る」の一覧 |
+| `sync` | 「あとで見る」の同期の設定 |
 
 ## 公開する
 

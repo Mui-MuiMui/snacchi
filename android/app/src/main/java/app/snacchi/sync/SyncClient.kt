@@ -127,7 +127,7 @@ class SyncClient(private val lan: Lan, private val pairing: Pairing) {
             val mine = Wire.random()
             socket.getOutputStream().write(Wire.hello(key, mine))
             val here = ByteArray(Wire.GREETING).also(DataInputStream(socket.getInputStream())::readFully)
-            return Session(socket, Wire.open(key, mine, here) ?: throw IOException("鍵が違う"))
+            return Session(socket, Wire.open(key, mine, here) ?: throw IOException("key"))
         } catch (e: IOException) {
             socket.close()
             throw e

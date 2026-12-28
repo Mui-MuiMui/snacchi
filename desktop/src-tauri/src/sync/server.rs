@@ -1,4 +1,4 @@
-//! スマホからの通信を受ける（architecture.md §4.9）。
+//! スマホからの通信を受ける（architecture.md §4.11）。
 
 use std::io;
 use std::net::{TcpListener, UdpSocket};

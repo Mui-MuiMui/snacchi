@@ -50,7 +50,7 @@ export function SyncSection() {
                 <path d={sync.qr.path} fill="#000" />
               </svg>
               <div>
-                <p>{tr("スマホの snacchi で「設定」→「「あとで見る」の同期」→「QR コードを読み取る」を選んでください。", "In snacchi on your phone, go to Settings → Sync saved posts → Scan QR code.")}</p>
+                <p>{tr("スマホの snacchi で設定を開き、「あとで見る」の同期の「QR コードを読み取る」を押してください。", "In snacchi on your phone, go to Settings → Sync saved posts → Scan QR code.")}</p>
                 <button type="button" className="secondary" onClick={() => showQr(false)}>{tr("閉じる", "Close")}</button>
               </div>
             </div>

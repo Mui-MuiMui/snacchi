@@ -74,6 +74,14 @@ const shots = (tr) => {
       query: "scenario=guide", size: [1240, 470], go: (p) => button(p, "あとで見る", "Saved for later").click(),
       marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-card").first(), p.locator(".later-list .icon-button").first()],
     },
+    sync: {
+      query: "scenario=guide&sync=on", size: [1240, 1300], crop: section("s-sync"),
+      go: async (p) => {
+        await settings(p);
+        await button(p, "スマホをつなぐ", "Connect a phone").click();
+      },
+      marks: (p) => [section("s-sync")(p).locator(".check"), p.locator(".sync-qr svg")],
+    },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {
       query: "scenario=guide&sets=2", size: [1240, 900], go: editSet, crop: section("s-sets"),

@@ -168,10 +168,10 @@ export function createMockBackend(): Backend {
   const extra = Number(params.get("later") ?? 0);
   for (let i = 0; i < extra; i++) later.push({ ...later[i % 4]!, url: `${later[i % 4]!.url}${i}`, saved_at: 1797900000 - i * 3600 });
 
-  // `?sync=on`、`qr`（つなぐところ）、`error`
+  // `?sync=on`、`?sync=error`
   const syncParam = params.get("sync");
   let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null };
-  if (syncParam === "on") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000 }];
+  if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000 }];
   if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
   const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
 
