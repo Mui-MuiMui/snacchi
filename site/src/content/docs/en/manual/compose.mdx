@@ -1,0 +1,55 @@
+---
+title: Write a post
+description: How to write a post once and fill it in on several sites.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+Write your text once, and snacchi gets it ready to post in the columns you choose. snacchi never posts for you. Check the text, then use each site’s own post button.
+
+## Fill in the text
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    1. Select “Write a post” in the sidebar (1 in the screenshot).
+    2. Write your text (2).
+    3. Choose the sites (3). If you have more than one column for a site, choose which one to use.
+    4. Select “Fill in” (4).
+
+    <Shot name="windows-compose" alt="The “Write a post” dialog. 1 is the sidebar button, 2 is the text, 3 is the list of sites and columns, 4 is “Fill in”" />
+  </TabItem>
+  <TabItem label="Android">
+    1. Tap the column’s “…”, then tap “Write a post”. On foldables and tablets, there’s also a button in the sidebar.
+    2. Write your text (1 in the second screenshot).
+    3. Choose the sites (2). If you have more than one column for a site, choose which one to use.
+    4. Tap “Fill in” (3).
+
+    <Phones>
+      <Shot name="android-compose-menu" alt="A column’s menu with “Write a post” highlighted" />
+      <Shot name="android-compose" alt="The “Write a post” screen. 1 is the text, 2 is the list of sites, 3 is “Fill in”" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+You can choose from the columns in the current [set](../column-sets/). Log in from each column first. To add images, use the site’s own page after the text is filled in.
+
+## What happens on each site
+
+| Site | What happens |
+|---|---|
+| X, Bluesky | The site’s post window opens with your text in it |
+| Pommu, Chiact, mixi2 | Your text is copied. Start a new post and paste it |
+
+Pommu, Chiact, and mixi2 have no safe way to fill in the text, so they show “Copy only”. Crepu isn’t supported.
+
+For X and Bluesky, you can see the length and the limit. The count turns red when the text is too long. You can still fill it in and shorten it there. X counts each Japanese character as two.
+
+## If a column has unsent text
+
+On X and Bluesky, snacchi asks before opening the post window. On Pommu, Chiact, and mixi2, the page doesn’t change, so your unsent text stays.
+
+## If you see “Couldn’t fill in the post”
+
+You may be logged out, or the site may have changed. Log in, then open “Write a post” again. Your text stays there until you close the app.
