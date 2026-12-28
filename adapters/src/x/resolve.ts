@@ -35,9 +35,11 @@ function postLinkOf(article: Element): PostId | null {
 }
 
 // 応答を取り込めていないときの代わりに、画面に出ている画像から作る
-function imagesFromDom(article: Element): StoredMedia[] {
+// ownOnly: 引用された投稿（div の role="link" か、入れ子の article）の画像を除く。自分の画像は a の role="link" に入っている
+function imagesFromDom(article: Element, ownOnly: boolean): StoredMedia[] {
   const out: StoredMedia[] = [];
   for (const img of Array.from(article.querySelectorAll<HTMLImageElement>('[data-testid="tweetPhoto"] img'))) {
+    if (ownOnly && img.closest('article, div[role="link"]') !== article) continue;
     const p = photoFromUrl(img.getAttribute("src") ?? "");
     if (p && !out.some((o) => o.kind === "image" && o.mediaId === p.mediaId)) out.push(p);
   }
@@ -64,8 +66,7 @@ function hitIndex(el: Element, article: Element, media: MediaRef[]): number | nu
   return media.find((m) => m.kind === "image" && m.mediaId === id)?.index ?? null;
 }
 
-function postAt(doc: Document, store: PostStore, x: number, y: number): { el: Element; article: Element; link: PostId } | null {
-  const el = doc.elementFromPoint(x, y);
+function postOf(store: PostStore, el: Element | null): { el: Element; article: Element; link: PostId } | null {
   let article = el?.closest("article");
   for (let outer = article; outer; outer = outer.parentElement?.closest("article")) article = outer;
   const link = article ? postLinkOf(article) : null;
@@ -81,26 +82,37 @@ function shownText(article: Element): string | null {
 }
 
 export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
-  const at = postAt(doc, store, x, y);
+  const at = postOf(store, doc.elementFromPoint(x, y));
   if (!at) return null;
   // 長い投稿は、一覧では途中までしか画面に出ない。応答には全文がある
   return store.text(at.link.postId) ?? shownText(at.article);
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
+  resolveFrom(doc, store, doc.elementFromPoint(x, y));
+
+export function resolveFrom(doc: Document, store: PostStore, target: Element | null, ownOnly = false): ResolveResult {
   if (!/(^|\.)x\.com$/.test(doc.location.hostname)) return { ok: false, reason: "unsupported_page" };
-  const at = postAt(doc, store, x, y);
+  const at = postOf(store, target);
   if (!at) return { ok: false, reason: "no_post" };
   const { el, article, link } = at;
 
   // 動画の URL を取れていなくても、投稿の URL と本文は使えるので返す
-  const media = toMediaRefs(store.get(link.postId) ?? imagesFromDom(article));
-  const post: PostRef = {
-    site: "x",
-    postId: link.postId,
-    account: link.account,
-    url: `https://x.com/${link.account}/status/${link.postId}`,
-    media,
-  };
-  return { ok: true, post, hit: hitIndex(el, article, media) };
+  const post = postRef(link, store.get(link.postId) ?? imagesFromDom(article, ownOnly));
+  return { ok: true, post, hit: hitIndex(el, article, post.media) };
+}
+
+const postRef = (link: PostId, media: StoredMedia[]): PostRef => ({
+  site: "x",
+  postId: link.postId,
+  account: link.account,
+  url: `https://x.com/${link.account}/status/${link.postId}`,
+  media: toMediaRefs(media),
+});
+
+// 画像や動画を大きく開いた画面のいいねは、article の外にある。どの投稿かは URL で決まる
+export function resolveViewer(doc: Document, store: PostStore): ResolveResult {
+  const link = parseStatusHref(doc.location.href);
+  const media = link && store.get(link.postId);
+  return link && media ? { ok: true, post: postRef(link, media), hit: null } : { ok: false, reason: "data_missing" };
 }

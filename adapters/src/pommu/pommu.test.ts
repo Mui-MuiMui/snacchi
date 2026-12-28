@@ -6,6 +6,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { install } from "./index";
+import { likeRule } from "./likes";
 import { resolveAt, textAt } from "./resolve";
 import { PostStore, reviveNuxtData } from "./store";
 import { Timeline } from "./timeline";
@@ -217,5 +218,23 @@ describe("hookNetwork", () => {
     const r = await win.fetch("/api/pommu/posts?ageCategory=1&limit=30&type=public");
     expect(await r.text()).toContain(PID);
     await vi.waitFor(() => expect(store.get(PID)?.images).toHaveLength(1));
+  });
+});
+
+describe("いいね", () => {
+  const like = (state: string) => `<button data-testid="like-button"><svg data-testid="like-icon-${state}"></svg></button>`;
+
+  it("アイコンが active なら付いていて、投稿の画像が分かる", () => {
+    const store = new PostStore();
+    const rule = likeRule(document, store, () => store.ingest(listBody(entry(PID, 1000001, "2026-01-01 10:00:00", [IMG1, IMG2]))));
+    document.body.innerHTML = item(1000001, "2026-01-01 10:00:00", grid(PID, [IMG1]) + like("inactive"));
+    let target: Element | null = null;
+    window.addEventListener("click", (e) => (target = rule.target(e)), { capture: true, once: true });
+    q("[data-testid=like-button] svg")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(target).toBe(q("[data-testid=like-button]"));
+    expect(rule.isLiked(target!)).toBe(false);
+    expect(rule.post(target!)).toMatchObject({ ok: true, post: { postId: PID, media: [{ mediaId: IMG1 }, { mediaId: IMG2 }] } });
+    target!.innerHTML = `<svg data-testid="like-icon-active"></svg>`;
+    expect(rule.isLiked(target!)).toBe(true);
   });
 });

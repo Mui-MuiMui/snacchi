@@ -45,9 +45,11 @@ export function textAt(doc: Document, x: number, y: number): string | null {
   return container ? textOf(own(container, '[data-testid="post-text-content"]')[0]) : null;
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
+  resolveFrom(doc, store, doc.elementFromPoint(x, y));
+
+export function resolveFrom(doc: Document, store: PostStore, el: Element | null): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
-  const el = doc.elementFromPoint(x, y);
   const container = el?.closest(CONTAINER);
   if (!el || !container) return { ok: false, reason: "no_post" };
 

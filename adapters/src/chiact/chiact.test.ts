@@ -4,6 +4,7 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
+import { likeRule } from "./likes";
 import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -167,5 +168,67 @@ describe("install", () => {
     document.body.addEventListener("contextmenu", () => (reached = true));
     document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(reached).toBe(false);
+  });
+});
+
+describe("リアクション（いいね）", () => {
+  const other = "0c597d33-e9db-4d79-9dd4-9053a04d772d";
+  const stamp = (id: number, on = false) => `<button data-stamp-id="${id}" aria-pressed="${on}"><span>${id}</span></button>`;
+  const more = `<button id="more"><span>＋</span></button>`;
+  const posts = (...ids: number[]) =>
+    JSON.stringify({ data: [{ uuid: UUID, user: { user_name: "sample_01" }, medias: ids.map((id) => ({ media_type: "image", url: cdn(10, id, "thumbnail_timeline_960") })) }] });
+
+  function setup() {
+    const store = new PostStore();
+    store.ingest(posts(20, 21, 22));
+    const rule = likeRule(document, store, () => {});
+    const click = (selector: string): Element | null => {
+      let target: Element | null = null;
+      window.addEventListener("click", (e) => (target = rule.target(e)), { capture: true, once: true });
+      document.querySelector(selector)!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return target;
+    };
+    const mediaOf = (target: Element) => {
+      const r = rule.post(target);
+      return r.ok && r.post.postId === UUID ? r.post.media.map((m) => m.mediaId) : null;
+    };
+    return { rule, click, mediaOf };
+  }
+
+  it("一覧：まだ読み込まれていない画像も含めて、投稿のすべての画像が分かる", () => {
+    const { rule, click, mediaOf } = setup();
+    document.body.innerHTML = article(UUID, imgBtn(10, 20) + stamp(1) + more);
+    const target = click("[data-stamp-id] span")!;
+    expect(rule.isLiked(target)).toBe(false);
+    expect(mediaOf(target)).toEqual(["20", "21", "22"]);
+    document.querySelector("[data-stamp-id]")!.setAttribute("aria-pressed", "true");
+    expect(rule.isLiked(target)).toBe(true);
+  });
+
+  it("「＋」から選んだリアクションは、投稿の列に加わったら付いたとみなす。ほかのボタンは数えない", () => {
+    const { rule, click } = setup();
+    document.body.innerHTML = article(UUID, imgBtn(10, 20) + stamp(1) + more);
+    expect(click('[aria-label="画像を表示"]')).toBeNull();
+    const target = click("#more span")!;
+    document.getElementById("more")!.insertAdjacentHTML("beforebegin", stamp(2, true));
+    expect(rule.isLiked(target)).toBe(true);
+  });
+
+  it("大きく開いた画面と投稿のページでも、後ろの一覧のほかの投稿は混ざらない", () => {
+    const { click, mediaOf } = setup();
+    window.history.pushState({}, "", `/home?post=${UUID}`);
+    const viewer = `<div role="dialog" data-signed-image-post-uuid="${UUID}">${imgBtn(10, 20, "original")}${stamp(1)}</div>`;
+    document.body.innerHTML = article(other, imgBtn(99, 98) + stamp(1, true)) + viewer;
+    expect(mediaOf(click("[role=dialog] [data-stamp-id]")!)).toEqual(["20", "21", "22"]);
+    window.history.pushState({}, "", `/posts/${UUID}`);
+    document.body.innerHTML = `<main>${imgBtn(10, 20)}${stamp(1)}</main>`;
+    expect(mediaOf(click("[data-stamp-id]")!)).toEqual(["20", "21", "22"]);
+  });
+
+  it("画面に出ている画像は、署名の新しい画面の URL を使う", () => {
+    const { rule } = setup();
+    document.body.innerHTML = article(UUID, imgBtn(10, 21, "original"));
+    const r = rule.post(document.querySelector("article")!);
+    expect(r.ok && r.post.media.map((m) => m.url.includes("/original/"))).toEqual([false, true, false]);
   });
 });

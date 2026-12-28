@@ -4,6 +4,7 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
+import { likeRule } from "./likes";
 import { resolveAt, textAt } from "./resolve";
 import { PostStore } from "./store";
 
@@ -190,5 +191,25 @@ describe("install", () => {
     expect(a.refresh()).toBe("reload");
     window.history.pushState({}, "", "/profile/sample.example.com/post/a");
     expect(a.refresh()).toBe("busy");
+  });
+});
+
+describe("いいね", () => {
+  // 輪郭だけのハートと、塗りつぶしのハート（どちらも頭と終わりだけ）
+  const outline = "M16.734 5.091c-1.238-.276Zm4.777 1.812c1.604 4-.494 9.69Z";
+  const filled = "M12.489 21.372c8.528-4.78 10.626-10.47 9.022-14.47Z";
+  const like = (d: string) => `<button data-testid="likeBtn" aria-pressed="true"><div><svg><path id="heart" d="${d}"></path></svg></div></button>`;
+
+  it("塗りつぶしのハートなら付いていて、投稿のメディアが分かる", () => {
+    const rule = likeRule(document, store(view("a", images(blob("bafya"), blob("bafyb")))));
+    document.body.innerHTML = item("a", quote(thumb("bafyq", OTHER)) + like(outline));
+    let target: Element | null = null;
+    window.addEventListener("click", (e) => (target = rule.target(e)), { capture: true, once: true });
+    document.getElementById("heart")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(target).toBe(document.querySelector("button[data-testid=likeBtn]"));
+    expect(rule.isLiked(target!)).toBe(false);
+    expect(rule.post(target!)).toMatchObject({ ok: true, post: { postId: "a", media: [{ mediaId: "bafya" }, { mediaId: "bafyb" }] } });
+    document.getElementById("heart")!.setAttribute("d", filled);
+    expect(rule.isLiked(target!)).toBe(true);
   });
 });
