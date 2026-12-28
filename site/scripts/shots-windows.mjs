@@ -55,8 +55,8 @@ const shots = (tr) => {
       marks: (p) => [menu(p), p.locator(".menu-check").nth(1)],
     },
     "read-later": {
-      query: "scenario=guide", size: [850, 440], go: (p) => button(p, "あとで見る", "Saved for later").click(),
-      marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-list .column-choice").first(), p.locator(".later-list .icon-button").first()],
+      query: "scenario=guide", size: [1240, 470], go: (p) => button(p, "あとで見る", "Saved for later").click(),
+      marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-card").first(), p.locator(".later-list .icon-button").first()],
     },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {

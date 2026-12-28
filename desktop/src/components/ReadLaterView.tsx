@@ -42,14 +42,13 @@ export function ReadLaterView({ posts, onOpen, onRemove, onClose }: Props) {
           const name = p.account ? `@${p.account}` : displayUrl(p.url);
           return (
             <li key={p.url}>
-              <button type="button" className="column-choice" onClick={() => onOpen(p.url)}>
-                <SiteMark site={p.site} size={28} />
-                <span className="column-choice-text">
-                  <span>{name}</span>
+              <button type="button" className="later-card" onClick={() => onOpen(p.url)}>
+                <span className="later-body">
+                  <span className="later-name"><SiteMark site={p.site} size={22} /><span>{name}</span></span>
                   {(p.text || p.account) && <small data-text={!!p.text}>{p.text ?? displayUrl(p.url)}</small>}
+                  <span className="hint">{date.format(p.saved_at * 1000)}</span>
                 </span>
-                <span className="hint">{date.format(p.saved_at * 1000)}</span>
-                {p.thumb && <img className="later-thumb" src={thumbUrl(p.thumb)} alt="" loading="lazy" />}
+                {p.thumb && <img src={thumbUrl(p.thumb)} alt="" loading="lazy" />}
               </button>
               <button type="button" className="icon-button" onClick={() => onRemove(p.url)} aria-label={tr(`${name} を一覧から削除`, `Remove ${name} from the list`)} title={tr("一覧から削除", "Remove from list")}><IconClose /></button>
             </li>
