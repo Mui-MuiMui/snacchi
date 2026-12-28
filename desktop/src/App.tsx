@@ -15,7 +15,8 @@ import { EmptyState } from "./components/EmptyState";
 import { ReuseColumnsDialog } from "./components/ReuseColumnsDialog";
 import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
-import { Sidebar } from "./components/Sidebar";
+import { ReadLaterView } from "./components/ReadLaterView";
+import { Sidebar, type Pane } from "./components/Sidebar";
 import { reusable } from "./columnView";
 import { getBackend } from "./ipc";
 import { plural, tr } from "./lang";
@@ -35,11 +36,12 @@ function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): s
 
 export function App() {
   const shell = useShell();
-  const { workspace, statuses, update, apply, nextWorkspace } = shell;
+  const { workspace, statuses, update, readLater, apply, nextWorkspace } = shell;
   const [dialog, setDialog] = useState<Dialog>(null);
   /** 閉じた、更新の確かめと失敗の知らせ。次の状態が届いたら、また出す */
   const [closedUpdate, setClosedUpdate] = useState<UpdateState | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pane, setPane] = useState<Pane>(null);
+  const togglePane = (p: Pane) => setPane((now) => (now === p ? null : p));
   const scroller = useRef<HTMLElement | null>(null);
   // 2 つの画面を行き来する間に、サイトのページが一瞬出ないようにする
   useOverlay(dialog?.kind === "add" || dialog?.kind === "reuse");
@@ -66,7 +68,7 @@ export function App() {
   useEffect(() => applyTheme(theme), [theme]);
 
   const current = workspace?.current_set;
-  const columnsShown = !settingsOpen && !!workspace?.columns.some((c) => c.set === current);
+  const columnsShown = pane === null && !!workspace?.columns.some((c) => c.set === current);
   /** 別のセットを見ている間の、横スクロールの位置 */
   const scrolled = useRef<Record<string, number>>({});
   const switchSet = useCallback((id: string) => {
@@ -85,7 +87,7 @@ export function App() {
   /** 見せるカラム。別のセットにあれば切り替え、描かれてからスクロールする */
   const [target, setTarget] = useState<string | null>(null);
   const jump = useCallback((id: string) => {
-    setSettingsOpen(false);
+    setPane(null);
     setTarget(id);
   }, []);
   const targetSet = target === null ? undefined : workspace?.columns.find((c) => c.id === target)?.set;
@@ -109,6 +111,7 @@ export function App() {
   /** 起動のときに渡された URL が、まだあるかもしれない */
   const [launched, setLaunched] = useState(false);
   const openCopied = async () => openFound(await (await getBackend()).openCopiedUrl());
+  const openLater = async (url: string) => openFound(await (await getBackend()).openReadLater(url));
   const choose = useCallback((column: string, url: string) => {
     setDialog(null);
     void getBackend().then((b) => b.openUrl(column, url));
@@ -117,7 +120,7 @@ export function App() {
   const importFile = useCallback(async (file: SettingsFile) => {
     setDialog(null);
     await apply({ type: "import", file });
-    setSettingsOpen(false);
+    setPane(null);
   }, [apply]);
   const pickImport = async () => {
     const picked = await (await getBackend()).pickSettingsFile();
@@ -160,7 +163,7 @@ export function App() {
       case "next_column": return step(1);
       case "previous_column": return step(-1);
       case "reload":
-        if (!active || settingsOpen) return;
+        if (!active || pane !== null) return;
         jump(active); // 画面の外なら、何を再読み込みしたか分かるように見せる
         void getBackend().then((b) => b.reloadColumn(active));
         return;
@@ -175,14 +178,14 @@ export function App() {
         if (!set || set === current) return;
         const to = activeIn(set);
         if (to) return goTo(to);
-        setSettingsOpen(false);
+        setPane(null);
         focusShell();
         return switchSet(set);
       }
       case "settings":
-        if (settingsOpen && active) return goTo(active);
+        if (pane === "settings" && active) return goTo(active);
         focusShell();
-        return setSettingsOpen(!settingsOpen);
+        return togglePane("settings");
     }
   };
   const handlers = useRef({ onShortcut, activate, goTo });
@@ -250,22 +253,24 @@ export function App() {
         columns={columns}
         profiles={workspace.profiles}
         statuses={statuses}
-        settingsOpen={settingsOpen}
+        pane={pane}
         update={update}
         onJump={(id) => { activate(id); jump(id); }}
         onAdd={() => setDialog({ kind: "add" })}
         onOpenCopied={() => void openCopied()}
-        onSettings={() => setSettingsOpen((o) => !o)}
+        onReadLater={() => togglePane("read_later")}
+        onSettings={() => togglePane("settings")}
       />
       <div className="main">
-        {!settingsOpen && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
-        {settingsOpen && <SettingsView workspace={workspace} statuses={statuses} update={update} onAddTo={(set) => (reuse(set) ?? (() => setDialog({ kind: "add", set })))()} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setSettingsOpen(false)} />}
-        <Columns shell={shell} columns={columns} scroller={scroller} visible={!settingsOpen && columns.length > 0} active={active} onActivate={activate} />
-        {!settingsOpen && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} onReuse={reuse()} />}
-        {(settingsOpen || columns.length === 0) && shell.globalNotice && (
+        {pane === null && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
+        {pane === "settings" && <SettingsView workspace={workspace} statuses={statuses} update={update} onAddTo={(set) => (reuse(set) ?? (() => setDialog({ kind: "add", set })))()} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setPane(null)} />}
+        {pane === "read_later" && <ReadLaterView posts={readLater} onOpen={(url) => void openLater(url)} onRemove={(url) => void getBackend().then((b) => b.removeReadLater(url))} onClose={() => setPane(null)} />}
+        <Columns shell={shell} columns={columns} scroller={scroller} visible={pane === null && columns.length > 0} active={active} onActivate={activate} />
+        {pane === null && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} onReuse={reuse()} />}
+        {(pane !== null || columns.length === 0) && shell.globalNotice && (
           <footer className="bottom-bar"><span className="bottom-text" role="status">{shell.globalNotice}</span></footer>
         )}
-        {!settingsOpen && columns.length > 0 && (
+        {pane === null && columns.length > 0 && (
           <BottomBar scroller={scroller} columnCount={columns.length} suspendedCount={suspended} notice={shell.globalNotice} />
         )}
       </div>

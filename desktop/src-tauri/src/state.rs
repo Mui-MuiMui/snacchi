@@ -120,8 +120,8 @@ impl Inner {
     }
 }
 
-/// 壊れた設定ファイルを `workspace.json.broken` などへ移す（上書きして中身を失わないため）
-fn set_aside(path: &Path) -> Option<PathBuf> {
+/// 壊れたファイルを `workspace.json.broken` などへ移す（上書きして中身を失わないため）
+pub(crate) fn set_aside(path: &Path) -> Option<PathBuf> {
     for n in 0..100 {
         let mut name = path.as_os_str().to_owned();
         name.push(if n == 0 {

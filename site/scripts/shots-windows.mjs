@@ -36,7 +36,7 @@ const shots = (tr) => {
     },
     main: {
       query: "scenario=guide", size: [850, 520],
-      marks: (p) => [button(p, "カラムを追加", "Add column"), button(p, "コピーした URL を開く", "Open copied URL"), button(p, "設定", "Settings"), menu(p)],
+      marks: (p) => [button(p, "カラムを追加", "Add column"), button(p, "コピーした URL を開く", "Open copied URL"), button(p, "あとで見る", "Saved for later"), button(p, "設定", "Settings"), menu(p)],
     },
     "column-menu": {
       query: "scenario=guide&sets=2", size: [1240, 520], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
@@ -53,6 +53,10 @@ const shots = (tr) => {
         await p.locator(".menu-check input").nth(1).check();
       },
       marks: (p) => [menu(p), p.locator(".menu-check").nth(1)],
+    },
+    "read-later": {
+      query: "scenario=guide", size: [850, 440], go: (p) => button(p, "あとで見る", "Saved for later").click(),
+      marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-list .column-choice").first(), p.locator(".later-list .icon-button").first()],
     },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {

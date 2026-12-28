@@ -3,6 +3,7 @@ import "./mock.css";
 import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { LaterPost } from "../bindings/LaterPost";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
@@ -148,6 +149,13 @@ export function createMockBackend(): Backend {
     }
   }
 
+  let later: LaterPost[] = [
+    { site: "x", url: "https://x.com/sample/status/100", account: "sample", saved_at: 1798340000 },
+    { site: "bluesky", url: "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", account: "sample.example.com", saved_at: 1798250000 },
+    { site: "pommu", url: "https://ch.dlsite.com/pommu/posts/abc", account: "sample_art", saved_at: 1798160000 },
+    { site: "crepu", url: "https://crepu.net/post/100", account: null, saved_at: 1798000000 },
+  ];
+
   return {
     getWorkspace: async () => {
       // 状態と知らせの見本は、画面が描かれたあとに流し込む
@@ -192,6 +200,16 @@ export function createMockBackend(): Backend {
     },
     takeLaunchUrl: async () => null,
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    getReadLater: async () => later,
+    openReadLater: async (url) => {
+      const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));
+      if (mine) emit("focus_column", mine.id);
+      return { type: mine ? "opening" : "none" };
+    },
+    removeReadLater: async (url) => {
+      later = later.filter((p) => p.url !== url);
+      emit("read_later", later);
+    },
     // 読み取りの本物は `web_address.rs`
     parseWebAddress: async (text) => {
       if (text.includes("x.com")) return { type: "supported", site: "x", url: "https://x.com/sample" };

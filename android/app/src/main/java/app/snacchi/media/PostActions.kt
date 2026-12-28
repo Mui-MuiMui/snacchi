@@ -9,6 +9,7 @@ sealed interface PostAction {
     val label: String
 
     data class CopyUrl(val url: String) : PostAction { override val label = tr("URL をコピー", "Copy URL") }
+    data object ReadLater : PostAction { override val label get() = tr("あとで見る", "Save for later") }
     data class CopyText(val text: String) : PostAction { override val label = tr("本文をコピー", "Copy text") }
     data class SelectText(val text: String) : PostAction { override val label = tr("本文を選択してコピー", "Select text to copy") }
     data class Save(override val label: String, val media: List<MediaRef>) : PostAction
@@ -21,7 +22,10 @@ sealed interface PostAction {
 fun actionsFor(post: PostRef, hit: Int?, text: String?): List<PostAction> = buildList {
     val images = post.media.filter { it.kind == MediaKind.Image }
     val videos = post.media.filter { it.kind == MediaKind.Video }
-    if (post.url != null) add(PostAction.CopyUrl(post.url))
+    if (post.url != null) {
+        add(PostAction.CopyUrl(post.url))
+        add(PostAction.ReadLater)
+    }
     if (text != null) {
         add(PostAction.CopyText(text))
         add(PostAction.SelectText(text))

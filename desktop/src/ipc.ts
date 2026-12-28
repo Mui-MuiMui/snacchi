@@ -4,6 +4,7 @@ import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
 import type { Lang } from "./bindings/Lang";
+import type { LaterPost } from "./bindings/LaterPost";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
@@ -19,6 +20,8 @@ export type ShellEvents = {
   workspace_changed: Workspace;
   column_status: ColumnStatus;
   notice: Notice;
+  /** 変わったあとの「あとで見る」の一覧 */
+  read_later: LaterPost[];
   /** `snacchi.exe <URL>` で URL を渡された。`takeLaunchUrl` で取りに行く */
   launch_url: null;
   focus_column: ColumnId;
@@ -54,6 +57,11 @@ export interface Backend {
   takeLaunchUrl(): Promise<CopiedUrl | null>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
+  /** 「あとで見る」の一覧。新しい順 */
+  getReadLater(): Promise<LaterPost[]>;
+  /** 一覧の投稿を、そのサイトのカラムで開く */
+  openReadLater(url: string): Promise<CopiedUrl>;
+  removeReadLater(url: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
   parseWebAddress(text: string): Promise<WebAddress>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
@@ -94,6 +102,9 @@ async function tauriBackend(): Promise<Backend> {
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
+    getReadLater: () => invoke<LaterPost[]>("get_read_later"),
+    openReadLater: (url) => invoke<CopiedUrl>("open_read_later", { url }),
+    removeReadLater: (url) => invoke("remove_read_later", { url }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),

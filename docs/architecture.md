@@ -256,6 +256,7 @@ src/
 │   └─ exe.rs         … exe の置き換えと、失敗したときの戻し方
 ├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
 ├─ adapter_bridge.rs  … アダプタの呼び出しと検査
+├─ read_later.rs      … 「あとで見る」の一覧（§4.7）
 ├─ media/
 │   ├─ filename.rs    … ファイル名の組み立て
 │   └─ download.rs    … ダウンロード
@@ -422,6 +423,8 @@ impl Workspace {
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
 | UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。複数あれば `choose` を返し、UI が選んだカラムを `open_url(column, url)` に渡す。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
 | UI → Rust | `parse_web_address(text)` | カラムの追加で入れた URL を読み取る（対応サイトの外、対応サイト、開けない） |
+| UI → Rust | `get_read_later()`、`open_read_later(url)`、`remove_read_later(url)` | 「あとで見る」の一覧を取る、開く（`open_copied_url` と同じ流れ）、削除する |
+| Rust → UI | `read_later` | 「あとで見る」の一覧が変わった |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
@@ -495,8 +498,8 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
 
 1. WebView2 の `ContextMenuRequested` で座標を受け取る。メニューの表示を待たせるため、イベントの延期（deferral）を取る
 2. `adapter_bridge` が `resolveAt(x, y)` を呼んで検査する。座標は `Location`（DIP）を `ZoomFactor` で割って CSS ピクセルにする。表示倍率（rasterization scale）では割らない。割ると倍率 150% で数十 px ずれる
-3. 成功したら、標準メニューの先頭に「URL をコピー」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
-4. 選ばれたら、コピーはクリップボード、保存は `media::download` へ
+3. 成功したら、標準メニューの先頭に「URL をコピー」「あとで見る」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
+4. 選ばれたら、コピーはクリップボード、「あとで見る」は `ReadLater`、保存は `media::download` へ
 
 ### 4.6 保存（`media/`）
 
@@ -550,6 +553,7 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
 - 更新を後回しにした版は、設定とは別の `update-later.txt`（`x.y.z` だけ。Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。0.2.0 までの版は、`workspace.json` に知らない項目があると設定を読めない
+- 「あとで見る」の一覧は `read-later.json`（Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。古い版が設定を読めなくなるのを避けるためと、設定の書き出しに入れないため。項目はファイルの中身のまま持ち、この版で読めないサイトのものと知らない項目も書き戻す（`read_later.rs`、`ReadLater.kt`。`adapters/fixtures/read-later.json` で突き合わせる）。読めないファイルは `.broken` へ移す
 - 設定はほかの端末と同期しない。ほかの端末へは、書き出したファイルで移す（§4.2）。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
 ### 4.8 アプリの更新（`update/`）

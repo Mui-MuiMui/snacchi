@@ -1,0 +1,55 @@
+---
+title: Save for later
+description: How to add posts to a list and come back to them later.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+Save posts for later and find them all in one list, whichever site they’re from.
+
+## Add a post
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    Right-click a post and choose “snacchi: Save for later”.
+  </TabItem>
+  <TabItem label="Android">
+    Touch and hold a post, then tap “Save for later”.
+  </TabItem>
+</Tabs>
+
+On Crepu, “Save for later” may be missing from the menu if snacchi can’t read the post’s URL in the timeline. If so, open the post’s own page and add it from there.
+
+## Open a saved post
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    1. Select “Saved for later” in the sidebar (1 in the screenshot).
+    2. Select a post (2). It opens in that site’s column.
+
+    To remove a post from the list, select “×” (3).
+
+    <Shot name="windows-read-later" alt="The “Saved for later” list. 1 is the sidebar button, 2 is a post, 3 is the button that removes it" />
+  </TabItem>
+  <TabItem label="Android">
+    1. Tap the column’s “…”, then tap “Saved for later”. On foldables and tablets, there’s also a button in the sidebar.
+    2. Tap a post (1 in the second screenshot). It opens in that site’s column.
+
+    To remove a post from the list, tap “×” (2).
+
+    <Phones>
+      <Shot name="android-read-later-menu" alt="A column’s menu with “Saved for later” highlighted" />
+      <Shot name="android-read-later" alt="The “Saved for later” list. 1 is a post, 2 is the button that removes it" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+The newest additions are at the top. If you have more than one column for the site, snacchi asks which one to use. Posts stay in the list after you open them, until you remove them.
+
+## What is saved
+
+- The post’s URL, the account name, and when you added it. On Crepu, the account name isn’t saved
+- The text and images aren’t saved. If the original post is deleted, you can’t view it anymore
+- The list stays on your PC or phone. It isn’t included when you [export your settings](../settings/#move-your-columns-and-settings)

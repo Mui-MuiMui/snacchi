@@ -1,0 +1,55 @@
+---
+title: あとで見る
+description: 投稿を一覧に追加して、あとでまとめて見返す方法。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+気になった投稿を「あとで見る」に追加すると、どの SNS の投稿も 1 つの一覧で見返せます。
+
+## 追加
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    投稿を右クリックし、「snacchi: あとで見る」を選びます。
+  </TabItem>
+  <TabItem label="Android">
+    投稿を長押しし、「あとで見る」を選びます。
+  </TabItem>
+</Tabs>
+
+くるっぷでは、タイムラインで投稿の URL を読み取れないと、メニューに「あとで見る」が表示されないことがあります。その場合は、投稿のページを開いてから追加します。
+
+## 閲覧と削除
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    1. サイドバーの「あとで見る」を押します（図の 1）。
+    2. 投稿を選びます（図の 2）。その SNS のカラムで開きます。
+
+    一覧から削除するときは、右の「×」を押します（図の 3）。
+
+    <Shot name="windows-read-later" alt="「あとで見る」の一覧。1 はサイドバーのボタン、2 は投稿、3 は一覧から削除するボタン" />
+  </TabItem>
+  <TabItem label="Android">
+    1. カラムの「…」を押し、「あとで見る」を押します。折りたたみ端末やタブレットでは、サイドバーにもボタンがあります。
+    2. 投稿を選びます（右の図の 1）。その SNS のカラムで開きます。
+
+    一覧から削除するときは、「×」を押します（右の図の 2）。
+
+    <Phones>
+      <Shot name="android-read-later-menu" alt="カラムのメニュー。「あとで見る」が囲まれている" />
+      <Shot name="android-read-later" alt="「あとで見る」の一覧。1 は投稿、2 は一覧から削除するボタン" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+新しく追加したものが上に並びます。同じ SNS のカラムが複数ある場合は、開くカラムを選ぶ画面が表示されます。開いた投稿は、削除するまで一覧に残ります。
+
+## 保存されるもの
+
+- 保存されるのは、投稿の URL、アカウント名、追加した日時です。くるっぷでは、アカウント名は保存されません
+- 投稿の本文と画像は保存されません。元の投稿が削除されると、見られなくなります
+- 一覧は、使っている PC かスマホの中だけに保存されます。[設定ファイルの書き出し](../settings/#カラムと設定の移行)には含まれません

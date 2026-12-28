@@ -21,6 +21,8 @@ pub mod event {
     pub const SCROLL_COLUMNS: &str = "scroll_columns";
     /// 起動中に `snacchi.exe <URL>` で URL を渡された。`take_launch_url` で取りに来てもらう
     pub const LAUNCH_URL: &str = "launch_url";
+    /// 中身は、変わったあとの「あとで見る」の一覧
+    pub const READ_LATER: &str = "read_later";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
     pub const UPDATE: &str = "update";
