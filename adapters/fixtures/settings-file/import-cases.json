@@ -23,7 +23,8 @@
           "width_px": 380,
           "zoom_percent": 100,
           "auto_refresh_secs": 60,
-          "notify": true
+          "notify": true,
+          "save_liked": true
         },
         {
           "profile": "p1",
@@ -57,7 +58,8 @@
           "width_px": 380,
           "zoom_percent": 100,
           "auto_refresh_secs": 60,
-          "notify": true
+          "notify": true,
+          "save_liked": true
         },
         {
           "id": "c5",

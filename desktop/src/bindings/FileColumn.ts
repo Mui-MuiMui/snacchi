@@ -15,6 +15,10 @@ home?: string,
  */
 start_url?: string, width_px: number, zoom_percent: number, auto_refresh_secs: number | null, notify: boolean, 
 /**
+ * オンのときだけ書き出す
+ */
+save_liked?: boolean, 
+/**
  * セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる
  */
 set?: SetId, };

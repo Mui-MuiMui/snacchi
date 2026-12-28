@@ -3,8 +3,9 @@
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::HSTRING;
 
-use crate::adapter_bridge::{parse_status, STATUS_SCRIPT};
+use crate::adapter_bridge::{parse_liked, parse_status, STATUS_SCRIPT, TAKE_LIKED_SCRIPT};
 use crate::lifecycle::Lifecycle;
+use crate::media::{self, SaveRequest, SaveSelection};
 use crate::scheduler::{self, Refreshed};
 use crate::workspace::ColumnId;
 
@@ -197,6 +198,43 @@ pub(super) fn recheck_badges() {
     });
     for (id, generation, wv) in shown {
         check_new_items(&id, generation, &wv);
+    }
+}
+
+/// いいねした投稿の保存がオンのカラムから、いいねした投稿を受け取って保存する
+pub(super) fn save_liked() {
+    let watched: Vec<_> = with(|h| {
+        h.entries
+            .iter()
+            .filter(|e| e.column.save_liked && e.column.site.saves_liked())
+            .filter(|e| e.on_screen && !e.suspended && !e.page.loading)
+            .filter_map(|e| {
+                e.view()
+                    .map(|v| (e.column.id.clone(), e.column.site, v.wv.clone()))
+            })
+            .collect()
+    });
+    for (column, site, wv) in watched {
+        unsafe {
+            let _ = wv.ExecuteScript(
+                &HSTRING::from(TAKE_LIKED_SCRIPT),
+                &ExecuteScriptCompletedHandler::create(Box::new(move |err, result: String| {
+                    let json = serde_json::from_str::<String>(&result).unwrap_or_default();
+                    let Some(app) = super::app().filter(|_| err.is_ok()) else {
+                        return Ok(());
+                    };
+                    for post in parse_liked(site, &json) {
+                        let req = SaveRequest {
+                            column: column.clone(),
+                            post,
+                            selection: SaveSelection::Liked,
+                        };
+                        media::request_save(&app, req);
+                    }
+                    Ok(())
+                })),
+            );
+        }
     }
 }
 

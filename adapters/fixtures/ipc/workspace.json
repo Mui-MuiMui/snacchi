@@ -20,6 +20,7 @@
       "zoom_percent": 125,
       "auto_refresh_secs": null,
       "notify": false,
+      "save_liked": true,
       "set": "s1"
     },
     {

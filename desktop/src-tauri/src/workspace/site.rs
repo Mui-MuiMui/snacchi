@@ -2,6 +2,8 @@
 //!
 //! Pommu と Chiact のホストは実サイトで確かめた値。Android 版の `SiteId` と `adapters/fixtures/sites.json` で突き合わせる。
 
+use std::time::Duration;
+
 use super::SiteId;
 use crate::lang::tr;
 
@@ -85,6 +87,22 @@ impl SiteId {
     /// 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは、一覧の新しい投稿を数える
     pub fn counts_own_unread(&self) -> bool {
         matches!(self, SiteId::X | SiteId::Bluesky | SiteId::Crepu)
+    }
+
+    /// いいねした投稿の画像と動画を、自動で保存できるか（アダプタの `takeLiked`）
+    pub fn saves_liked(&self) -> bool {
+        matches!(
+            self,
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact
+        )
+    }
+
+    /// いいねした投稿を続けて保存するときの、ファイルごとの間隔。X に Bot と判断されないように
+    pub fn liked_save_interval(&self) -> Duration {
+        match self {
+            SiteId::X => Duration::from_secs(3),
+            _ => Duration::ZERO,
+        }
     }
 
     /// サイトが、ブラウザからの画像の保存をできなくしているか。

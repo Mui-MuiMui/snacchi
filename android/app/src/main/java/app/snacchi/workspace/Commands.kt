@@ -45,6 +45,9 @@ sealed interface Command {
     @Serializable @SerialName("set_notify")
     data class SetNotify(val id: String, val on: Boolean) : Command
 
+    @Serializable @SerialName("set_save_liked")
+    data class SetSaveLiked(val id: String, val on: Boolean) : Command
+
     /** `url` を、起動したときと「ホーム」で開くページにする。null なら指定をやめる */
     @Serializable @SerialName("set_start_page")
     data class SetStartPage(val id: String, val url: String?) : Command
@@ -121,6 +124,7 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         update(cmd.id) { it.copy(autoRefreshSecs = cmd.everySecs) }
     }
     is Command.SetNotify -> update(cmd.id) { it.copy(notify = cmd.on) }
+    is Command.SetSaveLiked -> update(cmd.id) { it.copy(saveLiked = cmd.on) }
     is Command.SetStartPage -> {
         val url = cmd.url?.let { startPage(column(cmd.id).site, it) }
         update(cmd.id) { it.copy(startUrl = url) }
@@ -216,7 +220,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         next = if (usable != null) {
             if ((home == null) == (usable.home == null)) fail(tr("カラムのサイトと最初の URL が一致しません", "A column’s site doesn’t match its first URL"))
             val start = c.startUrl?.let { startPage(usable, it) }
-            next.copy(columns = next.columns + Column(id, usable, profile, start ?: usable.home ?: home.orEmpty(), home, start, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, set))
+            next.copy(columns = next.columns + Column(id, usable, profile, start ?: usable.home ?: home.orEmpty(), home, start, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, c.saveLiked, set))
         } else {
             // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
             val json = buildJsonObject {
@@ -230,6 +234,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
                 put("zoom_percent", c.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX))
                 put("auto_refresh_secs", c.autoRefreshSecs)
                 put("notify", c.notify)
+                if (c.saveLiked) put("save_liked", true)
                 if (!next.hasOnlyTheDefaultSet) put("set", set)
             }
             next.copy(kept = next.kept.copy(columns = next.kept.columns + KeptItem(i, json)))

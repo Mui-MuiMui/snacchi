@@ -250,6 +250,24 @@ pub fn parse_status(json: &str) -> PageStatus {
     }
 }
 
+/// いいねした投稿を受け取るスクリプト。呼んでいる間だけ、アダプタがいいねを見張る
+pub const TAKE_LIKED_SCRIPT: &str = "(() => { try { const a = window.__snacchi; \
+    return JSON.stringify(a && a.protocol === 1 && a.takeLiked ? a.takeLiked() : []); } \
+    catch (e) { return \"[]\"; } })()";
+
+/// 1 度に受け取る投稿の上限。人が 1 秒に押せる数より、ずっと多い
+const MAX_LIKED: usize = 20;
+
+/// `TAKE_LIKED_SCRIPT` の結果。検査に通らない投稿は捨てる
+pub fn parse_liked(expected: SiteId, json: &str) -> Vec<PostRef> {
+    let posts: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    posts
+        .into_iter()
+        .take(MAX_LIKED)
+        .filter_map(|v| check_post(expected, from_value(v).ok()?).ok())
+        .collect()
+}
+
 fn from_value<T: for<'de> Deserialize<'de>>(v: serde_json::Value) -> Result<T, BridgeError> {
     serde_json::from_value(v).map_err(|e| BridgeError::Malformed(e.to_string()))
 }
@@ -462,6 +480,26 @@ mod tests {
     fn failures_pass_through_as_reasons() {
         let r = parse_resolve(SiteId::X, r#"{"ok":false,"reason":"adapter_missing"}"#).unwrap();
         assert_eq!(r, Resolved::NotFound(FailReason::AdapterMissing));
+    }
+
+    #[test]
+    fn liked_posts_are_checked_one_by_one() {
+        let ok = good()["post"].clone();
+        let mut elsewhere = ok.clone();
+        elsewhere["media"][0]["url"] = json!("https://evil.example/a.jpg");
+        let posts = json!([elsewhere, ok, 1]).to_string();
+        let ids = |site, text: &str| {
+            let posts = parse_liked(site, text);
+            posts.into_iter().map(|p| p.post_id).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(SiteId::X, &posts),
+            [good()["post"]["postId"].as_str().unwrap()]
+        );
+        assert!(ids(SiteId::Pommu, &posts).is_empty());
+        assert!(ids(SiteId::X, "null").is_empty());
+        let many = serde_json::Value::from(vec![good()["post"].clone(); 100]);
+        assert_eq!(ids(SiteId::X, &many.to_string()).len(), MAX_LIKED);
     }
 
     #[test]

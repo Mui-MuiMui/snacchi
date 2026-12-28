@@ -157,6 +157,16 @@ class SharedFixturesTest {
         assertEquals(JsonObject(windows + ("settings" to settings)), Json.parseToJsonElement(SettingsFile.of(ws).toJson()))
     }
 
+    @Test fun likedPostsAreCheckedOneByOne() {
+        val ok = read("resolve/x-video.json").jsonObject["post"]!!
+        val elsewhere = Json.parseToJsonElement(ok.toString().replace("video.twimg.com", "evil.example"))
+        val posts = JsonArray(listOf(elsewhere, ok, JsonPrimitive(1))).toString()
+        assertEquals(listOf(ok.jsonObject["postId"]!!.text), Adapter.parseLiked(SiteId.X, posts).map { it.postId })
+        assertEquals(emptyList<Any>(), Adapter.parseLiked(SiteId.Pommu, posts))
+        assertEquals(emptyList<Any>(), Adapter.parseLiked(SiteId.X, null))
+        assertEquals(20, Adapter.parseLiked(SiteId.X, JsonArray(List(100) { ok }).toString()).size)
+    }
+
     @Test fun settingsFileImports() {
         // Windows 版だけの項目は、Android の保存ファイルにはない
         val sample = read("ipc/workspace.json").jsonObject.let { JsonObject(it + ("settings" to JsonObject(it["settings"]!!.jsonObject - "close_to_tray"))) }

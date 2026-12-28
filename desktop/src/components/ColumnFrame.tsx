@@ -6,7 +6,7 @@ import type { Notice } from "../bindings/Notice";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, refreshWarning, startPageHint, type ColumnKind } from "../columnView";
+import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, refreshWarning, saveLikedLabel, startPageHint, type ColumnKind } from "../columnView";
 import { tr } from "../lang";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
@@ -181,6 +181,11 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
       {notifyLabel(column.site) && (
         <label className="menu-check">
           <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />{notifyLabel(column.site)}
+        </label>
+      )}
+      {saveLikedLabel(column.site) && (
+        <label className="menu-check">
+          <input type="checkbox" checked={column.save_liked ?? false} onChange={(e) => onApply({ type: "set_save_liked", id: column.id, on: e.target.checked })} />{saveLikedLabel(column.site)}
         </label>
       )}
       <div className="menu-zoom" role="group" aria-label={tr("拡大率", "Zoom")}>
