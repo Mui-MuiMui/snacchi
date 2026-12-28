@@ -40,6 +40,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .register_uri_scheme_protocol("later", |ctx, request| {
+            read_later::serve_thumb(ctx.app_handle(), request.uri().path())
+        })
         .setup(move |app| {
             autostart::follow_exe();
             // できなくても、通知が出ないだけ。次に起動したときにまた試す

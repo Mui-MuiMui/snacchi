@@ -2,13 +2,21 @@
 import type { SiteId } from "./SiteId";
 
 /**
- * 一覧の 1 件。本文と画像は持たない
+ * 一覧の 1 件
  */
 export type LaterPost = { site: SiteId, url: string, 
 /**
- * アカウント名（ID）。分からないときと、URL だけを扱うくるっぷでは `None`
+ * アカウント名（ID）。分からないときと、くるっぷでは `None`
  */
 account: string | null, 
+/**
+ * 本文の書き出し。ない投稿と、前の版で入れたものは `None`
+ */
+text: string | null, 
+/**
+ * 小さな画像のファイル名（`read-later-thumbs/` の中）
+ */
+thumb: string | null, 
 /**
  * 入れた時刻（UNIX 時間の秒）
  */

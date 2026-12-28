@@ -42,6 +42,7 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   textAt(x: number, y: number): string | null; // resolveAt が返す投稿の本文。なければ null
+  thumbAt(x: number, y: number): string | null; // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL。なければ null
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
   hasDraft(): boolean; // 書きかけの文があるか

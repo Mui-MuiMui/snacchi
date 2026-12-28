@@ -3,6 +3,7 @@ package app.snacchi.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -65,6 +66,9 @@ class Saver(private val app: Context) {
 
     private companion object {
         const val MAX_REDIRECTS = 3
+
+        /** 一覧に出す大きさ（72 dp）の 3 倍ほど */
+        const val THUMB_PX = 240
         val UNWRITABLE get() = tr("保存先のフォルダに書き込めません。設定で選び直してください", "Can’t write to the save folder. Choose it again in Settings.")
     }
 
@@ -114,6 +118,28 @@ class Saver(private val app: Context) {
                 host.state.notice = result
             }
         }
+    }
+
+    /** 「あとで見る」の一覧に出す小さな画像を 1 回だけ取り、正方形に切った JPEG を `done` に渡す（メインスレッド）。取れなければ何もしない */
+    fun thumb(host: ColumnHost, post: PostRef, url: String, done: (ByteArray) -> Unit) {
+        val profile = host.column.profile
+        worker.execute {
+            val jpeg = try {
+                val bytes = if (post.site == SiteId.Pommu) fetchInPage(host, url)
+                else java.io.ByteArrayOutputStream().also { download(profile, post, MediaRef(MediaKind.Image, 0, null, url, ""), it) { _, _ -> } }.toByteArray()
+                shrink(bytes)
+            } catch (e: Exception) {
+                android.util.Log.w("snacchi", "thumb", e)
+                null
+            }
+            if (jpeg != null) main.post { done(jpeg) }
+        }
+    }
+
+    private fun shrink(bytes: ByteArray): ByteArray? {
+        val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val small = ThumbnailUtils.extractThumbnail(full, THUMB_PX, THUMB_PX)
+        return java.io.ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
 
     /** いいねした投稿の保存で、前に取りに行ってから決まった間があくまで待つ */

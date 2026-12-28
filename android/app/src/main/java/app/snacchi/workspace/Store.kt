@@ -26,10 +26,12 @@ class SaveFailures {
 }
 
 /** 一時ファイルに書いてから置き換える。途中で落ちても壊れない */
-internal fun writeAtomically(file: File, text: String) {
+internal fun writeAtomically(file: File, text: String) = writeAtomically(file, text.toByteArray())
+
+internal fun writeAtomically(file: File, bytes: ByteArray) {
     val tmp = File(file.path + ".tmp")
     FileOutputStream(tmp).use {
-        it.write(text.toByteArray())
+        it.write(bytes)
         it.fd.sync()
     }
     Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

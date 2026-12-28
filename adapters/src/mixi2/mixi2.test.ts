@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { layout } from "../common/layout-stub";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
-import { resolveAt, textAt } from "./resolve";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 
 // 投稿のページの構造をまねた合成データ
 const A = "00000000-0000-4000-8000-00000000000a";
@@ -59,6 +59,7 @@ describe("resolveAt", () => {
     }
     at("text-alice");
     expect(resolveAt(document, 0, 0)).toMatchObject({ hit: null, post: { postId: A, media: [{ index: 0 }, { index: 1 }] } });
+    expect(thumbAt(document, 0, 0)).toBe(image("01"));
   });
 
   it("大きく開いた画像の上では、後ろの同じ画像の投稿。見えていない隣の画像は数えない", () => {
@@ -78,6 +79,7 @@ describe("resolveAt", () => {
       document.body.innerHTML = post(A, "alice", `<div><img src="${base}/preview"><video id="movie" poster="${base}/preview" ${src}></video></div>${picture("01")}`);
       at("movie");
       expect(resolveAt(document, 0, 0)).toEqual(fixture("mixi2-video"));
+      expect(thumbAt(document, 0, 0)).toBe(`${base}/preview`);
     }
   });
 

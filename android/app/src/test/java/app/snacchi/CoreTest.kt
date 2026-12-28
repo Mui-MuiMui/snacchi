@@ -281,6 +281,10 @@ class CoreTest {
         assertEquals("一行目\n二行目", text("\"一行目\\n二行目\""))
         // 本文がおかしくても、URL のコピーなどは使えるようにする
         for (bad in listOf("null", "1", "{}", "\" \"", "\"${"a".repeat(100_001)}\"")) assertNull(text(bad))
+        fun thumb(url: String) = (Adapter.parsePress(SiteId.X, """{"resolved":$found,"text":null,"thumb":"$url"}""") as Resolved.Found).thumb
+        val small = "https://pbs.twimg.com/media/A?format=jpg&name=small"
+        assertEquals(small, thumb(small))
+        for (bad in listOf("", "https://example.com/a.jpg", "http://pbs.twimg.com/a.jpg")) assertNull(thumb(bad))
         assertTrue(Adapter.parsePress(SiteId.X, """{"resolved":{"ok":false,"reason":"no_post"},"text":null}""") is Resolved.NotFound)
         assertTrue(runCatching { Adapter.parsePress(SiteId.X, "[]") }.exceptionOrNull() is BridgeException)
     }

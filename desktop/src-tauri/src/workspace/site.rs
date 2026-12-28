@@ -161,7 +161,7 @@ impl SiteId {
     pub fn media_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
-            SiteId::Bluesky => &["cdn.bsky.app", "bsky.social"],
+            SiteId::Bluesky => &["cdn.bsky.app", "bsky.social", "video.bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Mixi2 => &["media.mixi.social"],
@@ -170,10 +170,15 @@ impl SiteId {
     }
 
     /// メディアの取得で、転送についていってよいホスト（サブドメインも含む）。
-    /// Bluesky の元のファイルは、bsky.social から、アカウントの置き場所と、その保管場所へ順に転送される
+    /// Bluesky の元のファイルは、bsky.social から、アカウントの置き場所と、その保管場所へ順に転送される。
+    /// 動画の表紙は video.bsky.app から video.cdn.bsky.app へ転送される
     pub fn media_redirect_hosts(&self) -> &'static [&'static str] {
         match self {
-            SiteId::Bluesky => &["host.bsky.network", "r2.cloudflarestorage.com"],
+            SiteId::Bluesky => &[
+                "host.bsky.network",
+                "r2.cloudflarestorage.com",
+                "video.cdn.bsky.app",
+            ],
             SiteId::X
             | SiteId::Pommu
             | SiteId::Chiact

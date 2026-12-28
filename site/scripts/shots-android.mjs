@@ -3,6 +3,7 @@
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
+import sharp from "sharp";
 import { saveShot } from "./shot-store.mjs";
 
 const { ADB = "adb", SERIAL = "emulator-5554", RELEASE_APK, OLD_APK, DEBUG_APK } = process.env;
@@ -207,14 +208,17 @@ const run = {
   },
   /** 「あとで見る」の一覧。見本の投稿だけを入れる */
   async later() {
-    const post = (site, url, account, day) => ({ site, url, account, saved_at: Date.UTC(2026, 11, day) / 1000 });
+    const post = (site, url, account, day, text = null, thumb = null) => ({ site, url, account, text, thumb, saved_at: Date.UTC(2026, 11, day) / 1000 });
     const posts = [
-      post("x", "https://x.com/sample/status/100", "sample", 27),
-      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", 26),
-      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", 25),
-      post("crepu", "https://crepu.net/post/100", null, 23),
+      post("x", "https://x.com/sample/status/100", "sample", 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg"),
+      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps")),
+      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", 25, null, "orange.jpg"),
+      post("crepu", "https://crepu.net/post/100", null, 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up")),
     ];
-    await launchWith({ "workspace.json": workspace(), "read-later.json": { posts } });
+    await launchWith({
+      "workspace.json": workspace(), "read-later.json": { posts },
+      "read-later-thumbs/blue.jpg": await sampleThumb("#7aa7d9", "#dfe9f5"), "read-later-thumbs/orange.jpg": await sampleThumb("#d99a7a", "#f7e6dc"),
+    });
     await tap(tr("メニュー", "Menu"));
     const open = tr("あとで見る", "Saved for later");
     await sleep(800);
@@ -226,6 +230,8 @@ const run = {
     await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
   },
 };
+/** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */
+const sampleThumb = (ink, paper) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 72 72"><rect width="72" height="72" fill="${paper}"/><circle cx="50" cy="22" r="9" fill="${ink}" opacity=".6"/><path d="M0 60 24 32l16 18 10-10 22 22v10H0z" fill="${ink}"/></svg>`)).jpeg().toBuffer();
 /** 見本のカラム。ログインしていないので、サイトの最初の画面だけが出る */
 function workspace() {
   const column = (id, site, profile, url) => ({ id, site, profile, url, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: "s1" });
@@ -246,7 +252,9 @@ async function launchWith(files) {
   launch();
   await sleep(1500);
   sh(`am force-stop ${PACKAGE}`);
-  for (const [name, content] of Object.entries(files)) execFileSync(ADB, ["-s", SERIAL, "shell", `run-as ${PACKAGE} sh -c 'cat > files/${name}'`], { input: JSON.stringify(content) });
+  sh(`run-as ${PACKAGE} mkdir -p files/read-later-thumbs`);
+  // Windows の adb は、標準入力の 0x1A で止まるので、文字にして渡す
+  for (const [name, content] of Object.entries(files)) execFileSync(ADB, ["-s", SERIAL, "shell", `run-as ${PACKAGE} sh -c 'base64 -d > files/${name}'`], { input: (Buffer.isBuffer(content) ? content : Buffer.from(JSON.stringify(content))).toString("base64") });
   launch();
   await sleep(6000);
 }

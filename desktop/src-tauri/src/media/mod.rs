@@ -21,9 +21,11 @@ pub mod download;
 pub mod filename;
 mod hls;
 mod remux;
+mod thumb;
 
 use download::{fetch_into, store, DownloadError, DownloadJob, DownloadOutcome};
 use filename::{render_filename, FilenameVars, TemplateError};
+pub use thumb::request_thumb;
 
 /// ページに頼んだ画像（取得、変換）を待つ時間
 const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -173,6 +175,13 @@ fn notice(app: &AppHandle, column: &ColumnId, message: String, failed: bool) {
     );
 }
 
+fn referer_of(post: &PostRef) -> String {
+    match &post.url {
+        Some(url) => url.to_string(),
+        None => post.site.home_url().unwrap_or_default().to_string(),
+    }
+}
+
 /// 保存の命令を受け取る入口（UI スレッドから呼ぶ）。ダウンロードは別スレッドで行う
 pub fn request_save(app: &AppHandle, req: SaveRequest) {
     let settings = app.state::<AppState>().snapshot().settings;
@@ -212,10 +221,7 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
     };
     let app = app.clone();
     let column = req.column.clone();
-    let referer = match &req.post.url {
-        Some(url) => url.to_string(),
-        None => req.post.site.home_url().unwrap_or_default().to_string(),
-    };
+    let referer = referer_of(&req.post);
     // 1 つの投稿のメディアは同じサイトのものなので、Cookie は最初の URL の分を使い回す
     let first = files[0].url.clone();
     let saving = Saving::begin();

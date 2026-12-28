@@ -138,7 +138,8 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
-  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文。いまは Android だけが使う
+  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文
+  thumbAt(x: number, y: number): string | null;   // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
@@ -554,6 +555,7 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
 - 更新を後回しにした版は、設定とは別の `update-later.txt`（`x.y.z` だけ。Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。0.2.0 までの版は、`workspace.json` に知らない項目があると設定を読めない
 - 「あとで見る」の一覧は `read-later.json`（Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。古い版が設定を読めなくなるのを避けるためと、設定の書き出しに入れないため。項目はファイルの中身のまま持ち、この版で読めないサイトのものと知らない項目も書き戻す（`read_later.rs`、`ReadLater.kt`。`adapters/fixtures/read-later.json` で突き合わせる）。読めないファイルは `.broken` へ移す
+- 「あとで見る」の小さな画像は `read-later-thumbs/` に、投稿の URL の SHA-256 から決まる名前の JPEG（240 × 240）で置く。追加したときに 1 回だけ、保存（§4.6）と同じ取り方で、画面に出ている画像（`thumbAt`）を取る。取れなければ画像なしで出す。Windows の枠の UI は `http://later.localhost/<ファイル名>`（Tauri の独自スキーム。サイト用の WebView からは使えない）で読む
 - 設定はほかの端末と同期しない。ほかの端末へは、書き出したファイルで移す（§4.2）。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
 ### 4.8 アプリの更新（`update/`）

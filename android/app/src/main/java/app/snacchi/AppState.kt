@@ -102,7 +102,7 @@ class SnacchiApp : Application() {
 val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 
 /** 長押しで開いたシート */
-data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
+data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?)
 
 /** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
@@ -319,7 +319,26 @@ class AppState(private val app: Application) : HostEvents {
         PostLink.normalize(post.url)?.let(::open) ?: run { message = tr("開けない URL です", "This URL can’t be opened") }
     }
 
-    fun removeLater(post: LaterPost) = keepLater(readLater.without(post.url))
+    fun removeLater(post: LaterPost) {
+        keepLater(readLater.without(post.url))
+        writer.execute { laterFile.removeThumb(post.url) }
+    }
+
+    fun laterThumb(name: String): File = laterFile.thumb(name)
+
+    /** 画像を置いてから、一覧に出す。その間に一覧から削除されていれば、画像も消す */
+    private fun keepThumb(url: String, jpeg: ByteArray) = writer.execute {
+        val name = try {
+            laterFile.saveThumb(url, jpeg)
+        } catch (e: IOException) {
+            Log.w("snacchi", "read-later-thumbs", e)
+            return@execute
+        }
+        main.post {
+            if (readLater.posts.any { it.url == url }) keepLater(readLater.withThumb(url, name))
+            else writer.execute { laterFile.removeThumb(url) }
+        }
+    }
 
     private fun keepLater(next: ReadLater) {
         readLater = next
@@ -381,8 +400,9 @@ class AppState(private val app: Application) : HostEvents {
         val host = hosts[s.columnId] ?: return
         when (action) {
             is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
-            is PostAction.ReadLater -> LaterPost.of(s.post, System.currentTimeMillis() / 1000)?.let {
+            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000)?.let {
                 keepLater(readLater.with(it))
+                if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg) }
                 notice(host, Notice(tr("「あとで見る」に追加しました", "Saved for later")))
             }
             is PostAction.CopyText -> copy(host, action.text, tr("本文をコピーしました", "Text copied"))
@@ -516,7 +536,7 @@ class AppState(private val app: Application) : HostEvents {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text))
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb)
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }

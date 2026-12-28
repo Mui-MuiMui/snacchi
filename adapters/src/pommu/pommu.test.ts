@@ -7,7 +7,7 @@ import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt } from "./resolve";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore, reviveNuxtData } from "./store";
 import { Timeline } from "./timeline";
 
@@ -135,6 +135,7 @@ describe("resolveAt", () => {
     document.body.innerHTML = item(1000001, "2026-01-01 10:00:00", quote);
     at(q('[data-testid="post-quote-item"]'));
     expect(textAt(document, 1, 1)).toBe("本文");
+    expect(thumbAt(document, 1, 1)).toBeNull();
     at(document.body);
     expect(textAt(document, 1, 1)).toBeNull();
   });
@@ -146,6 +147,7 @@ describe("resolveAt", () => {
       `<time datetime="2026-01-01 10:00:00">x</time><ul><li data-testid="post-image-grid-item"><img alt="x" src="${imgUrl(IMG1)}"></li></ul></div>`;
     at(q("img"));
     expect(resolveAt(document, new PostStore(), 1, 1)).toMatchObject({ ok: true, hit: 0, post: { postId: PID, account: "1000001" } });
+    expect(thumbAt(document, 1, 1)).toBe(imgUrl(IMG1));
   });
 
   it("投稿の外は no_post（見本）", () => {

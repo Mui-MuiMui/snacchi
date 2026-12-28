@@ -134,6 +134,15 @@ export function textAt(doc: Document, x: number, y: number): string | null {
   return textOf(Array.from(root.querySelectorAll("p")).find((p) => !p.closest(`${LINKS}, ${OVERLAY}`)));
 }
 
+export function thumbAt(doc: Document, x: number, y: number): string | null {
+  const found = find(touched(doc, x, y).el);
+  if (typeof found === "string") return null;
+  const root = wholeOf(found);
+  const first = mediaIn(root).find((e) => isOwn(e, root, found.id));
+  // 動画の src はプレイリストなので、表紙のほうを使う
+  return first?.getAttribute(first.tagName === "VIDEO" ? "poster" : "src") ?? null;
+}
+
 export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
   const { el, mediaId } = touched(doc, x, y);
