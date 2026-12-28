@@ -295,7 +295,7 @@ pub fn compose(app: AppHandle, columns: Vec<ColumnId>, text: String) {
             &column,
             if copied {
                 tr(
-                    "コピーしました。投稿欄に貼り付けてください",
+                    "コピーしました。投稿欄を開いて貼り付けてください",
                     "Copied. Paste it into a new post.",
                 )
             } else {

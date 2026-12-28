@@ -416,7 +416,7 @@ class AppState(private val app: Application) : HostEvents {
         val (filled, pasted) = columns.partition { it.site.composePrefix != null }
         for (c in filled) c.site.composeUrl(text)?.let { goChecked(c, it, OpenKind.Compose) }
         revealOneOf(columns)
-        for (c in pasted) copy(host(c), text.trim(), tr("コピーしました。投稿欄に貼り付けてください", "Copied. Paste it into a new post."))
+        for (c in pasted) copy(host(c), text.trim(), tr("コピーしました。投稿欄を開いて貼り付けてください", "Copied. Paste it into a new post."))
     }
 
     // 開くより先に見せると、まだ開いていないカラムが、前のページも読み込んでしまう
