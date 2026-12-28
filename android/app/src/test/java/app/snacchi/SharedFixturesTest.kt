@@ -115,6 +115,7 @@ class SharedFixturesTest {
             val s = site(c["site"]!!.text)
             assertEquals(s.id, c["home"]!!.jsonPrimitive.contentOrNull, s.home)
             assertEquals(s.id, c["search"]!!.jsonPrimitive.contentOrNull, s.searchPrefix)
+            assertEquals(s.id, c["search_suffix"]!!.text, s.searchSuffix)
             assertEquals(s.id, c.list("navigation_hosts"), s.navigationHosts)
             assertEquals(s.id, c.list("outside_hosts"), s.outsideHosts)
             assertEquals(s.id, c.list("login_entrances"), s.loginEntrances.map { it.host + it.pathPrefix })

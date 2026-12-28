@@ -69,7 +69,16 @@ impl SiteId {
             SiteId::Pommu => Some("https://ch.dlsite.com/pommu/search?word="),
             SiteId::Chiact => Some("https://chiact.net/search?tab=content&keyword="),
             SiteId::Mixi2 => Some("https://mixi.social/search/posts?q="),
-            SiteId::Crepu | SiteId::Web => None,
+            SiteId::Crepu => Some("https://crepu.net/search?text="),
+            SiteId::Web => None,
+        }
+    }
+
+    /// 検索のページの URL の、言葉のあと。くるっぷは、検索オプションを何も変えずに検索したときの値
+    fn search_suffix(&self) -> &'static str {
+        match self {
+            SiteId::Crepu => "&or=false&fuzzy=false&sort=0&post=11111",
+            _ => "",
         }
     }
 
@@ -78,9 +87,10 @@ impl SiteId {
         let query = Some(query.trim()).filter(|q| !q.is_empty())?;
         let encoded: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
         Some(format!(
-            "{}{}",
+            "{}{}{}",
             self.search_prefix()?,
-            encoded.replace('+', "%20")
+            encoded.replace('+', "%20"),
+            self.search_suffix()
         ))
     }
 
@@ -236,6 +246,7 @@ mod tests {
                 "site": s.as_str(),
                 "home": s.home_url(),
                 "search": s.search_prefix(),
+                "search_suffix": s.search_suffix(),
                 "navigation_hosts": s.navigation_hosts(),
                 "outside_hosts": s.outside_hosts(),
                 "login_entrances": entrances,

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +17,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,8 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
 import app.snacchi.tr
+import app.snacchi.workspace.searchDefaults
 
-/** 言葉を 1 回入れて、選んだサイトの検索のページを、それぞれのカラムで開く。同じサイトで開くのは 1 カラムだけ */
+/** 言葉を 1 回入れて、選んだカラムで、それぞれのサイトの検索のページを開く */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchSheet(app: AppState, onClose: () -> Unit) {
@@ -49,9 +48,8 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val sites = app.searchable.groupBy { it.site }
-    // 選んだことがなければ、検索に使っているカラムを優先する
-    val picked = sites.mapValues { (site, mine) -> mine.find { it.id == app.searchPicked[site] } ?: mine.find { site.isSearchPage(it.url) } ?: mine.first() }
-    val targets = picked.filterKeys { it !in app.searchOff }.values.toList()
+    val defaults = searchDefaults(app.searchable)
+    val targets = app.searchable.filter { app.searchChoice[it.id] ?: (it.id in defaults) }
     val ready = query.isNotBlank() && targets.isNotEmpty()
     val submit = { if (ready) app.search(query, targets) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -63,9 +61,9 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
             )
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 sites.forEach { (site, mine) ->
-                    val on = site !in app.searchOff
+                    val on = mine.any { it in targets }
                     Row(
-                        Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { app.searchOff = if (it) app.searchOff - site else app.searchOff + site }.heightIn(min = 48.dp),
+                        Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { v -> app.searchChoice = mine.fold(app.searchChoice) { choice, c -> if (v) choice - c.id else choice + (c.id to false) } }.heightIn(min = 48.dp),
                         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                     ) {
                         Checkbox(on, null)
@@ -74,10 +72,10 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
                     }
                     if (on && mine.size > 1) mine.forEach { c ->
                         Row(
-                            Modifier.fillMaxWidth().selectable(c == picked[site], role = Role.RadioButton) { app.searchPicked += site to c.id }.heightIn(min = 48.dp).padding(start = 36.dp),
+                            Modifier.fillMaxWidth().toggleable(c in targets, role = Role.Checkbox) { app.searchChoice += c.id to it }.heightIn(min = 48.dp).padding(start = 36.dp),
                             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                         ) {
-                            RadioButton(c == picked[site], null)
+                            Checkbox(c in targets, null)
                             Column {
                                 Text(app.workspace.profileOf(c)?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 // 同じアカウントのカラムは名前で見分けられないので、いまのページを添える

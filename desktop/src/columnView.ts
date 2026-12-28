@@ -155,7 +155,7 @@ export function newsLabel(site: SiteId, unread: boolean): string {
 }
 
 /** 検索のページを URL で直接開けるサイト。値は `workspace/site.rs` の `search_prefix` */
-export const canSearch = (site: SiteId): boolean => site !== "crepu" && site !== "web";
+export const canSearch = (site: SiteId): boolean => site !== "web";
 
 /** `canSearch` のサイトの、検索のページか */
 export const onSearchPage = (url: string): boolean => /^[^?#]*\/search(\/posts)?\?/.test(url);

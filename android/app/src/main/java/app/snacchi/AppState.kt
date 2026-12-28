@@ -185,9 +185,8 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     /** まとめて検索の画面を出しているか */
     var searchOpen by mutableStateOf(false)
 
-    /** まとめて検索で、外したサイトと、サイトごとに選んだカラム。アプリを閉じるまで覚えておく */
-    var searchOff by mutableStateOf(emptySet<SiteId>())
-    var searchPicked by mutableStateOf(emptyMap<SiteId, String>())
+    /** まとめて検索で、利用者が選んだり外したりしたカラム。アプリを閉じるまで覚えておく。記録にないカラムは `searchDefaults` に従う */
+    var searchChoice by mutableStateOf(emptyMap<String, Boolean>())
 
     /** まとめて検索で使えるカラム */
     val searchable: List<Column> get() = workspace.shown.filter { it.site.searchPrefix != null }

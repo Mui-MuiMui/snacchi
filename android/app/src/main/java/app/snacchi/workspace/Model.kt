@@ -37,6 +37,8 @@ enum class SiteId(
     private val nameEn: String = nameJa,
     /** 検索のページの URL の、言葉の前まで。確かめられないサイトは null */
     val searchPrefix: String? = null,
+    /** 検索のページの URL の、言葉のあと。くるっぷは、検索オプションを何も変えずに検索したときの値 */
+    val searchSuffix: String = "",
 ) {
     @SerialName("x")
     X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com"), searchPrefix = "https://x.com/search?q="),
@@ -72,6 +74,7 @@ enum class SiteId(
     Crepu(
         "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", emptyList(),
         outsideHosts = listOf("terms.crepu.net"), nameEn = "Crepu",
+        searchPrefix = "https://crepu.net/search?text=", searchSuffix = "&or=false&fuzzy=false&sort=0&post=11111",
     ),
 
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
@@ -84,7 +87,7 @@ enum class SiteId(
     /** `query` の検索のページ。決まりは Windows 版（`site.rs`）と同じで、`adapters/fixtures/searches.json` で突き合わせる */
     fun searchUrl(query: String): String? {
         val words = query.trim().ifEmpty { return null }
-        return searchPrefix?.let { it + URLEncoder.encode(words, "UTF-8").replace("+", "%20") }
+        return searchPrefix?.let { it + URLEncoder.encode(words, "UTF-8").replace("+", "%20") + searchSuffix }
     }
 
     /** このサイトの検索のページか。言葉は問わない */
@@ -295,3 +298,10 @@ const val COLUMN_WIDTH_DEFAULT = 380
 const val ZOOM_MIN = 50
 const val ZOOM_MAX = 300
 const val ZOOM_DEFAULT = 100
+
+/**
+ * まとめて検索で、はじめに選んでおくカラム。同じアカウントで同じ検索を繰り返さないように、サイトとアカウントの組ごとに 1 つ。
+ * 検索に使っているカラムを優先する。決まりは `SearchDialog.tsx` と同じ
+ */
+fun searchDefaults(columns: List<Column>): Set<String> =
+    columns.groupBy { it.site to it.profile }.values.map { mine -> (mine.find { it.site.isSearchPage(it.url) } ?: mine.first()).id }.toSet()

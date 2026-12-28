@@ -2,15 +2,14 @@ import { useEffect, useId, useState } from "react";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
-import type { SiteId } from "../bindings/SiteId";
 import { onSearchPage } from "../columnView";
 import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
 import { siteName } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-/** 前に選んだもの。アプリを閉じるまで覚えておく */
-export type SearchChoice = { off: SiteId[]; columns: Partial<Record<SiteId, string>> };
+/** 利用者が選んだり外したりしたカラム。アプリを閉じるまで覚えておく。記録にないカラムは、はじめの選び方に従う */
+export type SearchChoice = Record<string, boolean>;
 
 type Props = {
   /** 検索できるカラム */
@@ -22,7 +21,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** 言葉を 1 回入れて、選んだサイトの検索のページを、それぞれのカラムで開く。同じサイトで開くのは 1 カラムだけ */
+/** 言葉を 1 回入れて、選んだカラムで、それぞれのサイトの検索のページを開く */
 export function SearchDialog({ columns, profiles, statuses, initial, onSubmit, onClose }: Props) {
   useOverlay(true);
   const titleId = useId();
@@ -31,11 +30,14 @@ export function SearchDialog({ columns, profiles, statuses, initial, onSubmit, o
   const urlOf = (c: Column) => statuses[c.id]?.url ?? c.url;
   const sites = [...new Set(columns.map((c) => c.site))].map((site) => {
     const mine = columns.filter((c) => c.site === site);
-    // 選んだことがなければ、検索に使っているカラムを優先する
-    const picked = mine.find((c) => c.id === choice.columns[site]) ?? mine.find((c) => onSearchPage(urlOf(c))) ?? mine[0]!;
-    return { site, mine, picked, on: !choice.off.includes(site) };
+    // はじめに選んでおくのは、アカウントごとに 1 つ（同じアカウントで同じ検索を繰り返さないため）。検索に使っているカラムを優先する（決まりは Android の `searchDefaults` と同じ）
+    const first = (c: Column) => {
+      const same = mine.filter((o) => o.profile === c.profile);
+      return (same.find((o) => onSearchPage(urlOf(o))) ?? same[0]) === c;
+    };
+    return { site, mine, picked: mine.filter((c) => choice[c.id] ?? first(c)).map((c) => c.id) };
   });
-  const targets = sites.filter((s) => s.on).map((s) => s.picked.id);
+  const targets = sites.flatMap((s) => s.picked);
   const canSubmit = query.trim() !== "" && targets.length > 0;
 
   useEffect(() => {
@@ -44,8 +46,16 @@ export function SearchDialog({ columns, profiles, statuses, initial, onSubmit, o
     return () => document.removeEventListener("keydown", key);
   }, [onClose]);
 
-  const toggle = (site: SiteId, on: boolean) => setChoice((c) => ({ ...c, off: on ? c.off.filter((s) => s !== site) : [...c.off, site] }));
-  const pick = (site: SiteId, id: string) => setChoice((c) => ({ ...c, columns: { ...c.columns, [site]: id } }));
+  const pick = (id: string, on: boolean) => setChoice((c) => ({ ...c, [id]: on }));
+  const toggle = (mine: Column[], on: boolean) =>
+    setChoice((c) => {
+      const next = { ...c };
+      for (const { id } of mine) {
+        if (on) delete next[id];
+        else next[id] = false;
+      }
+      return next;
+    });
 
   return (
     <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -53,18 +63,18 @@ export function SearchDialog({ columns, profiles, statuses, initial, onSubmit, o
         <h2 id={titleId}>{tr("まとめて検索", "Search sites")}</h2>
         <input type="search" className="text-input" aria-label={tr("検索キーワード", "Search for")} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
         <div className="radio-list">
-          {sites.map(({ site, mine, picked, on }) => (
+          {sites.map(({ site, mine, picked }) => (
             <div key={site} className="search-site">
               <label className="radio-row">
-                <input type="checkbox" checked={on} onChange={(e) => toggle(site, e.target.checked)} />
+                <input type="checkbox" checked={picked.length > 0} onChange={(e) => toggle(mine, e.target.checked)} />
                 <SiteMark site={site} size={22} />
                 <span>{siteName(site)}</span>
               </label>
-              {on && mine.length > 1 && (
-                <div className="search-columns" role="radiogroup" aria-label={tr(`${siteName(site)} のカラム`, `${siteName(site)} column`)}>
+              {picked.length > 0 && mine.length > 1 && (
+                <div className="search-columns" role="group" aria-label={tr(`${siteName(site)} のカラム`, `${siteName(site)} column`)}>
                   {mine.map((c) => (
                     <label key={c.id}>
-                      <input type="radio" name={`search-${site}`} checked={c.id === picked.id} onChange={() => pick(site, c.id)} />
+                      <input type="checkbox" checked={picked.includes(c.id)} onChange={(e) => pick(c.id, e.target.checked)} />
                       <span>{profiles.find((p) => p.id === c.profile)?.name}</span>
                       {/* 同じアカウントのカラムは名前で見分けられないので、いまのページを添える */}
                       {mine.filter((o) => o.profile === c.profile).length > 1 && <small>{urlOf(c).replace(/^https:\/\//, "").replace(/\/$/, "")}</small>}

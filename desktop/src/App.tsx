@@ -112,7 +112,7 @@ export function App() {
     jump(column);
   }, [jump]);
   const nextOpen = () => setDialog((d) => (d?.kind === "open" && d.targets.length > 1 ? { kind: "open", targets: d.targets.slice(1) } : null));
-  const [searchChoice, setSearchChoice] = useState<SearchChoice>({ off: [], columns: {} });
+  const [searchChoice, setSearchChoice] = useState<SearchChoice>({});
   const search = (query: string, targets: string[], choice: SearchChoice) => {
     setDialog(null);
     setSearchChoice(choice);
