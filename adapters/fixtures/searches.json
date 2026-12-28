@@ -4,6 +4,7 @@
   { "name": "URL で意味を持つ文字は、言葉として渡す", "site": "pommu", "query": "a&b=c#d+e?f%g", "url": "https://ch.dlsite.com/pommu/search?word=a%26b%3Dc%23d%2Be%3Ff%25g" },
   { "name": "タグ", "site": "chiact", "query": "#イラスト", "url": "https://chiact.net/search?tab=content&keyword=%23%E3%82%A4%E3%83%A9%E3%82%B9%E3%83%88" },
   { "name": "記号と絵文字", "site": "mixi2", "query": "\"a-b_c.d*\" ~🐈", "url": "https://mixi.social/search/posts?q=%22a-b_c.d*%22%20%7E%F0%9F%90%88" },
+  { "name": "改行", "site": "x", "query": "a\nb", "url": "https://x.com/search?q=a%0Ab" },
   { "name": "空白だけ", "site": "x", "query": " \u3000 ", "url": null },
   { "name": "検索ページを確かめていないサイト", "site": "crepu", "query": "cat", "url": null },
   { "name": "URL を指定したカラム", "site": "web", "query": "cat", "url": null }

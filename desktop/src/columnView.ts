@@ -159,3 +159,6 @@ export const canSearch = (site: SiteId): boolean => site !== "crepu" && site !==
 
 /** `canSearch` のサイトの、検索のページか */
 export const onSearchPage = (url: string): boolean => /^[^?#]*\/search(\/posts)?\?/.test(url);
+
+/** まとめて入力で選べるサイト。くるっぷは、投稿の画面を確かめていない */
+export const canPost = (site: SiteId): boolean => site !== "crepu" && site !== "web";

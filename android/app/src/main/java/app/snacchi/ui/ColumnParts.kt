@@ -305,6 +305,10 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                     GlyphIcon(Glyph.Search, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("まとめて検索", "Search sites"), Modifier.padding(start = 8.dp))
                 }
+                if (app.postable.isNotEmpty()) TextButton({ onClose(); app.composeOpen = true }) {
+                    GlyphIcon(Glyph.Pen, null, Modifier.size(18.dp), LocalContentColor.current)
+                    Text(tr("まとめて入力", "Write a post"), Modifier.padding(start = 8.dp))
+                }
                 TextButton({ onClose(); app.openCopied() }) {
                     GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))

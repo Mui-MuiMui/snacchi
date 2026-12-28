@@ -108,6 +108,7 @@ pub fn run() {
             commands::open_copied_url,
             commands::open_url,
             commands::search,
+            commands::compose,
             commands::get_read_later,
             commands::open_read_later,
             commands::remove_read_later,

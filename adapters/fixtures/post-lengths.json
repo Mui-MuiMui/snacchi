@@ -1,0 +1,11 @@
+[
+  {"name": "空", "text": "", "x": 0, "bluesky": 0},
+  {"name": "日本語は X では 2 つ分", "text": "こんにちは", "x": 10, "bluesky": 5},
+  {"name": "英数字と改行", "text": "abc\n12", "x": 6, "bluesky": 6},
+  {"name": "CRLF は 1 つ", "text": "a\r\nb", "x": 3, "bluesky": 3},
+  {"name": "絵文字は X では 2 つ分", "text": "🐈", "x": 2, "bluesky": 1},
+  {"name": "つないだ絵文字、肌の色、国旗、囲み数字", "text": "👨‍👩‍👧👍🏽🇯🇵1️⃣", "x": 8, "bluesky": 4},
+  {"name": "濁点を分けて書いた文字", "text": "が", "x": 2, "bluesky": 1},
+  {"name": "URL は X では 23。Bluesky は長いパスを縮める", "text": "見て https://example.com/aaaaaaaaaaaaaaaaaaaaaaaa", "x": 28, "bluesky": 30},
+  {"name": "URL のすぐあとの日本語は URL に入れない", "text": "https://example.com/a、はい", "x": 29, "bluesky": 16}
+]

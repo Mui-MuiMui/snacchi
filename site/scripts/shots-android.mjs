@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|later> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|compose|later> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -206,27 +206,12 @@ const run = {
     await sleep(1500);
     console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
   },
-  /** まとめて検索。言葉を入れるところまでで、検索はしない */
+  /** まとめて検索と、まとめて入力。書くところまでで、実行はしない */
   async search() {
-    await launchWith({ "workspace.json": workspace() });
-    await tap(tr("メニュー", "Menu"));
-    const open = tr("まとめて検索", "Search sites");
-    await sleep(800);
-    const [l, t, r, b] = (await find(open)).box;
-    await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
-    // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
-    const keyboards = sh("ime list -s").split(/\s+/);
-    keyboards.forEach((id) => sh(`ime disable ${id}`));
-    await tap(open);
-    await sleep(1000);
-    sh("input text snacchi");
-    await sleep(500);
-    const field = nodes().find((n) => n.type === "EditText").box;
-    const [, first] = (await find("X")).box;
-    const [, , , last] = (await find("Bluesky")).box;
-    await shot("search", grow(field, 10), [40, first - 40, 1040, last + 40], await around(tr("検索", "Search"), 420, 36, -1));
-    keyboards.forEach((id) => sh(`ime enable ${id}`));
-    sh("ime reset");
+    await sitesSheet("search", tr("まとめて検索", "Search sites"), tr("検索", "Search"), 420, "snacchi");
+  },
+  async compose() {
+    await sitesSheet("compose", tr("まとめて入力", "Write a post"), tr("投稿欄に入力", "Fill in"), 370, "https://example.com/new-illustration");
   },
   /** 「あとで見る」の一覧。見本の投稿だけを入れる */
   async later() {
@@ -252,6 +237,26 @@ const run = {
     await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
   },
 };
+async function sitesSheet(name, open, action, side, text) {
+  await launchWith({ "workspace.json": workspace() });
+  await tap(tr("メニュー", "Menu"));
+  await sleep(800);
+  const [l, t, r, b] = (await find(open)).box;
+  await shot(`${name}-menu`, [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
+  // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
+  const keyboards = sh("ime list -s").split(/\s+/);
+  keyboards.forEach((id) => sh(`ime disable ${id}`));
+  await tap(open);
+  await sleep(1000);
+  sh(`input text ${text}`);
+  await sleep(500);
+  const field = nodes().find((n) => n.type === "EditText").box;
+  const [, first] = (await find("X")).box;
+  const [, , , last] = (await find("Bluesky", -1)).box;
+  await shot(name, grow(field, 10), [40, first - 40, 1040, last + 40], await around(action, side, 36, -1));
+  keyboards.forEach((id) => sh(`ime enable ${id}`));
+  sh("ime reset");
+}
 /** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */
 const sampleThumb = (ink, paper) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 72 72"><rect width="72" height="72" fill="${paper}"/><circle cx="50" cy="22" r="9" fill="${ink}" opacity=".6"/><path d="M0 60 24 32l16 18 10-10 22 22v10H0z" fill="${ink}"/></svg>`)).jpeg().toBuffer();
 /** 見本のカラム。ログインしていないので、サイトの最初の画面だけが出る */

@@ -16,10 +16,12 @@ import { EmptyState } from "./components/EmptyState";
 import { ReuseColumnsDialog } from "./components/ReuseColumnsDialog";
 import { SetTabs } from "./components/SetTabs";
 import { SettingsView } from "./components/SettingsView";
-import { SearchDialog, type SearchChoice } from "./components/SearchDialog";
+import { ComposeDialog, type ComposeState } from "./components/ComposeDialog";
+import { SearchDialog } from "./components/SearchDialog";
+import { NO_CHOICE, type SiteChoice } from "./components/SitePicker";
 import { ReadLaterView } from "./components/ReadLaterView";
 import { Sidebar, type Pane } from "./components/Sidebar";
-import { canSearch, reusable } from "./columnView";
+import { canPost, canSearch, reusable } from "./columnView";
 import { getBackend } from "./ipc";
 import { plural, tr } from "./lang";
 import { useOverlay } from "./state/useOverlay";
@@ -27,7 +29,7 @@ import { useShell } from "./state/useShell";
 import { applyTheme, siteName } from "./theme";
 
 /** `url` があれば、カラムを足したあとにそれを開く。`set` は足す先で、なければ今のセット。`targets` は 1 つずつ確かめる */
-type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string; reason: string | null } | { kind: "open"; targets: ConfirmOpen[] } | { kind: "search" } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
+type Dialog = { kind: "add"; site?: SiteId; url?: string; set?: string } | { kind: "reuse"; set: string } | { kind: "choose"; columns: string[]; url: string; reason: string | null } | { kind: "open"; targets: ConfirmOpen[] } | { kind: "search" } | { kind: "compose" } | { kind: "reload"; column: string } | { kind: "import"; picked: PickedSettings } | null;
 
 function importText({ closes, closes_hidden: hidden, opens }: PickedSettings): string {
   return tr(
@@ -112,11 +114,19 @@ export function App() {
     jump(column);
   }, [jump]);
   const nextOpen = () => setDialog((d) => (d?.kind === "open" && d.targets.length > 1 ? { kind: "open", targets: d.targets.slice(1) } : null));
-  const [searchChoice, setSearchChoice] = useState<SearchChoice>({ off: [], columns: {} });
-  const search = (query: string, targets: string[], choice: SearchChoice) => {
+  const [searchChoice, setSearchChoice] = useState<SiteChoice>(NO_CHOICE);
+  const search = (query: string, targets: string[], choice: SiteChoice) => {
     setDialog(null);
     setSearchChoice(choice);
     void getBackend().then((b) => b.search(targets, query));
+    activate(targets[0]!);
+    jump(targets[0]!);
+  };
+  const [composing, setComposing] = useState<ComposeState>({ text: "", choice: NO_CHOICE });
+  const compose = (state: ComposeState, targets: string[]) => {
+    setDialog(null);
+    setComposing(state);
+    void getBackend().then((b) => b.compose(targets, state.text.trim()));
     activate(targets[0]!);
     jump(targets[0]!);
   };
@@ -262,6 +272,7 @@ export function App() {
   /** 選べるものがあるときだけ、登録済みから選ぶ画面を開ける */
   const reuse = (set: string = workspace.current_set) => (reusable(workspace, set).length > 0 ? () => setDialog({ kind: "reuse", set }) : undefined);
   const searchable = columns.filter((c) => canSearch(c.site));
+  const postable = columns.filter((c) => canPost(c.site));
   const suspended = columns.filter((c) => statuses[c.id]?.lifecycle !== "live" && statuses[c.id] !== undefined).length;
 
   return (
@@ -275,6 +286,7 @@ export function App() {
         onJump={(id) => { activate(id); jump(id); }}
         onAdd={() => setDialog({ kind: "add" })}
         onSearch={searchable.length > 0 ? () => setDialog({ kind: "search" }) : undefined}
+        onCompose={postable.length > 0 ? () => setDialog({ kind: "compose" }) : undefined}
         onOpenCopied={() => void openCopied()}
         onReadLater={() => togglePane("read_later")}
         onSettings={() => togglePane("settings")}
@@ -308,6 +320,7 @@ export function App() {
         <ChooseColumnDialog reason={dialog.reason} columns={workspace.columns.filter((c) => dialog.columns.includes(c.id))} profiles={workspace.profiles} statuses={statuses} onPick={(id) => choose(id, dialog.url)} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "search" && <SearchDialog columns={searchable} profiles={workspace.profiles} statuses={statuses} initial={searchChoice} onSubmit={search} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "compose" && <ComposeDialog columns={postable} profiles={workspace.profiles} statuses={statuses} initial={composing} onSubmit={compose} onClose={(state) => { setComposing(state); setDialog(null); }} />}
       {dialog?.kind === "open" && dialog.targets[0] && (
         <ConfirmDialog key={dialog.targets[0].column} title={tr("入力中の文章があります", "You have unsent text")} text={openText(workspace, dialog.targets[0].column)} action={tr("開く", "Open")} onConfirm={() => { open(dialog.targets[0]!); nextOpen(); }} onClose={nextOpen} />
       )}

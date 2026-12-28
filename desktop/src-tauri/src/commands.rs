@@ -167,6 +167,15 @@ fn read_clipboard(app: &AppHandle) -> String {
     app.clipboard().read_text().unwrap_or_default()
 }
 
+fn copy_text(app: &AppHandle, text: &str) -> bool {
+    #[cfg(debug_assertions)]
+    if let Some(f) = std::env::var_os("SNACCHI_CLIPBOARD_FILE") {
+        return std::fs::write(f, text).is_ok();
+    }
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().write_text(text).is_ok()
+}
+
 /// コピーしてある URL を、そのサイトのカラムで開く。複数あれば、どれで開くかを UI で選んでもらう。クリップボードは、これが呼ばれたときだけ読む
 #[tauri::command]
 pub fn open_copied_url(app: AppHandle) -> CopiedUrl {
@@ -268,6 +277,33 @@ pub fn open_url(column: ColumnId, url: String) {
 #[tauri::command]
 pub fn search(columns: Vec<ColumnId>, query: String) {
     site_host::search(&columns, &query);
+}
+
+/// 選んだカラムの投稿欄に `text` を入れる。投稿はしない。文を渡せる URL がないサイトがあれば、コピーして、貼り付けてもらう
+#[tauri::command]
+pub fn compose(app: AppHandle, columns: Vec<ColumnId>, text: String) {
+    let (filled, pasted): (Vec<_>, Vec<_>) = columns
+        .into_iter()
+        .partition(|c| site_host::site_of(c).is_some_and(|site| site.compose_url(&text).is_some()));
+    site_host::compose(&filled, &text);
+    if pasted.is_empty() {
+        return;
+    }
+    let copied = copy_text(&app, &text);
+    for column in pasted {
+        site_host::notify_result(
+            &column,
+            if copied {
+                tr(
+                    "コピーしました。投稿欄を開いて貼り付けてください",
+                    "Copied. Paste it into a new post.",
+                )
+            } else {
+                tr("コピーできませんでした", "Couldn’t copy the text")
+            },
+            !copied,
+        );
+    }
 }
 
 /// 起動時に「あとで見る」の一覧を取る。変わったら `read_later` が届く
