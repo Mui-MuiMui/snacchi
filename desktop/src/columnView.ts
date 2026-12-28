@@ -153,3 +153,9 @@ export function newsLabel(site: SiteId, unread: boolean): string {
   if (countsOwnUnread(site)) return unread ? tr("通知あり", "unread notifications") : tr("通知なし", "no unread notifications");
   return unread ? tr("新着あり", "new posts") : tr("新着なし", "no new posts");
 }
+
+/** 検索のページを URL で直接開けるサイト。値は `workspace/site.rs` の `search_prefix` */
+export const canSearch = (site: SiteId): boolean => site !== "crepu" && site !== "web";
+
+/** `canSearch` のサイトの、検索のページか */
+export const onSearchPage = (url: string): boolean => /^[^?#]*\/search(\/posts)?\?/.test(url);

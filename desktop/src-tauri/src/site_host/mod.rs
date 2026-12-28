@@ -136,6 +136,10 @@ pub(crate) struct Entry {
     /// 書きかけの文があるか、まだ分からないか（休止する前に、最後に聞いたとき）。このときは破棄しない
     pub draft: bool,
     pub page: Page,
+    /// `search` で開いた検索のページか、そこから開いた投稿を見ている。検索を繰り返さないように、自動更新を止める
+    pub searched: bool,
+    /// WebView がないまま検索したときの、その前のページ。履歴がないので、「戻る」で開けるように覚える
+    pub before_search: Option<String>,
     pub timer: Timer,
     pub recovery: recovery::Recovery,
     /// 再読み込みの間、上に重ねている前の画面
@@ -161,6 +165,8 @@ impl Entry {
             ever_created: false,
             draft: false,
             page: Page::default(),
+            searched: false,
+            before_search: None,
             recovery: recovery::Recovery::default(),
             cover: None,
             reload_asked: None,
@@ -178,6 +184,10 @@ impl Entry {
     /// いま開いているページ。WebView がなければ、次に開くページ
     pub fn url(&self) -> &str {
         self.page.url.as_deref().unwrap_or(&self.column.url)
+    }
+
+    fn can_go_back(&self) -> bool {
+        self.page.can_go_back || self.before_search.is_some()
     }
 
     fn status(&self) -> ColumnStatus {
@@ -198,7 +208,7 @@ impl Entry {
             column: self.column.id.clone(),
             url: self.url().to_string(),
             title: self.page.title.clone(),
-            can_go_back: self.page.can_go_back,
+            can_go_back: self.can_go_back(),
             can_go_forward: self.page.can_go_forward,
             loading: self.page.loading || creating || (never_opened && self.on_screen),
             lifecycle,
@@ -628,11 +638,30 @@ pub fn site_of(id: &ColumnId) -> Option<SiteId> {
 /// カラムで `url` を開く。書きかけの文があれば開かずに、`confirm_open` で利用者に確かめる
 pub fn open_link(id: &ColumnId, url: String) {
     let column = id.clone();
+    open_checked(id, NavigateAction::Open { url }, move || {
+        if let Some(app) = app() {
+            let _ = app.emit(event::FOCUS_COLUMN, column);
+        }
+    });
+}
+
+/// カラムで、サイトの検索のページを開く。書きかけの文があれば `open_link` と同じように確かめる
+pub fn search(ids: &[ColumnId], query: &str) {
+    for id in ids {
+        let query = query.to_owned();
+        open_checked(id, NavigateAction::Search { query }, || {});
+    }
+    place_columns(); // 画面の外で開いたカラムも、見えていないものとして休止の時計を進める
+}
+
+fn open_checked(id: &ColumnId, action: NavigateAction, opened: impl FnOnce() + 'static) {
+    let column = id.clone();
     ask_draft(id, move |draft| {
         if !draft {
-            open_in(&column, url);
+            navigate(&column, action);
+            opened();
         } else if let Some(app) = app() {
-            let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column, url });
+            let _ = app.emit(event::CONFIRM_OPEN, ConfirmOpen { column, action });
         }
     });
 }
@@ -679,23 +708,30 @@ pub fn ask_drafts(answers: &Sender<bool>) {
     }
 }
 
-fn open_in(id: &ColumnId, url: String) {
-    navigate(id, NavigateAction::Open { url });
-    if let Some(app) = app() {
-        let _ = app.emit(event::FOCUS_COLUMN, id);
-    }
-}
-
 pub fn navigate(id: &ColumnId, action: NavigateAction) {
     let ready = with(|h| h.entry(id).and_then(|e| e.view().cloned()));
     match (action, ready) {
-        (NavigateAction::Back, Some(v)) => unsafe {
-            let _ = v.wv.GoBack();
-        },
+        (NavigateAction::Back, ready) => go_back(id, ready),
         (NavigateAction::Forward, Some(v)) => unsafe {
             let _ = v.wv.GoForward();
         },
         (NavigateAction::Reload, Some(v)) => cover::reload(id, v.generation, &v.wv),
+        (NavigateAction::Search { query }, ready) => {
+            let url = with(|h| {
+                let e = h.entry_mut(id)?;
+                let url = e.column.site.search_url(&query)?;
+                let again = e.before_search.is_some() && e.column.site.is_search_page(e.url());
+                if ready.is_none() && !again {
+                    e.before_search = Some(e.url().to_owned());
+                }
+                e.searched = true;
+                e.page.url = Some(url.clone()); // 移動が始まるまでの間に、検索から離れたと見間違えないように
+                Some(url)
+            });
+            if let Some(url) = url {
+                navigate(id, NavigateAction::Open { url });
+            }
+        }
         (NavigateAction::Open { url }, ready) => {
             let Some(url) = policy::openable(&url) else {
                 notice(
@@ -712,7 +748,22 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
         }
         // WebView がないカラム：開き直す
         (NavigateAction::Reload, None) => reopen(id),
-        (NavigateAction::Back | NavigateAction::Forward, None) => {}
+        (NavigateAction::Forward, None) => {}
+    }
+}
+
+fn go_back(id: &ColumnId, ready: Option<View>) {
+    let before = with(|h| {
+        h.entry_mut(id)
+            .filter(|e| !e.page.can_go_back)
+            .and_then(|e| e.before_search.take())
+    });
+    match (before, ready) {
+        (Some(url), _) => navigate(id, NavigateAction::Open { url }),
+        (None, Some(v)) => unsafe {
+            let _ = v.wv.GoBack();
+        },
+        (None, None) => {}
     }
 }
 
