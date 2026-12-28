@@ -1,5 +1,6 @@
 //! 右クリック：アダプタを呼んで標準メニューに項目を足す（architecture.md §4.5）。
 
+use tauri::{Emitter, Manager};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{w, Interface, HSTRING, PWSTR},
@@ -7,8 +8,10 @@ use windows::{
 };
 
 use crate::adapter_bridge::{parse_resolve, resolve_script, FailReason, PostRef, Resolved};
+use crate::ipc::event;
 use crate::lang::tr;
 use crate::media::{request_save, SaveRequest};
+use crate::read_later::{LaterPost, ReadLater};
 use crate::workspace::ColumnId;
 
 use super::menu::{css_point, items_for, MenuAction, MenuItem};
@@ -170,6 +173,19 @@ fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
                 Err(_) => tr("URL をコピーできませんでした", "Couldn’t copy the URL"),
             };
             notice(Some(id.clone()), message.into());
+        }
+        MenuAction::ReadLater => {
+            let Some(later) = LaterPost::of(post) else {
+                return;
+            };
+            let message = match app.state::<ReadLater>().add(later) {
+                Ok(posts) => {
+                    let _ = app.emit(event::READ_LATER, posts);
+                    tr("「あとで見る」に追加しました", "Saved for later").into()
+                }
+                Err(e) => tr!("追加できませんでした：{e}", "Couldn’t save it: {e}"),
+            };
+            notice(Some(id.clone()), message);
         }
         MenuAction::Unavailable => {}
         MenuAction::Save(selection) => request_save(

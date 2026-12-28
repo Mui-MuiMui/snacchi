@@ -8,6 +8,8 @@ use crate::media::SaveSelection;
 pub enum MenuAction {
     /// 正規化した投稿 URL をクリップボードへ
     CopyUrl(String),
+    /// 「あとで見る」の一覧に入れる
+    ReadLater,
     Save(SaveSelection),
     /// このサイトでは使えないことを示すだけ。灰色で出す
     Unavailable,
@@ -40,6 +42,12 @@ pub fn items_for(post: &PostRef, hit: Option<usize>) -> Vec<MenuItem> {
             action: MenuAction::CopyUrl(url.to_string()),
         })
         .collect();
+    if post.url.is_some() {
+        items.push(MenuItem {
+            label: tr("snacchi: あとで見る", "snacchi: Save for later"),
+            action: MenuAction::ReadLater,
+        });
+    }
     // 1 枚だけの投稿なら、どこを右クリックしても「この画像」で迷わない
     let one_image = match (hit.filter(|i| images.contains(i)), images.as_slice()) {
         (Some(i), _) => Some(i),
@@ -121,7 +129,10 @@ mod tests {
     #[test]
     fn a_post_without_media_only_offers_the_url() {
         let items = items_for(&post(&[]), None);
-        assert_eq!(labels(&items), ["snacchi: 投稿の URL をコピー"]);
+        assert_eq!(
+            labels(&items),
+            ["snacchi: 投稿の URL をコピー", "snacchi: あとで見る"]
+        );
         assert_eq!(
             items[0].action,
             MenuAction::CopyUrl("https://x.com/alice/status/1".into())
@@ -142,8 +153,12 @@ mod tests {
         };
         let copy = MenuAction::CopyUrl(post.url.as_ref().unwrap().to_string());
         let one = MenuAction::Save(SaveSelection::One(1));
-        assert_eq!(actions(hit), [copy.clone(), one, MenuAction::Unavailable]);
-        assert_eq!(actions(None), [copy.clone(), MenuAction::Unavailable]);
+        let later = MenuAction::ReadLater;
+        assert_eq!(
+            actions(hit),
+            [copy.clone(), later.clone(), one, MenuAction::Unavailable]
+        );
+        assert_eq!(actions(None), [copy, later, MenuAction::Unavailable]);
 
         let json = include_str!("../../../../adapters/fixtures/resolve/mixi2-video.json");
         let Ok(Resolved::Found { post, hit }) = parse_resolve(SiteId::Mixi2, json) else {
@@ -171,8 +186,8 @@ mod tests {
         let p = post(&["image"]);
         for hit in [None, Some(0)] {
             let items = items_for(&p, hit);
-            assert_eq!(items[1].action, MenuAction::Save(SaveSelection::One(0)));
-            assert_eq!(items.len(), 2);
+            assert_eq!(items[2].action, MenuAction::Save(SaveSelection::One(0)));
+            assert_eq!(items.len(), 3);
         }
     }
 
@@ -184,13 +199,14 @@ mod tests {
             on.iter().map(|i| i.action.clone()).collect::<Vec<_>>(),
             [
                 MenuAction::CopyUrl("https://x.com/alice/status/1".into()),
+                MenuAction::ReadLater,
                 MenuAction::Save(SaveSelection::One(1)),
                 MenuAction::Save(SaveSelection::AllImages),
             ]
         );
         let off = items_for(&p, None);
-        assert_eq!(off.len(), 2);
-        assert_eq!(off[1].action, MenuAction::Save(SaveSelection::AllImages));
+        assert_eq!(off.len(), 3);
+        assert_eq!(off[2].action, MenuAction::Save(SaveSelection::AllImages));
     }
 
     #[test]

@@ -304,6 +304,10 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                 Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
             }
+            TextButton({ onClose(); app.readLaterOpen = true }, Modifier.fillMaxWidth()) {
+                GlyphIcon(Glyph.Bookmark, null, Modifier.size(18.dp), LocalContentColor.current)
+                Text(tr("あとで見る", "Saved for later"), Modifier.padding(start = 8.dp))
+            }
             UpdateItem(app, onPressed = onClose)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                 Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text(tr("カラムを追加", "Add column")) }

@@ -21,6 +21,7 @@ use crate::lang::{self, tr, Lang};
 use crate::launch;
 use crate::media;
 use crate::post_link;
+use crate::read_later::{LaterPost, ReadLater};
 use crate::site_host;
 use crate::state::AppState;
 use crate::tray;
@@ -261,6 +262,41 @@ fn open_in_column(site: SiteId, url: String) -> CopiedUrl {
 #[tauri::command]
 pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
+}
+
+/// 起動時に「あとで見る」の一覧を取る。変わったら `read_later` が届く
+#[tauri::command]
+pub fn get_read_later(app: AppHandle, list: State<ReadLater>) -> Vec<LaterPost> {
+    if let Some(message) = list.take_notice() {
+        notify(&app, message);
+    }
+    list.posts()
+}
+
+/// 一覧の投稿を、そのサイトのカラムで開く。流れは `open_copied_url` と同じ
+#[tauri::command]
+pub fn open_read_later(app: AppHandle, url: String) -> CopiedUrl {
+    let Some((site, url)) = post_link::normalize(&url) else {
+        notify(
+            &app,
+            tr("開けない URL です", "This URL can’t be opened").into(),
+        );
+        return CopiedUrl::None;
+    };
+    open_in_column(site, url)
+}
+
+#[tauri::command]
+pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, url: String) {
+    match list.remove(&url) {
+        Ok(posts) => {
+            let _ = app.emit(event::READ_LATER, posts);
+        }
+        Err(e) => notify(
+            &app,
+            tr!("削除できませんでした：{e}", "Couldn’t remove it: {e}"),
+        ),
+    }
 }
 
 /// カラムの追加で入れた URL を読み取る

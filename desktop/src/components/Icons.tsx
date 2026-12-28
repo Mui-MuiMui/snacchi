@@ -11,6 +11,7 @@ function Svg({ children, size = 16, fill = "none", width = 1.5 }: { children: Re
 export const IconPlus = () => <Svg><path d="M8 3v10M3 8h10" /></Svg>;
 export const IconPaste = () => <Svg><path d="M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5M6 1.8h4v2.400H6zM5.800 9.200h4.400M8.300 7.200l2 2-2 2" /></Svg>;
 export const IconCopy = () => <Svg><path d="M6 5.5h6.500v8H6zM3.500 10.500v-8H10" /></Svg>;
+export const IconBookmark = () => <Svg><path d="M4 2.500h8v11L8 10.500l-4 3z" /></Svg>;
 export const IconSettings = () => (
   <Svg><path d="M2 5h12M2 11h12" /><circle cx="6" cy="5" r="1.8" fill="var(--color-bg)" /><circle cx="10" cy="11" r="1.8" fill="var(--color-bg)" /></Svg>
 );
