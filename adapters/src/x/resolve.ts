@@ -88,6 +88,18 @@ export function textAt(doc: Document, store: PostStore, x: number, y: number): s
   return store.text(at.link.postId) ?? shownText(at.article);
 }
 
+// 画面に出ている画像か、動画の表紙。アイコンやリンクのカードの画像は数えない
+const THUMB = /^https:\/\/pbs\.twimg\.com\/(?:media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\//;
+
+export function thumbAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const article = postOf(store, doc.elementFromPoint(x, y))?.article;
+  for (const e of Array.from(article?.querySelectorAll("img, video") ?? [])) {
+    const src = e.getAttribute(e.tagName === "VIDEO" ? "poster" : "src");
+    if (src && THUMB.test(src) && e.closest('article, div[role="link"]') === article) return src;
+  }
+  return null;
+}
+
 export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
   resolveFrom(doc, store, doc.elementFromPoint(x, y));
 

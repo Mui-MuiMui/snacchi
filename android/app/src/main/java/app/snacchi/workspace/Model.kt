@@ -40,8 +40,8 @@ enum class SiteId(
 
     @SerialName("bluesky")
     Bluesky(
-        "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social"),
-        outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com"),
+        "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social", "video.bsky.app"),
+        outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com", "video.cdn.bsky.app"),
     ),
 
     @SerialName("pommu")

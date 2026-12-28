@@ -70,6 +70,21 @@ export function textAt(doc: Document, store: PostStore, x: number, y: number): s
   return found.root && textOf(own(found.root, '[data-testid="postText"], [data-word-wrap]')[0]);
 }
 
+// 動画の表紙は、動画の後ろの箱の背景にある
+const VIDEO_THUMB = /https:\/\/video\.bsky\.app\/watch\/[^"')\s]+/;
+
+export function thumbAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const found = postOf(store, doc.elementFromPoint(x, y));
+  if (!found) return null;
+  if (!found.root) return imageUnder(found.el)?.url ?? null;
+  for (const e of own(found.root, 'img, [style*="video.bsky.app"]')) {
+    const src = e.getAttribute("src");
+    const thumb = src ? imageFromUrl(src) && src : VIDEO_THUMB.exec(e.getAttribute("style") ?? "")?.[0];
+    if (thumb) return thumb;
+  }
+  return null;
+}
+
 export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
   resolveFrom(doc, store, doc.elementFromPoint(x, y));
 

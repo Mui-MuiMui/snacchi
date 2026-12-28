@@ -45,6 +45,11 @@ export function textAt(doc: Document, x: number, y: number): string | null {
   return container ? textOf(own(container, '[data-testid="post-text-content"]')[0]) : null;
 }
 
+export function thumbAt(doc: Document, x: number, y: number): string | null {
+  const container = doc.elementFromPoint(x, y)?.closest(CONTAINER);
+  return (container && domImages(container)[0]?.url) ?? null;
+}
+
 export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
   resolveFrom(doc, store, doc.elementFromPoint(x, y));
 

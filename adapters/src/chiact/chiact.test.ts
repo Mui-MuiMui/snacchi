@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt } from "./resolve";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
@@ -109,6 +109,14 @@ describe("textAt", () => {
     expect(textAt(document, s, 0, 0)).toBeNull();
     s.ingest(`8:${JSON.stringify({ post: { postUuid: UUID, caption } })}\n`);
     expect(textAt(document, s, 0, 0)).toBe(caption);
+  });
+});
+
+describe("thumbAt", () => {
+  it("画面に出ている 1 枚目の画像。保護用の透明画像は数えない", () => {
+    document.body.innerHTML = article(UUID, `<p>x</p>${guard}${imgBtn(10, 20)}${imgBtn(10, 21)}`);
+    at(document.querySelector("p"));
+    expect(thumbAt(document, 0, 0)).toBe(cdn(10, 20, "thumbnail_timeline_960"));
   });
 });
 

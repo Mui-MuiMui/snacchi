@@ -14,6 +14,7 @@ interface Reader {
   pagePost(loc: Location): string | null; // そのページが開いている投稿。一覧なら null
   resolveAt(doc: Document, x: number, y: number): ResolveResult;
   textAt(doc: Document, x: number, y: number): string | null;
+  thumbAt?(doc: Document, x: number, y: number): string | null; // 画像を保存しないサイトは持たない
   bell?: Bell; // 未読の通知を数えられるサイトだけ
 }
 
@@ -33,6 +34,7 @@ export function installUnseen(win: Window & typeof globalThis, reader: Reader): 
     site: reader.site,
     resolveAt: (x, y) => reader.resolveAt(doc, x, y),
     textAt: (x, y) => reader.textAt(doc, x, y),
+    thumbAt: (x, y) => reader.thumbAt?.(doc, x, y) ?? null,
     newItems: () => (reader.bell ? reader.bell.count() : 0), // 数えないサイトは 0。null だと、アプリが聞き続ける
     refresh: () => (typed.mayHaveDraft() || opened() || isReading(win) ? "busy" : "reload"),
     hasDraft: () => typed.hasDraft(),

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt } from "./resolve";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 // Bluesky の応答と画面の構造をまねた合成データ
@@ -163,6 +163,24 @@ describe("textAt", () => {
     expect(textAt(document, store(view("a")), 0, 0)).toBe("本文");
     expect(textAt(document, new PostStore(), 0, 0)).toBe("画面の本文");
     expect(textAt(document, store(view("a", undefined, { text: "" })), 0, 0)).toBeNull();
+  });
+});
+
+describe("thumbAt", () => {
+  const thumbOf = (inner: string): string | null => {
+    document.body.innerHTML = item("a", `<i id="in"></i>${inner}`);
+    at("in");
+    return thumbAt(document, new PostStore(), 0, 0);
+  };
+
+  it("画面に出ている 1 枚目の画像。引用の画像は数えない", () => {
+    expect(thumbOf(quote(thumb("bafyq", OTHER)) + thumb("bafya") + thumb("bafyb"))).toBe(`https://cdn.bsky.app/img/feed_thumbnail/plain/${DID}/bafya`);
+    expect(thumbOf(quote(thumb("bafyq", OTHER)))).toBeNull();
+  });
+
+  it("動画は、後ろの箱の背景にある表紙", () => {
+    const url = "https://video.bsky.app/watch/did%3Aplc%3Aabc/bafyv/thumbnail.jpg";
+    expect(thumbOf(`<div style='background-image: url("${url}")'><video src="blob:https://bsky.app/1"></video></div>`)).toBe(url);
   });
 });
 

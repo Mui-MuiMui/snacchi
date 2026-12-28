@@ -12,6 +12,8 @@ use crate::workspace::SiteId;
 
 const MAX_ID_LEN: usize = 128;
 const MAX_HANDLE_LEN: usize = 253;
+/// 受け取る本文の長さ。一覧に出すのは書き出しだけ
+const MAX_TEXT: usize = 2000;
 /// 画像として保存してよい拡張子。中身はページが決めるので、実行できるファイルの名前で保存させない
 const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif"];
 
@@ -190,16 +192,40 @@ pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeErr
     Ok(Resolved::Found { post, hit: raw.hit })
 }
 
-/// アダプタの `resolveAt` を呼ぶスクリプト（architecture.md §3）。座標は CSS ピクセル。
+/// 「あとで見る」の一覧に出す、投稿の中身
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Preview {
+    pub text: Option<String>,
+    /// 画面に出ている 1 枚目の画像か、動画の表紙
+    pub thumb: Option<Url>,
+}
+
+/// `press_script` の結果。中身がおかしくても、投稿の URL などは使えるようにする
+pub fn parse_press(expected: SiteId, json: &str) -> Result<(Resolved, Preview), BridgeError> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| BridgeError::Malformed(e.to_string()))?;
+    let resolved = parse_resolve(expected, &v["resolved"].to_string())?;
+    let preview = Preview {
+        text: v["text"].as_str().map(str::to_string),
+        thumb: v["thumb"]
+            .as_str()
+            .and_then(|u| check_url("thumb", u, expected.media_hosts()).ok()),
+    };
+    Ok((resolved, preview))
+}
+
+/// 右クリックされた場所の投稿をアダプタに聞くスクリプト（architecture.md §3）。座標は CSS ピクセル。
 /// アダプタがないときや約束のバージョンが違うときも、必ず JSON を返す
-pub fn resolve_script(x: f64, y: f64) -> Option<String> {
+pub fn press_script(x: f64, y: f64) -> Option<String> {
     if !x.is_finite() || !y.is_finite() {
         return None;
     }
     Some(format!(
         "(() => {{ const a = window.__snacchi; \
-         if (!a || a.protocol !== 1) return JSON.stringify({{ ok: false, reason: \"adapter_missing\" }}); \
-         return JSON.stringify(a.resolveAt({x}, {y})); }})()"
+         if (!a || a.protocol !== 1) return JSON.stringify({{ resolved: {{ ok: false, reason: \"adapter_missing\" }} }}); \
+         let text = null, thumb = null; \
+         try {{ text = a.textAt({x}, {y})?.slice(0, {MAX_TEXT}) ?? null; thumb = a.thumbAt({x}, {y}); }} catch (e) {{}} \
+         return JSON.stringify({{ resolved: a.resolveAt({x}, {y}), text, thumb }}); }})()"
     ))
 }
 
@@ -396,12 +422,36 @@ mod tests {
     }
 
     #[test]
-    fn resolve_script_embeds_the_point_and_guards_a_missing_adapter() {
-        let js = resolve_script(12.5, 300.0).unwrap();
+    fn press_script_embeds_the_point_and_guards_a_missing_adapter() {
+        let js = press_script(12.5, 300.0).unwrap();
         assert!(js.contains("a.resolveAt(12.5, 300)"));
         assert!(js.contains("adapter_missing"));
-        assert!(resolve_script(f64::NAN, 1.0).is_none());
-        assert!(resolve_script(1.0, f64::INFINITY).is_none());
+        assert!(press_script(f64::NAN, 1.0).is_none());
+        assert!(press_script(1.0, f64::INFINITY).is_none());
+    }
+
+    #[test]
+    fn a_bad_preview_does_not_lose_the_post() {
+        let press = |text: Value, thumb: Value| {
+            let v = json!({ "resolved": good(), "text": text, "thumb": thumb });
+            let (resolved, preview) = parse_press(SiteId::X, &v.to_string()).unwrap();
+            assert!(matches!(resolved, Resolved::Found { .. }));
+            (preview.text, preview.thumb.map(|u| u.to_string()))
+        };
+        let url = "https://pbs.twimg.com/media/A?format=jpg&name=small";
+        assert_eq!(
+            press(json!("本文"), json!(url)),
+            (Some("本文".into()), Some(url.into()))
+        );
+        for bad in [
+            json!(null),
+            json!(1),
+            json!("https://example.com/a.jpg"),
+            json!("http://pbs.twimg.com/a.jpg"),
+        ] {
+            assert_eq!(press(json!({}), bad), (None, None));
+        }
+        assert!(parse_press(SiteId::X, "[]").is_err());
     }
 
     #[test]

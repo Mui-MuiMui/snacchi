@@ -5,10 +5,9 @@ import { freeName } from "../columnView";
 import { getBackend } from "../ipc";
 import { useOverlay } from "../state/useOverlay";
 import { tr } from "../lang";
-import { siteName } from "../theme";
+import { SITES, siteName } from "../theme";
 import { SiteMark } from "./SiteMark";
 
-const SITES: SiteId[] = ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"];
 const NEW = "__new__";
 
 /** `address` は、URL を指定したカラム（`web`）だけが持つ */

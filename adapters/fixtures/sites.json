@@ -16,8 +16,8 @@
     "outside_hosts": ["go.bsky.app"],
     "login_entrances": [],
     "post_hosts": ["bsky.app"],
-    "media_hosts": ["cdn.bsky.app", "bsky.social"],
-    "media_redirect_hosts": ["host.bsky.network", "r2.cloudflarestorage.com"]
+    "media_hosts": ["cdn.bsky.app", "bsky.social", "video.bsky.app"],
+    "media_redirect_hosts": ["host.bsky.network", "r2.cloudflarestorage.com", "video.cdn.bsky.app"]
   },
   {
     "site": "pommu",
