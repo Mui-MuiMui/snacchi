@@ -108,15 +108,15 @@ data class PostSheet(val columnId: String, val post: PostRef, val actions: List<
 sealed interface PendingOpen {
     val link: PostLink
 
-    /** 書きかけの文がある */
-    data class Draft(val columnId: String, override val link: PostLink) : PendingOpen
-
     /** そのサイトのカラムが複数ある。勝手に選ぶと、見せたくないアカウントのおすすめに影響する */
     data class Choose(override val link: PostLink) : PendingOpen
 
     /** そのサイトのカラムがない */
     data class NoColumn(override val link: PostLink) : PendingOpen
 }
+
+/** 書きかけの文があるカラムで `url` を開いてよいかを、利用者に確かめる。`search` は、まとめて検索で開くページか */
+data class DraftOpen(val columnId: String, val url: String, val search: Boolean)
 
 /** `opens` は開くカラムの数。この版の知らないサイトのものは開けないので数えない */
 data class PendingImport(val file: SettingsFile, val opens: Int)
@@ -166,6 +166,10 @@ class AppState(private val app: Application) : HostEvents {
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
 
+    /** 1 つずつ確かめる */
+    var drafts by mutableStateOf(emptyList<DraftOpen>())
+        private set
+
     /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
     var pendingImport by mutableStateOf<PendingImport?>(null)
 
@@ -174,6 +178,16 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 「あとで見る」の一覧を出しているか */
     var readLaterOpen by mutableStateOf(false)
+
+    /** まとめて検索の画面を出しているか */
+    var searchOpen by mutableStateOf(false)
+
+    /** まとめて検索で、外したサイトと、サイトごとに選んだカラム。アプリを閉じるまで覚えておく */
+    var searchOff by mutableStateOf(emptySet<SiteId>())
+    var searchPicked by mutableStateOf(emptyMap<SiteId, String>())
+
+    /** まとめて検索で使えるカラム */
+    val searchable: List<Column> get() = workspace.shown.filter { it.site.searchPrefix != null }
 
     var barHidden by mutableStateOf(false)
         private set
@@ -356,8 +370,31 @@ class AppState(private val app: Application) : HostEvents {
     fun openChecked(column: Column, link: PostLink) {
         pendingOpen = null
         host(column).checkDraft { draft ->
-            if (draft) pendingOpen = PendingOpen.Draft(column.id, link) else openIn(column.id, link)
+            if (draft) ask(DraftOpen(column.id, link.url, search = false)) else openIn(column.id, link)
         }
+    }
+
+    private fun ask(open: DraftOpen) {
+        drafts = drafts.filter { it.columnId != open.columnId } + open
+    }
+
+    fun answerDraft(open: DraftOpen, discard: Boolean) {
+        drafts = drafts - open
+        val column = workspace.columns.find { it.id == open.columnId }
+        if (!discard || column == null) return
+        reveal(column.id)
+        if (open.search) host(column).search(open.url) else host(column).navigate(open.url)
+    }
+
+    /** 選んだカラムで、それぞれのサイトの検索のページを 1 回ずつ開く */
+    fun search(query: String, columns: List<Column>) {
+        searchOpen = false
+        for (c in columns) {
+            val url = c.site.searchUrl(query) ?: continue
+            host(c).checkDraft { draft -> if (draft) ask(DraftOpen(c.id, url, search = true)) else host(c).search(url) }
+        }
+        // 先に見せると、まだ開いていないカラムが、前のページも読み込んでしまう
+        reveal((columns.find { it.id == currentId } ?: columns.first()).id)
     }
 
     /** どれかのカラムに書きかけの文があるか。答えないページは待ち続けない */
@@ -377,10 +414,14 @@ class AppState(private val app: Application) : HostEvents {
 
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
+        reveal(columnId)
+        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
+    }
+
+    private fun reveal(columnId: String) {
         settingsOpen = false // 開いたままだと、リンクの行き先が見えない
         readLaterOpen = false
         show(columnId)
-        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
 
     fun step(by: Int) {

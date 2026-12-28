@@ -81,6 +81,12 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     private val reconnect = Reconnect()
     private val retry = Runnable { web?.reload() }
 
+    /** `search` で開いた検索のページか、そこから開いた投稿を見ている。検索を繰り返さないように、自動更新を止める */
+    private var searched = false
+
+    /** WebView がないまま検索したときの、その前のページ。履歴がないので、「戻る」で開けるように覚える */
+    private var beforeSearch: String? = null
+
     /**
      * アプリが表にある間、見えていなくても動かし続けるか。通知するカラムは、別のセットを出していても続ける。
      * 自動更新だけのカラムは、別のセットを出している間は止める。誰も見ていないページのために通信しない
@@ -121,6 +127,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         web?.loadUrl(url) ?: create(url)
     }
 
+    /** `url` は、このサイトの検索のページ */
+    fun search(url: String) {
+        if (web == null && (beforeSearch == null || !column.site.isSearchPage(state.url))) beforeSearch = state.url
+        searched = true
+        state.url = url // 移動が始まるまでの間に、検索から離れたと見間違えないように
+        navigate(url)
+    }
+
     /** 書きかけの文があるかをページに聞く。聞けなければ、ないものとして進む */
     fun checkDraft(done: (Boolean) -> Unit) {
         web?.evaluateJavascript(Adapter.HAS_DRAFT) { done(it == "true") } ?: done(false)
@@ -146,7 +160,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (web != null && !column.pinned && builtFor !== events.screen()) destroy()
     }
 
-    fun back() { web?.goBack() }
+    fun back() {
+        val before = beforeSearch
+        if (web?.canGoBack() != true && before != null) {
+            beforeSearch = null
+            navigate(before)
+        } else web?.goBack()
+    }
+
     fun forward() { web?.goForward() }
 
     fun destroy() {
@@ -176,13 +197,16 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         val w = web ?: return
         if (hiddenSince != null && !paused && reconnect.due(now)) return reconnectNow()
         val ready = (keepsRunning || events.inCurrentSet(column)) && !state.loading && state.error == null && !state.reconnecting && !paused
+        if (!state.loading && !column.site.isSearchPage(state.url) && !isPostPage(state.url)) searched = false
+        val refreshSecs = column.autoRefreshSecs.takeUnless { searched }
         val away = column.notifies && hidden >= suspendAfterSecs
         // 投稿のページを最初に開くページに選んでいれば、戻る先の一覧がない
-        if (away && ready && isPostPage(state.url) && !isPostPage(column.homeUrl)) {
+        val offFeed = isPostPage(state.url) || (searched && !column.site.countsOwnUnread)
+        if (away && ready && offFeed && !isPostPage(column.homeUrl)) {
             backToFeed(w)
             return
         }
-        val due = if (foreground) scheduler.due(column.autoRefreshSecs, column.notifies, ready, now) else scheduler.due(column.autoRefreshSecs, column.notifies, ready, now, Scheduler.CATCH_UP_ASLEEP_MS)
+        val due = if (foreground) scheduler.due(refreshSecs, column.notifies, ready, now) else scheduler.due(refreshSecs, column.notifies, ready, now, Scheduler.CATCH_UP_ASLEEP_MS)
         when (due) {
             Scheduler.Action.Refresh -> refresh(w, away)
             Scheduler.Action.CheckNewItems -> checkNewItems()
@@ -224,7 +248,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         if (!column.notifies) pause()
     }
 
-    /** 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない。リンクから投稿を直接開いたときは、戻る履歴がない */
+    /** 投稿や検索のページを開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない。リンクから投稿を直接開いたときは、戻る履歴がない */
     private fun backToFeed(w: WebView) = checkDraft { draft ->
         if (draft || w !== web || hiddenSince == null) return@checkDraft
         if (w.canGoBack()) w.goBack() else w.loadUrl(column.homeUrl)
@@ -446,7 +470,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             // ログイン画面に「戻る」で戻らないように、ログインを終えたら履歴を消す
             if (leftLogin(column.site, view.visited())) view.clearHistory()
-            state.canGoBack = view.canGoBack()
+            state.canGoBack = view.canGoBack() || beforeSearch != null
             state.canGoForward = view.canGoForward()
             state.url = url
             if (url.startsWith("https://") && classify(column.site, null, url) == LinkTarget.InColumn) events.urlChanged(column, url)

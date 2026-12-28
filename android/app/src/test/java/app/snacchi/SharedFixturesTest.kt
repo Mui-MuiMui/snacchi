@@ -90,6 +90,16 @@ class SharedFixturesTest {
         }
     }
 
+    @Test fun searches() {
+        for (c in read("searches.json").jsonArray.map { it.jsonObject }) {
+            val s = site(c["site"]!!.text)
+            val url = s.searchUrl(c["query"]!!.text)
+            assertEquals(c["name"]!!.text, c["url"]!!.jsonPrimitive.contentOrNull, url)
+            if (url != null) assertTrue(s.isSearchPage(url))
+            assertFalse(s.isSearchPage(s.home ?: "https://example.com/"))
+        }
+    }
+
     @Test fun hlsPlaylists() {
         for (c in read("hls-cases.json").jsonArray.map { it.jsonObject }) {
             val expected = (c["segments"] as? JsonArray)?.map { it.text }
@@ -104,6 +114,7 @@ class SharedFixturesTest {
         for (c in sites) {
             val s = site(c["site"]!!.text)
             assertEquals(s.id, c["home"]!!.jsonPrimitive.contentOrNull, s.home)
+            assertEquals(s.id, c["search"]!!.jsonPrimitive.contentOrNull, s.searchPrefix)
             assertEquals(s.id, c.list("navigation_hosts"), s.navigationHosts)
             assertEquals(s.id, c.list("outside_hosts"), s.outsideHosts)
             assertEquals(s.id, c.list("login_entrances"), s.loginEntrances.map { it.host + it.pathPrefix })

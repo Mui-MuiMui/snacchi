@@ -123,13 +123,18 @@ fun MainScreen(app: AppState) {
     when (val open = app.pendingOpen) {
         is PendingOpen.NoColumn -> AddColumnSheet(app, open.link) { app.pendingOpen = null }
         is PendingOpen.Choose -> ChooseColumnSheet(app, open.link) { app.pendingOpen = null }
-        is PendingOpen.Draft -> AlertDialog(
-            { app.pendingOpen = null }, title = { Text(tr("入力中の文章があります", "You have unsent text")) }, text = { Text(tr("別のページを開くと消えます。", "Opening another page will discard it.")) },
-            confirmButton = { TextButton({ app.openIn(open.columnId, open.link) }) { Text(tr("開く", "Open")) } },
-            dismissButton = { TextButton({ app.pendingOpen = null }) { Text(tr("キャンセル", "Cancel")) } },
-        )
         null -> Unit
     }
+    app.drafts.firstOrNull()?.let { open ->
+        val name = app.workspace.columns.find { it.id == open.columnId }?.let { c -> c.site.label + app.workspace.profileOf(c)?.name.orEmpty().let { tr("「$it」", " “$it”") } }.orEmpty()
+        AlertDialog(
+            { app.answerDraft(open, discard = false) }, title = { Text(tr("入力中の文章があります", "You have unsent text")) },
+            text = { Text(tr("${name}で別のページを開くと消えます。", "Opening another page in $name will discard it.")) },
+            confirmButton = { TextButton({ app.answerDraft(open, discard = true) }) { Text(tr("開く", "Open")) } },
+            dismissButton = { TextButton({ app.answerDraft(open, discard = false) }) { Text(tr("キャンセル", "Cancel")) } },
+        )
+    }
+    if (app.searchOpen) SearchSheet(app) { app.searchOpen = false }
     app.pendingImport?.let { picked ->
         val hidden = app.workspace.kept.columns.size
         AlertDialog(
@@ -143,7 +148,7 @@ fun MainScreen(app: AppState) {
             dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
-    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || menu != null || app.pendingImport != null)
+    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || app.searchOpen || menu != null || app.pendingImport != null)
     if (app.readLaterOpen) ReadLaterScreen(app) { app.readLaterOpen = false }
     if (app.settingsOpen) SettingsScreen(app) { app.settingsOpen = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
@@ -316,6 +321,7 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
             }
             UpdateProgress(app)
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column")) }
+            if (app.searchable.isNotEmpty()) IconButton({ app.searchOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Search, tr("まとめて検索", "Search sites")) }
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, tr("コピーした URL を開く", "Open copied URL")) }
             IconButton({ app.readLaterOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Bookmark, tr("あとで見る", "Saved for later")) }
             IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, tr("設定", "Settings")) }

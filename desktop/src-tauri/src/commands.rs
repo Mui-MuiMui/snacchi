@@ -264,6 +264,12 @@ pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
 }
 
+/// 選んだカラムで、それぞれのサイトの検索のページを 1 回ずつ開く。書きかけの文があるカラムは、`confirm_open` で確かめる
+#[tauri::command]
+pub fn search(columns: Vec<ColumnId>, query: String) {
+    site_host::search(&columns, &query);
+}
+
 /// 起動時に「あとで見る」の一覧を取る。変わったら `read_later` が届く
 #[tauri::command]
 pub fn get_read_later(app: AppHandle, list: State<ReadLater>) -> Vec<LaterPost> {

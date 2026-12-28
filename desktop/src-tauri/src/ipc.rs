@@ -70,7 +70,13 @@ pub enum NavigateAction {
     Back,
     Forward,
     Reload,
-    Open { url: String },
+    Open {
+        url: String,
+    },
+    /// サイトの検索のページを開く
+    Search {
+        query: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -164,12 +170,12 @@ pub struct PickedSettings {
     pub closes_hidden: u32,
 }
 
-/// `confirm_open` イベント。書きかけの文があるカラムで開いてよいかを、利用者に確かめる
+/// `confirm_open` イベント。書きかけの文があるカラムで `action` をしてよいかを、利用者に確かめる
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ConfirmOpen {
     pub column: ColumnId,
-    pub url: String,
+    pub action: NavigateAction,
 }
 
 /// `notice` イベント。トーストに出す文

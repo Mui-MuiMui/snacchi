@@ -107,6 +107,7 @@ pub fn run() {
             commands::focus_shell,
             commands::open_copied_url,
             commands::open_url,
+            commands::search,
             commands::get_read_later,
             commands::open_read_later,
             commands::remove_read_later,

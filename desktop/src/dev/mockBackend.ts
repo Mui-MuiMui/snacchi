@@ -202,11 +202,13 @@ export function createMockBackend(): Backend {
       const mine = ws.columns.filter((c) => c.site === "x");
       if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id), reason: null };
       if (!mine[0]) return { type: "no_column", site: "x", url };
-      emit("confirm_open", { column: mine[0].id, url });
+      emit("confirm_open", { column: mine[0].id, action: { type: "open", url } });
       return { type: "opening" };
     },
     takeLaunchUrl: async () => null,
-    openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    openUrl: async (column, url) => emit("confirm_open", { column, action: { type: "open", url } }),
+    // `?drafts` で、どのカラムにも書きかけの文があるところを見せる
+    search: async (columns, query) => { if (params.has("drafts")) columns.forEach((column) => emit("confirm_open", { column, action: { type: "search", query } })); },
     getReadLater: async () => later,
     openReadLater: async (url) => {
       const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));
