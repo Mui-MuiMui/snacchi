@@ -61,6 +61,45 @@ impl SiteId {
         })
     }
 
+    /// 検索のページの URL の、言葉の前まで。確かめられないサイトは `None`
+    fn search_prefix(&self) -> Option<&'static str> {
+        match self {
+            SiteId::X => Some("https://x.com/search?q="),
+            SiteId::Bluesky => Some("https://bsky.app/search?q="),
+            SiteId::Pommu => Some("https://ch.dlsite.com/pommu/search?word="),
+            SiteId::Chiact => Some("https://chiact.net/search?tab=content&keyword="),
+            SiteId::Mixi2 => Some("https://mixi.social/search/posts?q="),
+            SiteId::Crepu => Some("https://crepu.net/search?text="),
+            SiteId::Web => None,
+        }
+    }
+
+    /// 検索のページの URL の、言葉のあと。くるっぷは、検索オプションを何も変えずに検索したときの値
+    fn search_suffix(&self) -> &'static str {
+        match self {
+            SiteId::Crepu => "&or=false&fuzzy=false&sort=0&post=11111",
+            _ => "",
+        }
+    }
+
+    /// `query` の検索のページ。決まりは Android 版と同じで、`adapters/fixtures/searches.json` で突き合わせる
+    pub fn search_url(&self, query: &str) -> Option<String> {
+        let query = Some(query.trim()).filter(|q| !q.is_empty())?;
+        let encoded: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
+        Some(format!(
+            "{}{}{}",
+            self.search_prefix()?,
+            encoded.replace('+', "%20"),
+            self.search_suffix()
+        ))
+    }
+
+    /// このサイトの検索のページか。言葉は問わない
+    pub fn is_search_page(&self, url: &str) -> bool {
+        let page = |u: &str| u.split(['?', '#']).next().map(str::to_owned);
+        self.search_prefix().is_some_and(|p| page(p) == page(url))
+    }
+
     /// カラムの中で移動してよいホスト（サブドメインも含む）。これ以外へのリンクは既定のブラウザで開く（要件 F2-4）
     pub fn navigation_hosts(&self) -> &'static [&'static str] {
         match self {
@@ -206,6 +245,8 @@ mod tests {
             let got = serde_json::json!({
                 "site": s.as_str(),
                 "home": s.home_url(),
+                "search": s.search_prefix(),
+                "search_suffix": s.search_suffix(),
                 "navigation_hosts": s.navigation_hosts(),
                 "outside_hosts": s.outside_hosts(),
                 "login_entrances": entrances,
@@ -214,6 +255,20 @@ mod tests {
                 "media_redirect_hosts": s.media_redirect_hosts(),
             });
             assert_eq!(c, got);
+        }
+    }
+
+    #[test]
+    fn search_pages_match_the_shared_sample() {
+        let text = include_str!("../../../../adapters/fixtures/searches.json");
+        for c in serde_json::from_str::<Vec<serde_json::Value>>(text).unwrap() {
+            let site: SiteId = serde_json::from_value(c["site"].clone()).unwrap();
+            let url = site.search_url(c["query"].as_str().unwrap());
+            assert_eq!(url.as_deref(), c["url"].as_str(), "{}", c["name"]);
+            if let Some(url) = url {
+                assert!(site.is_search_page(&url));
+            }
+            assert!(!site.is_search_page(site.home_url().unwrap_or("https://example.com/")));
         }
     }
 

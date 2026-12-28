@@ -10,6 +10,7 @@ import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
 import type { PickedSettings } from "./bindings/PickedSettings";
 import type { Shortcut } from "./bindings/Shortcut";
+import type { SyncState } from "./bindings/SyncState";
 import type { UpdateState } from "./bindings/UpdateState";
 import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
@@ -34,6 +35,7 @@ export type ShellEvents = {
   scroll_columns: number;
   download_progress: DownloadProgress;
   update: UpdateState;
+  sync: SyncState;
 };
 
 /** 枠の UI と Rust の境界。本番は Tauri、開発時のブラウザ表示では見本データ（`dev/mockBackend.ts`）が実装する */
@@ -57,11 +59,19 @@ export interface Backend {
   takeLaunchUrl(): Promise<CopiedUrl | null>;
   /** 選んだカラムで URL を開く。書きかけの文があれば `confirm_open` が届く */
   openUrl(column: ColumnId, url: string): Promise<void>;
+  /** 選んだカラムで、それぞれのサイトの検索のページを開く。書きかけの文があるカラムは、`confirm_open` が届く */
+  search(columns: ColumnId[], query: string): Promise<void>;
   /** 「あとで見る」の一覧。新しい順 */
   getReadLater(): Promise<LaterPost[]>;
   /** 一覧の投稿を、そのサイトのカラムで開く */
   openReadLater(url: string): Promise<CopiedUrl>;
   removeReadLater(url: string): Promise<void>;
+  /** 「あとで見る」の同期。変わったら `sync` が届く */
+  getSync(): Promise<SyncState>;
+  setSync(on: boolean): Promise<void>;
+  /** スマホで読み取る QR コードを出す、閉じる */
+  showSyncQr(show: boolean): Promise<void>;
+  removeSyncDevice(id: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
   parseWebAddress(text: string): Promise<WebAddress>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
@@ -102,9 +112,14 @@ async function tauriBackend(): Promise<Backend> {
     openCopiedUrl: () => invoke<CopiedUrl>("open_copied_url"),
     takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
+    search: (columns, query) => invoke("search", { columns, query }),
     getReadLater: () => invoke<LaterPost[]>("get_read_later"),
     openReadLater: (url) => invoke<CopiedUrl>("open_read_later", { url }),
     removeReadLater: (url) => invoke("remove_read_later", { url }),
+    getSync: () => invoke<SyncState>("get_sync"),
+    setSync: (on) => invoke("set_sync", { on }),
+    showSyncQr: (show) => invoke("show_sync_qr", { show }),
+    removeSyncDevice: (id) => invoke("remove_sync_device", { id }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),

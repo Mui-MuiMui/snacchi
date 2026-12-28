@@ -301,11 +301,15 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             }
             HorizontalDivider()
             FlowRow(Modifier.fillMaxWidth(), Arrangement.Center) {
+                if (app.searchable.isNotEmpty()) TextButton({ onClose(); app.searchOpen = true }) {
+                    GlyphIcon(Glyph.Search, null, Modifier.size(18.dp), LocalContentColor.current)
+                    Text(tr("まとめて検索", "Search sites"), Modifier.padding(start = 8.dp))
+                }
                 TextButton({ onClose(); app.openCopied() }) {
                     GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
                 }
-                TextButton({ onClose(); app.readLaterOpen = true }) {
+                TextButton({ onClose(); app.openReadLater() }) {
                     GlyphIcon(Glyph.Bookmark, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("あとで見る", "Saved for later"), Modifier.padding(start = 8.dp))
                 }

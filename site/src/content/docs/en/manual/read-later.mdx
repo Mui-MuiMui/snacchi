@@ -48,10 +48,61 @@ On Crepu, “Save for later” may be missing from the menu if snacchi can’t r
 
 The newest additions come first. When the list has posts from more than one site, use the buttons above it to filter by site. If you have more than one column for the site, snacchi asks which one to use. Posts stay in the list after you open them, until you remove them.
 
+## Sync your PC and phone
+
+snacchi can keep the list the same on a PC and phone that are on the same Wi-Fi. It’s off by default. It doesn’t use any online service, and you don’t need to create an account.
+
+### Connect your phone
+
+1. In snacchi on your PC, open Settings and turn on “Sync with your phone on the same Wi-Fi” (1 in the screenshot). If Windows Firewall asks, allow access.
+2. Select “Connect a phone”. A QR code appears (2).
+
+   <Shot name="windows-sync" alt="“Sync saved posts” in the PC settings. 1 is the checkbox that turns on syncing, 2 is the QR code" />
+
+3. In snacchi on your phone, open Settings and tap “Scan QR code” under “Sync saved posts”. The first time, your phone asks for camera access. On Android 17 and later, it also asks for “Nearby devices”. snacchi uses this to reach your PC, not to find your location.
+
+   <Phones>
+     <Shot name="android-sync" alt="“Sync saved posts” in the phone settings with “Scan QR code” highlighted" />
+   </Phones>
+
+4. Point the camera at the QR code on your PC. When you see “Synced”, you’re done. The first sync combines both lists into one.
+
+You can connect more than one phone. Select “Connect a phone” again to get a new QR code for each one.
+
+### When it syncs
+
+- When you open snacchi on your phone
+- When you open the “Saved for later” list on your phone
+- When you save a post for later or remove one on your phone
+- When you tap “Sync now” on your phone, in the “Saved for later” list or in Settings
+
+Changes you make on your PC reach your phone the next time you open snacchi or the “Saved for later” list there. snacchi must be running on your PC. If you [keep it in the system tray](../refresh-and-notifications/), it can sync even with the window closed.
+
+If your phone can’t find the PC, it stops looking after a few seconds. For the next 15 minutes, it looks again only when you tap “Sync now”. It never looks while snacchi isn’t open. Changes you make while you’re out stay on your phone and reach your PC the next time they sync.
+
+### If it doesn’t sync
+
+- Check that snacchi is running on your PC and syncing is turned on
+- Check that your PC and phone are connected to the same Wi-Fi router. Your PC can use a cable
+- Guest Wi-Fi, public Wi-Fi, and VPNs may stop devices from reaching each other
+- If you didn’t allow access when Windows Firewall asked, open “Allow an app through firewall” in Windows Settings and allow snacchi
+- Syncing doesn’t work if the clocks on your PC and phone are more than 5 minutes apart. Set them to the correct time
+
+### Stop syncing
+
+Tap “Stop syncing” in the settings on your phone, then remove the phone in the settings on your PC. If you lose your phone, remove it on your PC and it can’t sync anymore. Posts that have already synced stay on both.
+
+### What is synced
+
+- Only the “Saved for later” list and its small images. Logins, columns, and settings aren’t sent
+- Everything sent is encrypted, and only phones that scanned the QR code can sync. Don’t show the QR code to anyone else
+- If a post was added on one device and removed on another, the most recent action wins
+- snacchi forgets that a post was removed once every connected device knows about it, or after 90 days. Removed posts can come back if a device hasn’t synced for 90 days, or if you removed them while syncing was off
+
 ## What is saved
 
 - The post’s URL, the account name, the start of the text, a small image, and when you added it. On Crepu, the account name and image aren’t saved
 - The small image is the post’s first image or the video’s cover. If snacchi can’t read it, no image is shown
 - The full text and original images aren’t saved. If the original post is deleted, you can’t view it anymore
 - Removing a post from the list also deletes its text and small image
-- The list stays on your PC or phone. It isn’t included when you [export your settings](../settings/#move-your-columns-and-settings)
+- The list stays on your own PC and phone. It isn’t included when you [export your settings](../settings/#move-your-columns-and-settings)

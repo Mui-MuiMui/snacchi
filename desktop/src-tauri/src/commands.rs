@@ -15,7 +15,7 @@ use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 use crate::autostart;
 use crate::ipc::{
     event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
-    Rect, UpdateState,
+    Rect, SyncState, UpdateState,
 };
 use crate::lang::{self, tr, Lang};
 use crate::launch;
@@ -24,6 +24,7 @@ use crate::post_link;
 use crate::read_later::{LaterPost, ReadLater};
 use crate::site_host;
 use crate::state::AppState;
+use crate::sync::{self, Sync};
 use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
@@ -264,6 +265,12 @@ pub fn open_url(column: ColumnId, url: String) {
     site_host::open_link(&column, url);
 }
 
+/// 選んだカラムで、それぞれのサイトの検索のページを 1 回ずつ開く。書きかけの文があるカラムは、`confirm_open` で確かめる
+#[tauri::command]
+pub fn search(columns: Vec<ColumnId>, query: String) {
+    site_host::search(&columns, &query);
+}
+
 /// 起動時に「あとで見る」の一覧を取る。変わったら `read_later` が届く
 #[tauri::command]
 pub fn get_read_later(app: AppHandle, list: State<ReadLater>) -> Vec<LaterPost> {
@@ -287,8 +294,8 @@ pub fn open_read_later(app: AppHandle, url: String) -> CopiedUrl {
 }
 
 #[tauri::command]
-pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, url: String) {
-    match list.remove(&url) {
+pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, sync: State<Sync>, url: String) {
+    match list.remove(&url, sync.devices()) {
         Ok(posts) => {
             let _ = app.emit(event::READ_LATER, posts);
         }
@@ -297,6 +304,42 @@ pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, url: String) {
             tr!("削除できませんでした：{e}", "Couldn’t remove it: {e}"),
         ),
     }
+}
+
+/// 「あとで見る」の同期。変わったら `sync` が届く
+#[tauri::command]
+pub fn get_sync(sync: State<Sync>) -> SyncState {
+    sync.state()
+}
+
+#[tauri::command]
+pub fn set_sync(app: AppHandle, on: bool) {
+    let result = sync::set_on(&app, on);
+    sync_changed(&app, result);
+}
+
+/// スマホで読み取る QR コードを出す。閉じると、そのコードではつなげなくなる
+#[tauri::command]
+pub fn show_sync_qr(app: AppHandle, show: bool) {
+    sync::show_qr(&app, show);
+    sync::emit(&app);
+}
+
+#[tauri::command]
+pub fn remove_sync_device(app: AppHandle, id: String) {
+    let result = sync::remove_device(&app, &id);
+    sync_changed(&app, result);
+}
+
+fn sync_changed(app: &AppHandle, result: std::io::Result<()>) {
+    if let Err(e) = result {
+        let message = tr!(
+            "同期の設定を保存できませんでした：{e}",
+            "Couldn’t save the sync settings: {e}"
+        );
+        notify(app, message);
+    }
+    sync::emit(app);
 }
 
 /// カラムの追加で入れた URL を読み取る

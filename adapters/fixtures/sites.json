@@ -2,6 +2,8 @@
   {
     "site": "x",
     "home": "https://x.com/home",
+    "search": "https://x.com/search?q=",
+    "search_suffix": "",
     "navigation_hosts": ["x.com", "twitter.com"],
     "outside_hosts": [],
     "login_entrances": [],
@@ -12,6 +14,8 @@
   {
     "site": "bluesky",
     "home": "https://bsky.app/",
+    "search": "https://bsky.app/search?q=",
+    "search_suffix": "",
     "navigation_hosts": ["bsky.app"],
     "outside_hosts": ["go.bsky.app"],
     "login_entrances": [],
@@ -22,6 +26,8 @@
   {
     "site": "pommu",
     "home": "https://ch.dlsite.com/pommu/",
+    "search": "https://ch.dlsite.com/pommu/search?word=",
+    "search_suffix": "",
     "navigation_hosts": ["ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"],
     "outside_hosts": [],
     "login_entrances": [],
@@ -32,6 +38,8 @@
   {
     "site": "chiact",
     "home": "https://chiact.net/home",
+    "search": "https://chiact.net/search?tab=content&keyword=",
+    "search_suffix": "",
     "navigation_hosts": ["chiact.net"],
     "outside_hosts": [],
     "login_entrances": ["accounts.clip-studio.com", "accounts.google.com", "x.com/i/oauth2/"],
@@ -42,6 +50,8 @@
   {
     "site": "mixi2",
     "home": "https://mixi.social/home",
+    "search": "https://mixi.social/search/posts?q=",
+    "search_suffix": "",
     "navigation_hosts": ["mixi.social"],
     "outside_hosts": ["support.mixi.social"],
     "login_entrances": ["mixi.com"],
@@ -52,6 +62,8 @@
   {
     "site": "crepu",
     "home": "https://crepu.net/",
+    "search": "https://crepu.net/search?text=",
+    "search_suffix": "&or=false&fuzzy=false&sort=0&post=11111",
     "navigation_hosts": ["crepu.net"],
     "outside_hosts": ["terms.crepu.net"],
     "login_entrances": [],
@@ -62,6 +74,8 @@
   {
     "site": "web",
     "home": null,
+    "search": null,
+    "search_suffix": "",
     "navigation_hosts": [],
     "outside_hosts": [],
     "login_entrances": [],

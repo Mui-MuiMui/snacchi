@@ -14,6 +14,7 @@ pub mod scheduler;
 mod single_instance;
 mod site_host;
 pub mod state;
+mod sync;
 mod toast_identity;
 mod tray;
 mod update;
@@ -53,6 +54,8 @@ pub fn run() {
             let workspace = state.snapshot();
             app.manage(state);
             app.manage(read_later::ReadLater::load(&config_root));
+            app.manage(sync::Sync::load(&config_root));
+            sync::init(app.handle());
             app.manage(update::Updater::default());
             update::init(app.handle());
 
@@ -107,9 +110,14 @@ pub fn run() {
             commands::focus_shell,
             commands::open_copied_url,
             commands::open_url,
+            commands::search,
             commands::get_read_later,
             commands::open_read_later,
             commands::remove_read_later,
+            commands::get_sync,
+            commands::set_sync,
+            commands::show_sync_qr,
+            commands::remove_sync_device,
             commands::take_launch_url,
             commands::parse_web_address,
             commands::pick_folder,

@@ -21,6 +21,9 @@ import androidx.core.net.toUri
 import app.snacchi.ui.MainScreen
 import app.snacchi.ui.SnacchiTheme
 import app.snacchi.ui.isDark
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -39,6 +42,15 @@ class MainActivity : ComponentActivity() {
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) appState.readSettingsFile(uri) }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok && appState.watching) appState.message = tr("通知が許可されていません。端末の設定で、snacchi の通知を許可してください", "Notifications are blocked. Allow them for snacchi in your phone’s settings.")
+    }
+
+    private var afterLocalNetwork = {}
+    private val askLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) afterLocalNetwork() else appState.message = tr("PC と通信できません。端末の設定で、snacchi に「付近のデバイス」を許可してください", "Can’t reach your PC. Allow “Nearby devices” for snacchi in your phone’s settings.")
+    }
+    private val scan = registerForActivityResult(ScanContract()) { r ->
+        if (r.contents != null) appState.syncer.connect(r.contents)
+        else if (r.originalIntent?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true) appState.message = tr("カメラが許可されていません。端末の設定で、snacchi のカメラを許可してください", "Camera access is blocked. Allow it for snacchi in your phone’s settings.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +95,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
+        // 動作確認で、カメラを使わずに QR コードの中身を渡す
+        if (BuildConfig.DEBUG) intent.getStringExtra("sync_code")?.let { return appState.syncer.connect(it) }
         if (intent.action == Intent.ACTION_SEND) {
             appState.openText(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
             return
@@ -112,6 +126,23 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me))
         }
     }
+
+    private fun withLocalNetwork(then: () -> Unit) {
+        if (appState.syncer.allowed || Build.VERSION.SDK_INT < 37) return then()
+        afterLocalNetwork = then
+        askLocalNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+    }
+
+    /** PC の設定に出ている QR コードを読み取る */
+    fun scanSyncCode() = withLocalNetwork {
+        scan.launch(
+            // 開いたときの向きのままにする。PC の画面に向けて傾けても回らない
+            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(true)
+                .setPrompt(tr("PC の snacchi に表示された QR コードを写してください", "Point the camera at the QR code in snacchi on your PC")),
+        )
+    }
+
+    fun syncNow() = withLocalNetwork { appState.syncer.syncNow() }
 
     fun pickExport() = exportTo.launch("snacchi-settings-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.json")
 

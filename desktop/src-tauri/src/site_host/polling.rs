@@ -78,8 +78,8 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     let opened = with(|h| {
         let away = h.is_away(id);
         let e = h.entry(id)?;
-        (away && !e.page.loading && e.page.can_go_back && policy::is_post_page(e.url()))
-            .then(|| e.view().cloned())?
+        let off_feed = e.searched || policy::is_post_page(e.url());
+        (away && !e.page.loading && e.can_go_back() && off_feed).then(|| e.view().cloned())?
     });
     if let Some(v) = opened {
         return back_to_feed(id, v);
@@ -88,7 +88,14 @@ pub(super) fn run_scheduler(id: &ColumnId) {
         let now = std::time::Instant::now();
         let in_open_set = h.in_open_set(id);
         let e = h.entry_mut(id)?;
-        let (auto, notify) = (e.column.auto_refresh_secs, e.column.notify);
+        if !e.page.loading
+            && !e.column.site.is_search_page(e.url())
+            && !policy::is_post_page(e.url())
+        {
+            e.searched = false;
+        }
+        let auto = e.column.auto_refresh_secs.filter(|_| !e.searched);
+        let notify = e.column.notify;
         let wv = e.view().map(|v| (v.generation, v.wv.clone()));
         let ready = wv.is_some()
             && (in_open_set || notify)
@@ -113,14 +120,12 @@ pub(super) fn run_scheduler(id: &ColumnId) {
     }
 }
 
-/// 投稿を開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない
+/// 投稿や検索のページを開いたままだと新着を数えられないので、一覧に戻る。書きかけの文があれば戻らない
 fn back_to_feed(id: &ColumnId, v: View) {
-    let (id, wv) = (id.clone(), v.wv.clone());
-    check_draft(&v.wv, move |draft| {
+    let id = id.clone();
+    check_draft(&v.wv.clone(), move |draft| {
         if !draft && with(|h| h.is_away(&id)) {
-            unsafe {
-                let _ = wv.GoBack();
-            }
+            super::go_back(&id, Some(v));
         }
     });
 }

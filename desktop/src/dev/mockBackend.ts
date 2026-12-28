@@ -4,6 +4,7 @@ import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { LaterPost } from "../bindings/LaterPost";
+import type { SyncState } from "../bindings/SyncState";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
@@ -89,6 +90,9 @@ function sampleStatuses(ws: Workspace, params: URLSearchParams): ColumnStatus[] 
 const sampleThumb = (ink: string, paper: string): string =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" fill="${paper}"/><circle cx="50" cy="22" r="9" fill="${ink}" opacity=".6"/><path d="M0 60 24 32l16 18 10-10 22 22v10H0z" fill="${ink}"/></svg>`)}`;
 
+/** 読み取っても何も起きない見本の QR コード（中身は「snacchi」） */
+const SAMPLE_QR = { size: 21, path: [0x1fcd7f, 0x104541, 0x174e5d, 0x175b5d, 0x174e5d, 0x105841, 0x1fd57f, 0x1b00, 0x1a5ced, 0x12fcb7, 0x1e0d68, 0x13ceaa, 0x1947d, 0xb4900, 0x39b7f, 0x1e8541, 0x1f745d, 0x84f5d, 0x2515d, 0x11a441, 0x5277f].flatMap((row, y) => Array.from({ length: 21 }, (_, x) => (row & (1 << x) ? `M${x} ${y}h1v1h-1z` : ""))).join("") };
+
 export function createMockBackend(): Backend {
   const params = new URLSearchParams(location.search);
   document.documentElement.dataset.mock = ""; // 空き枠に「サイトが入る」目印を出す（styles.css）
@@ -163,6 +167,13 @@ export function createMockBackend(): Backend {
   const extra = Number(params.get("later") ?? 0);
   for (let i = 0; i < extra; i++) later.push({ ...later[i % 4]!, url: `${later[i % 4]!.url}${i}`, saved_at: 1797900000 - i * 3600 });
 
+  // `?sync=on`、`?sync=error`
+  const syncParam = params.get("sync");
+  let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null };
+  if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000 }];
+  if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
+  const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
+
   return {
     getWorkspace: async () => {
       // 状態と知らせの見本は、画面が描かれたあとに流し込む
@@ -202,11 +213,13 @@ export function createMockBackend(): Backend {
       const mine = ws.columns.filter((c) => c.site === "x");
       if (mine.length > 1) return { type: "choose", site: "x", url, columns: mine.map((c) => c.id), reason: null };
       if (!mine[0]) return { type: "no_column", site: "x", url };
-      emit("confirm_open", { column: mine[0].id, url });
+      emit("confirm_open", { column: mine[0].id, action: { type: "open", url } });
       return { type: "opening" };
     },
     takeLaunchUrl: async () => null,
-    openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    openUrl: async (column, url) => emit("confirm_open", { column, action: { type: "open", url } }),
+    // `?drafts` で、どのカラムにも書きかけの文があるところを見せる
+    search: async (columns, query) => { if (params.has("drafts")) columns.forEach((column) => emit("confirm_open", { column, action: { type: "search", query } })); },
     getReadLater: async () => later,
     openReadLater: async (url) => {
       const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));
@@ -217,6 +230,10 @@ export function createMockBackend(): Backend {
       later = later.filter((p) => p.url !== url);
       emit("read_later", later);
     },
+    getSync: async () => sync,
+    setSync: async (on) => setSync({ on, qr: null }),
+    showSyncQr: async (show) => setSync({ qr: show ? SAMPLE_QR : null }),
+    removeSyncDevice: async (id) => setSync({ devices: sync.devices.filter((d) => d.id !== id) }),
     // 読み取りの本物は `web_address.rs`
     parseWebAddress: async (text) => {
       if (text.includes("x.com")) return { type: "supported", site: "x", url: "https://x.com/sample" };

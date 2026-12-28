@@ -38,6 +38,8 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
+import app.snacchi.sync.LaterList
+import app.snacchi.sync.Syncer
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.ColumnSet
@@ -108,9 +110,6 @@ data class PostSheet(val columnId: String, val post: PostRef, val actions: List<
 sealed interface PendingOpen {
     val link: PostLink
 
-    /** 書きかけの文がある */
-    data class Draft(val columnId: String, override val link: PostLink) : PendingOpen
-
     /** そのサイトのカラムが複数ある。勝手に選ぶと、見せたくないアカウントのおすすめに影響する */
     data class Choose(override val link: PostLink) : PendingOpen
 
@@ -118,11 +117,14 @@ sealed interface PendingOpen {
     data class NoColumn(override val link: PostLink) : PendingOpen
 }
 
+/** 書きかけの文があるカラムで `url` を開いてよいかを、利用者に確かめる。`search` は、まとめて検索で開くページか */
+data class DraftOpen(val columnId: String, val url: String, val search: Boolean)
+
 /** `opens` は開くカラムの数。この版の知らないサイトのものは開けないので数えない */
 data class PendingImport(val file: SettingsFile, val opens: Int)
 
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
-class AppState(private val app: Application) : HostEvents {
+class AppState(private val app: Application) : HostEvents, LaterList {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val laterFile = ReadLaterFile(File(app.filesDir, "read-later.json"))
     private val writer = Executors.newSingleThreadExecutor()
@@ -141,8 +143,9 @@ class AppState(private val app: Application) : HostEvents {
     var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
         private set
 
-    var readLater by mutableStateOf(laterFile.load { message = tr("「あとで見る」を読み込めませんでした", "Couldn’t read your saved posts") })
+    override var readLater by mutableStateOf(laterFile.load { message = tr("「あとで見る」を読み込めませんでした", "Couldn’t read your saved posts") })
         private set
+    val syncer = Syncer(app, this)
 
     private val announced = Announcements()
 
@@ -166,6 +169,10 @@ class AppState(private val app: Application) : HostEvents {
         private set
     var pendingOpen by mutableStateOf<PendingOpen?>(null)
 
+    /** 1 つずつ確かめる */
+    var drafts by mutableStateOf(emptyList<DraftOpen>())
+        private set
+
     /** 読み込む設定ファイル。今のカラムと入れ替えてよいかを確かめている */
     var pendingImport by mutableStateOf<PendingImport?>(null)
 
@@ -174,6 +181,26 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 「あとで見る」の一覧を出しているか */
     var readLaterOpen by mutableStateOf(false)
+        private set
+
+    /** 一覧を開く。PC で変えた分も見えるように、同期する */
+    fun openReadLater() {
+        readLaterOpen = true
+        syncer.opened()
+    }
+
+    fun closeReadLater() {
+        readLaterOpen = false
+    }
+
+    /** まとめて検索の画面を出しているか */
+    var searchOpen by mutableStateOf(false)
+
+    /** まとめて検索で、利用者が選んだり外したりしたカラム。アプリを閉じるまで覚えておく。記録にないカラムは `searchDefaults` に従う */
+    var searchChoice by mutableStateOf(emptyMap<String, Boolean>())
+
+    /** まとめて検索で使えるカラム */
+    val searchable: List<Column> get() = workspace.shown.filter { it.site.searchPrefix != null }
 
     var barHidden by mutableStateOf(false)
         private set
@@ -320,14 +347,27 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     fun removeLater(post: LaterPost) {
-        keepLater(readLater.without(post.url))
+        keepLater(readLater.without(post.url, System.currentTimeMillis() / 1000, record = syncer.connected))
         writer.execute { laterFile.removeThumb(post.url) }
+        syncer.changed()
     }
 
-    fun laterThumb(name: String): File = laterFile.thumb(name)
+    override fun replaceLater(next: ReadLater, saved: (Boolean) -> Unit) {
+        val gone = readLater.posts.map { it.url } - next.posts.map { it.url }.toSet()
+        keepLater(next, saved)
+        writer.execute { gone.forEach(laterFile::removeThumb) }
+    }
+
+    override fun keepSyncedThumb(url: String, jpeg: ByteArray) = keepThumb(url, jpeg) {}
+
+    override fun tell(message: String) {
+        this.message = message
+    }
+
+    override fun laterThumb(name: String): File = laterFile.thumb(name)
 
     /** 画像を置いてから、一覧に出す。その間に一覧から削除されていれば、画像も消す */
-    private fun keepThumb(url: String, jpeg: ByteArray) = writer.execute {
+    private fun keepThumb(url: String, jpeg: ByteArray, done: () -> Unit) = writer.execute {
         val name = try {
             laterFile.saveThumb(url, jpeg)
         } catch (e: IOException) {
@@ -335,19 +375,25 @@ class AppState(private val app: Application) : HostEvents {
             return@execute
         }
         main.post {
-            if (readLater.posts.any { it.url == url }) keepLater(readLater.withThumb(url, name))
-            else writer.execute { laterFile.removeThumb(url) }
+            if (readLater.posts.any { it.url == url }) {
+                keepLater(readLater.withThumb(url, name))
+                done()
+            } else {
+                writer.execute { laterFile.removeThumb(url) }
+            }
         }
     }
 
-    private fun keepLater(next: ReadLater) {
+    private fun keepLater(next: ReadLater, saved: (Boolean) -> Unit = {}) {
         readLater = next
         writer.execute {
             try {
                 laterFile.save(next)
+                saved(true)
             } catch (e: IOException) {
                 Log.w("snacchi", "read-later.json", e)
                 main.post { message = tr("「あとで見る」を保存できませんでした", "Couldn’t save your list") }
+                saved(false)
             }
         }
     }
@@ -356,8 +402,31 @@ class AppState(private val app: Application) : HostEvents {
     fun openChecked(column: Column, link: PostLink) {
         pendingOpen = null
         host(column).checkDraft { draft ->
-            if (draft) pendingOpen = PendingOpen.Draft(column.id, link) else openIn(column.id, link)
+            if (draft) ask(DraftOpen(column.id, link.url, search = false)) else openIn(column.id, link)
         }
+    }
+
+    private fun ask(open: DraftOpen) {
+        drafts = drafts.filter { it.columnId != open.columnId } + open
+    }
+
+    fun answerDraft(open: DraftOpen, discard: Boolean) {
+        drafts = drafts - open
+        val column = workspace.columns.find { it.id == open.columnId }
+        if (!discard || column == null) return
+        reveal(column.id)
+        if (open.search) host(column).search(open.url) else host(column).navigate(open.url)
+    }
+
+    /** 選んだカラムで、それぞれのサイトの検索のページを 1 回ずつ開く */
+    fun search(query: String, columns: List<Column>) {
+        searchOpen = false
+        for (c in columns) {
+            val url = c.site.searchUrl(query) ?: continue
+            host(c).checkDraft { draft -> if (draft) ask(DraftOpen(c.id, url, search = true)) else host(c).search(url) }
+        }
+        // 先に見せると、まだ開いていないカラムが、前のページも読み込んでしまう
+        reveal((columns.find { it.id == currentId } ?: columns.first()).id)
     }
 
     /** どれかのカラムに書きかけの文があるか。答えないページは待ち続けない */
@@ -377,10 +446,14 @@ class AppState(private val app: Application) : HostEvents {
 
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
+        reveal(columnId)
+        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
+    }
+
+    private fun reveal(columnId: String) {
         settingsOpen = false // 開いたままだと、リンクの行き先が見えない
         readLaterOpen = false
         show(columnId)
-        workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
 
     fun step(by: Int) {
@@ -402,7 +475,8 @@ class AppState(private val app: Application) : HostEvents {
             is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
             is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000)?.let {
                 keepLater(readLater.with(it))
-                if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg) }
+                if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg, syncer::changed) }
+                syncer.changed()
                 notice(host, Notice(tr("「あとで見る」に追加しました", "Saved for later")))
             }
             is PostAction.CopyText -> copy(host, action.text, tr("本文をコピーしました", "Text copied"))
@@ -420,6 +494,7 @@ class AppState(private val app: Application) : HostEvents {
     fun activityStarted() {
         started++
         updateVisibility()
+        if (started == 1) syncer.opened()
         updater.check()
     }
 
@@ -470,6 +545,10 @@ class AppState(private val app: Application) : HostEvents {
     }
 
     fun pickLinks() = screen?.pickLinks()
+
+    fun scanSyncCode() = screen?.scanSyncCode()
+
+    fun syncNow() = screen?.syncNow()
 
     fun pickExport() = screen?.pickExport()
 

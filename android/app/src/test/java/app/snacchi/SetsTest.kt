@@ -7,6 +7,7 @@ import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.searchDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,13 @@ class SetsTest {
         assertEquals("s2", added.columns.last().set)
         assertEquals(listOf("s1"), added.reusable("s2").map { it.first?.id })
         ws.refuses(Command.AddColumn(SiteId.Bluesky, "p2", "s9"))
+    }
+
+    @Test fun searchStartsWithOneColumnForEachAccount() {
+        val ws = Workspace().run(Command.CreateProfile(SiteId.X, "本アカ"), Command.CreateProfile(SiteId.X, "趣味"), column, column, Command.AddColumn(SiteId.X, "p2"))
+        assertEquals(setOf("c1", "c3"), searchDefaults(ws.shown))
+        val searched = ws.shown.map { if (it.id == "c2") it.copy(url = "https://x.com/search?q=cat") else it }
+        assertEquals(setOf("c2", "c3"), searchDefaults(searched))
     }
 
     @Test fun columnsMoveWithinTheirOwnSet() {

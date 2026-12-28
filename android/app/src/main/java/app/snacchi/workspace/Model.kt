@@ -16,6 +16,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonObject
+import java.net.URLEncoder
 
 /** 対象のサイト。ホストなどの値は `desktop/src-tauri/src/workspace/site.rs` と同じで、`adapters/fixtures/sites.json` で突き合わせる */
 @Serializable
@@ -34,38 +35,46 @@ enum class SiteId(
     /** メディアの取得で、転送についていってよいホスト（サブドメインも含む） */
     val mediaRedirectHosts: List<String> = emptyList(),
     private val nameEn: String = nameJa,
+    /** 検索のページの URL の、言葉の前まで。確かめられないサイトは null */
+    val searchPrefix: String? = null,
+    /** 検索のページの URL の、言葉のあと。くるっぷは、検索オプションを何も変えずに検索したときの値 */
+    val searchSuffix: String = "",
 ) {
     @SerialName("x")
-    X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com")),
+    X("x", "X", "X", "https://x.com/home", listOf("x.com", "twitter.com"), "x.com", listOf("pbs.twimg.com", "video.twimg.com"), searchPrefix = "https://x.com/search?q="),
 
     @SerialName("bluesky")
     Bluesky(
         "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social", "video.bsky.app"),
         outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com", "video.cdn.bsky.app"),
+        searchPrefix = "https://bsky.app/search?q=",
     ),
 
     @SerialName("pommu")
     Pommu(
         "pommu", "Pommu", "P", "https://ch.dlsite.com/pommu/",
-        listOf("ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"), "ch.dlsite.com", listOf("ch.dlsite.com"),
+        listOf("ch.dlsite.com", "www.dlsite.com", "login.dlsite.com"), "ch.dlsite.com", listOf("ch.dlsite.com"), searchPrefix = "https://ch.dlsite.com/pommu/search?word=",
     ),
 
     @SerialName("chiact")
     Chiact(
         "chiact", "Chiact", "C", "https://chiact.net/home", listOf("chiact.net"), "chiact.net", listOf("cdn.private.chiact.net"),
         listOf(LoginEntrance("accounts.clip-studio.com"), LoginEntrance("accounts.google.com"), LoginEntrance("x.com", "/i/oauth2/")),
+        searchPrefix = "https://chiact.net/search?tab=content&keyword=",
     ),
 
     @SerialName("mixi2")
     Mixi2(
         "mixi2", "mixi2", "m", "https://mixi.social/home", listOf("mixi.social"), "mixi.social", listOf("media.mixi.social"),
         listOf(LoginEntrance("mixi.com")), outsideHosts = listOf("support.mixi.social"),
+        searchPrefix = "https://mixi.social/search/posts?q=",
     ),
 
     @SerialName("crepu")
     Crepu(
         "crepu", "くるっぷ", "ぷ", "https://crepu.net/", listOf("crepu.net"), "crepu.net", emptyList(),
         outsideHosts = listOf("terms.crepu.net"), nameEn = "Crepu",
+        searchPrefix = "https://crepu.net/search?text=", searchSuffix = "&or=false&fuzzy=false&sort=0&post=11111",
     ),
 
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
@@ -74,6 +83,15 @@ enum class SiteId(
     ;
 
     val label: String get() = tr(nameJa, nameEn)
+
+    /** `query` の検索のページ。決まりは Windows 版（`site.rs`）と同じで、`adapters/fixtures/searches.json` で突き合わせる */
+    fun searchUrl(query: String): String? {
+        val words = query.trim().ifEmpty { return null }
+        return searchPrefix?.let { it + URLEncoder.encode(words, "UTF-8").replace("+", "%20") + searchSuffix }
+    }
+
+    /** このサイトの検索のページか。言葉は問わない */
+    fun isSearchPage(url: String): Boolean = searchPrefix != null && url.substringBefore('#').substringBefore('?') == searchPrefix.substringBefore('?')
 
     /** 新着を数えられるサイトか */
     val countsNew: Boolean get() = unavailableNotify == null && this != Web
@@ -280,3 +298,10 @@ const val COLUMN_WIDTH_DEFAULT = 380
 const val ZOOM_MIN = 50
 const val ZOOM_MAX = 300
 const val ZOOM_DEFAULT = 100
+
+/**
+ * まとめて検索で、はじめに選んでおくカラム。同じアカウントで同じ検索を繰り返さないように、サイトとアカウントの組ごとに 1 つ。
+ * 検索に使っているカラムを優先する。決まりは `SearchDialog.tsx` と同じ
+ */
+fun searchDefaults(columns: List<Column>): Set<String> =
+    columns.groupBy { it.site to it.profile }.values.map { mine -> (mine.find { it.site.isSearchPage(it.url) } ?: mine.first()).id }.toSet()

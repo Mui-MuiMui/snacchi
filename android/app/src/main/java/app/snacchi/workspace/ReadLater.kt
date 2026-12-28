@@ -10,6 +10,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 
 /**
  * 一覧の 1 件。`account` は、分からないときと、くるっぷでは null。`text` は本文の書き出し。
@@ -49,11 +51,18 @@ internal fun excerpt(text: String): String? {
 
 private val LaterJson = Json { ignoreUnknownKeys = true }
 
+/** 削除の記録。`at` は UNIX 時間の秒。つないだ PC に伝わるまで持つ */
+@Serializable
+data class Gone(val url: String, val at: Long)
+
+/** 伝わらないまま残った削除の記録を持つ期間（90 日） */
+private const val KEEP_DELETED_SECS = 90L * 24 * 60 * 60
+
 /**
  * 「あとで見る」に入れた投稿。新しい順。新しい版が書いたものを消さないように、ファイルの中身のまま持つ。
  * Windows 版の `read_later.rs` と同じ形で、`adapters/fixtures/read-later.json` で突き合わせる
  */
-data class ReadLater(private val items: List<JsonElement> = emptyList()) {
+data class ReadLater(private val items: List<JsonElement> = emptyList(), val deleted: List<Gone> = emptyList()) {
     /** この版で読めるものだけ */
     val posts: List<LaterPost> = items.mapNotNull {
         try {
@@ -66,22 +75,65 @@ data class ReadLater(private val items: List<JsonElement> = emptyList()) {
     /** 先頭に足す。同じ URL があれば、先頭に移す。画像は、新しく取れるまで前のものを使う */
     fun with(post: LaterPost): ReadLater {
         val old = posts.find { it.url == post.url }?.thumb
-        return ReadLater(listOf(LaterJson.encodeToJsonElement(post.copy(thumb = old))) + without(post.url).items)
+        // 削除と同じ秒に入れ直しても、こちらが新しいと分かるように
+        val at = maxOf(post.savedAt, deleted.find { it.url == post.url }?.let { it.at + 1 } ?: 0)
+        val rest = takeOut(post.url)
+        return ReadLater(listOf(LaterJson.encodeToJsonElement(post.copy(thumb = old, savedAt = at))) + rest.items, rest.deleted.filter { it.url != post.url })
     }
 
-    fun withThumb(url: String, name: String) = ReadLater(items.map {
+    fun withThumb(url: String, name: String) = copy(items = items.map {
         if (it is JsonObject && urlOf(it) == url) JsonObject(it + ("thumb" to JsonPrimitive(name))) else it
     })
 
-    fun without(url: String) = ReadLater(items.filterNot { urlOf(it) == url })
+    private fun takeOut(url: String) = copy(items = items.filterNot { urlOf(it) == url })
 
-    private fun urlOf(item: JsonElement) = ((item as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+    /** `record` は、つないだ PC に削除を伝えるか */
+    fun without(url: String, now: Long, record: Boolean): ReadLater {
+        val post = items.find { urlOf(it) == url } ?: return this
+        // 時計が少し進んだ PC で入れた投稿でも、削除が新しくなるように
+        val gone = Gone(url, maxOf(now, savedAtOf(post) ?: 0))
+        return takeOut(url).copy(deleted = if (record) deleted.filter { it.url != url } + gone else deleted).forgetOld(now)
+    }
 
-    fun toJson(): String = WorkspaceJson.encodeToString(JsonElement.serializer(), JsonObject(mapOf("posts" to JsonArray(items))))
+    fun forgetOld(now: Long) = copy(deleted = deleted.filter { it.at + KEEP_DELETED_SECS > now })
+
+    fun forgetDeleted() = copy(deleted = emptyList())
+
+    /** PC に渡す投稿 */
+    val shared: List<JsonElement> get() = items.filter { urlOf(it) != null && savedAtOf(it) != null }
+
+    /** PC の一覧と合わせる。追加と削除の新しいほうを使う。Windows 版の `list.rs` と同じ決まりで、`adapters/fixtures/sync/merge-cases.json` で突き合わせる */
+    fun merge(theirs: List<JsonElement>, theirDeleted: List<Gone>): ReadLater {
+        val now = items.associateBy(::urlOf)
+        val gone = theirDeleted.filter { g -> (now[g.url]?.let(::savedAtOf) ?: 0) <= g.at }.map { it.url }.toSet()
+        val waiting = deleted.filter { it.url !in gone }.associateBy { it.url }
+        val newer = theirs.filter { p ->
+            val url = urlOf(p) ?: return@filter false
+            val at = savedAtOf(p) ?: return@filter false
+            at > (waiting[url]?.at ?: -1) && at > (now[url]?.takeIf { url !in gone }?.let(::savedAtOf) ?: -1)
+        }.associateBy(::urlOf)
+        val kept = items.filter { urlOf(it) !in gone && urlOf(it) !in newer }
+        // 画像は、この端末にあるものだけを指す
+        val came = newer.map { (url, p) -> JsonObject((p as JsonObject) + ("thumb" to ((now[url] as? JsonObject)?.get("thumb") ?: JsonNull))) }
+        return ReadLater((kept + came).sortedByDescending { savedAtOf(it) ?: 0 }, waiting.values.filter { it.url !in newer })
+    }
+
+    /** `sent` は PC に伝わった */
+    fun delivered(sent: List<Gone>) = copy(deleted = deleted - sent.toSet())
+
+    private fun savedAtOf(item: JsonElement) = ((item as? JsonObject)?.get("saved_at") as? JsonPrimitive)?.longOrNull
+
+    fun toJson(): String = WorkspaceJson.encodeToString(JsonElement.serializer(), JsonObject(mapOf("posts" to JsonArray(items), "deleted" to LaterJson.encodeToJsonElement(deleted))))
 
     companion object {
         /** 読めなければ `IllegalArgumentException` */
-        fun parse(text: String): ReadLater = ReadLater((Json.parseToJsonElement(text).jsonObject["posts"] ?: throw SerializationException("posts")).jsonArray)
+        fun parse(text: String): ReadLater {
+            val file = Json.parseToJsonElement(text).jsonObject
+            val posts = file["posts"] ?: throw SerializationException("posts")
+            return ReadLater(posts.jsonArray, file["deleted"]?.let { LaterJson.decodeFromJsonElement<List<Gone>>(it) } ?: emptyList())
+        }
+
+        fun urlOf(item: JsonElement): String? = ((item as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
     }
 }
 
