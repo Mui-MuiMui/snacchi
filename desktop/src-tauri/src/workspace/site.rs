@@ -73,15 +73,32 @@ impl SiteId {
         }
     }
 
+    /// 投稿の画面を開く公開の URL の、文の前まで。文を渡せる URL がないサイトは `None`。
+    /// Pommu の `/pommu/intent/posts/create` は、開くとサイトに保存された下書きを消すので使わない
+    fn compose_prefix(&self) -> Option<&'static str> {
+        match self {
+            SiteId::X => Some("https://x.com/intent/tweet?text="),
+            SiteId::Bluesky => Some("https://bsky.app/intent/compose?text="),
+            SiteId::Pommu | SiteId::Chiact | SiteId::Mixi2 | SiteId::Crepu | SiteId::Web => None,
+        }
+    }
+
+    /// `text` を投稿欄に入れて開くページ
+    pub fn compose_url(&self, text: &str) -> Option<String> {
+        with_words(self.compose_prefix()?, text)
+    }
+
+    /// 投稿の画面を開くためのページか。X は `/intent/tweet` を `/intent/post` に変える
+    pub fn is_compose_page(&self, url: &str) -> bool {
+        self.compose_prefix()
+            .and_then(|p| p.split_once("/intent/"))
+            .and_then(|(site, _)| url.strip_prefix(site))
+            .is_some_and(|path| path.starts_with("/intent/"))
+    }
+
     /// `query` の検索のページ。決まりは Android 版と同じで、`adapters/fixtures/searches.json` で突き合わせる
     pub fn search_url(&self, query: &str) -> Option<String> {
-        let query = Some(query.trim()).filter(|q| !q.is_empty())?;
-        let encoded: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
-        Some(format!(
-            "{}{}",
-            self.search_prefix()?,
-            encoded.replace('+', "%20")
-        ))
+        with_words(self.search_prefix()?, query)
     }
 
     /// このサイトの検索のページか。言葉は問わない
@@ -218,6 +235,12 @@ impl SiteId {
     }
 }
 
+fn with_words(prefix: &str, words: &str) -> Option<String> {
+    let words = Some(words.trim()).filter(|w| !w.is_empty())?;
+    let encoded: String = url::form_urlencoded::byte_serialize(words.as_bytes()).collect();
+    Some(format!("{prefix}{}", encoded.replace('+', "%20")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +259,7 @@ mod tests {
                 "site": s.as_str(),
                 "home": s.home_url(),
                 "search": s.search_prefix(),
+                "compose": s.compose_prefix(),
                 "navigation_hosts": s.navigation_hosts(),
                 "outside_hosts": s.outside_hosts(),
                 "login_entrances": entrances,
@@ -258,6 +282,33 @@ mod tests {
                 assert!(site.is_search_page(&url));
             }
             assert!(!site.is_search_page(site.home_url().unwrap_or("https://example.com/")));
+        }
+    }
+
+    #[test]
+    fn compose_pages_are_told_from_others() {
+        let url = SiteId::X.compose_url("猫 & 犬\n#絵").unwrap();
+        assert_eq!(
+            url,
+            "https://x.com/intent/tweet?text=%E7%8C%AB%20%26%20%E7%8A%AC%0A%23%E7%B5%B5"
+        );
+        for (site, url, expected) in [
+            (SiteId::X, url.as_str(), true),
+            (SiteId::X, "https://x.com/intent/post?text=a", true),
+            (SiteId::X, "https://x.com/home", false),
+            (SiteId::X, "https://bsky.app/intent/compose?text=a", false),
+            (
+                SiteId::Bluesky,
+                "https://bsky.app/intent/compose?text=a",
+                true,
+            ),
+            (
+                SiteId::Pommu,
+                "https://ch.dlsite.com/pommu/intent/posts/create",
+                false,
+            ),
+        ] {
+            assert_eq!(site.is_compose_page(url), expected, "{url}");
         }
     }
 

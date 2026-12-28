@@ -4,6 +4,7 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::HSTRING;
 
 use crate::adapter_bridge::{parse_liked, parse_status, STATUS_SCRIPT, TAKE_LIKED_SCRIPT};
+use crate::lang::tr;
 use crate::lifecycle::Lifecycle;
 use crate::media::{self, SaveRequest, SaveSelection};
 use crate::scheduler::{self, Refreshed};
@@ -203,6 +204,36 @@ pub(super) fn recheck_badges() {
     });
     for (id, generation, wv) in shown {
         check_new_items(&id, generation, &wv);
+    }
+}
+
+/// 投稿欄に文が入ったかを確かめ、期限までに入らなければ知らせる（ログインしていないときなど）
+pub(super) fn check_filled() {
+    let now = std::time::Instant::now();
+    let waiting: Vec<_> = with(|h| {
+        h.entries
+            .iter()
+            .filter_map(|e| Some((e.column.id.clone(), e.fill_by?, e.view().cloned())))
+            .collect()
+    });
+    for (id, by, view) in waiting {
+        let settle = move |filled: bool| {
+            let done = filled || now >= by;
+            let ours = with(|h| {
+                h.entry_mut(&id)
+                    .filter(|e| done && e.fill_by == Some(by))
+                    .map(|e| e.fill_by = None)
+                    .is_some()
+            });
+            if ours && !filled {
+                let message = tr("投稿欄に入力できませんでした", "Couldn’t fill in the post");
+                super::notify_result(&id, message, true);
+            }
+        };
+        match view {
+            Some(v) => check_draft(&v.wv, settle),
+            None => settle(false),
+        }
     }
 }
 

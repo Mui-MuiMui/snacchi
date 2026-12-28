@@ -59,6 +59,8 @@ export interface Backend {
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** 選んだカラムで、それぞれのサイトの検索のページを開く。書きかけの文があるカラムは、`confirm_open` が届く */
   search(columns: ColumnId[], query: string): Promise<void>;
+  /** 選んだカラムの投稿欄に文を入れる。投稿はしない。文を渡せないサイトの分は、コピーして `notice` で知らせる */
+  compose(columns: ColumnId[], text: string): Promise<void>;
   /** 「あとで見る」の一覧。新しい順 */
   getReadLater(): Promise<LaterPost[]>;
   /** 一覧の投稿を、そのサイトのカラムで開く */
@@ -105,6 +107,7 @@ async function tauriBackend(): Promise<Backend> {
     takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     search: (columns, query) => invoke("search", { columns, query }),
+    compose: (columns, text) => invoke("compose", { columns, text }),
     getReadLater: () => invoke<LaterPost[]>("get_read_later"),
     openReadLater: (url) => invoke<CopiedUrl>("open_read_later", { url }),
     removeReadLater: (url) => invoke("remove_read_later", { url }),

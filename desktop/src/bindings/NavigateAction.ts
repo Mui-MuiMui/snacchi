@@ -3,4 +3,4 @@
 /**
  * `navigate(column, action)` の action
  */
-export type NavigateAction = { "type": "back" } | { "type": "forward" } | { "type": "reload" } | { "type": "open", url: string, } | { "type": "search", query: string, };
+export type NavigateAction = { "type": "back" } | { "type": "forward" } | { "type": "reload" } | { "type": "open", url: string, } | { "type": "search", query: string, } | { "type": "compose", text: string, };

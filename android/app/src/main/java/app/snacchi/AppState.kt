@@ -115,8 +115,14 @@ sealed interface PendingOpen {
     data class NoColumn(override val link: PostLink) : PendingOpen
 }
 
-/** 書きかけの文があるカラムで `url` を開いてよいかを、利用者に確かめる。`search` は、まとめて検索で開くページか */
-data class DraftOpen(val columnId: String, val url: String, val search: Boolean)
+/** `Search` はまとめて検索、`Compose` はまとめて入力で開くページ */
+enum class OpenKind { Link, Search, Compose }
+
+/** 書きかけの文があるカラムで `url` を開いてよいかを、利用者に確かめる */
+data class DraftOpen(val columnId: String, val url: String, val kind: OpenKind)
+
+/** まとめて検索と、まとめて入力で、外したサイトと、サイトごとに選んだカラム */
+data class SiteChoice(val off: Set<SiteId> = emptySet(), val picked: Map<SiteId, String> = emptyMap())
 
 /** `opens` は開くカラムの数。この版の知らないサイトのものは開けないので数えない */
 data class PendingImport(val file: SettingsFile, val opens: Int)
@@ -182,12 +188,21 @@ class AppState(private val app: Application) : HostEvents {
     /** まとめて検索の画面を出しているか */
     var searchOpen by mutableStateOf(false)
 
-    /** まとめて検索で、外したサイトと、サイトごとに選んだカラム。アプリを閉じるまで覚えておく */
-    var searchOff by mutableStateOf(emptySet<SiteId>())
-    var searchPicked by mutableStateOf(emptyMap<SiteId, String>())
+    /** まとめて入力の画面を出しているか */
+    var composeOpen by mutableStateOf(false)
+
+    /** 選んだものは、アプリを閉じるまで覚えておく */
+    var searchChoice by mutableStateOf(SiteChoice())
+    var composeChoice by mutableStateOf(SiteChoice())
+
+    /** まとめて入力で書いた文。入れられなかったときや、間違えて閉じたときに、書き直さなくてよいように覚えておく */
+    var composeText by mutableStateOf("")
 
     /** まとめて検索で使えるカラム */
     val searchable: List<Column> get() = workspace.shown.filter { it.site.searchPrefix != null }
+
+    /** まとめて入力で選べるカラム。くるっぷは、投稿の画面を確かめていない */
+    val postable: List<Column> get() = workspace.shown.filter { it.site != SiteId.Crepu && it.site != SiteId.Web }
 
     var barHidden by mutableStateOf(false)
         private set
@@ -370,7 +385,7 @@ class AppState(private val app: Application) : HostEvents {
     fun openChecked(column: Column, link: PostLink) {
         pendingOpen = null
         host(column).checkDraft { draft ->
-            if (draft) ask(DraftOpen(column.id, link.url, search = false)) else openIn(column.id, link)
+            if (draft) ask(DraftOpen(column.id, link.url, OpenKind.Link)) else openIn(column.id, link)
         }
     }
 
@@ -383,18 +398,35 @@ class AppState(private val app: Application) : HostEvents {
         val column = workspace.columns.find { it.id == open.columnId }
         if (!discard || column == null) return
         reveal(column.id)
-        if (open.search) host(column).search(open.url) else host(column).navigate(open.url)
+        go(column, open.url, open.kind)
     }
+
+    private fun go(column: Column, url: String, kind: OpenKind) = when (kind) {
+        OpenKind.Link -> host(column).navigate(url)
+        OpenKind.Search -> host(column).search(url)
+        OpenKind.Compose -> host(column).compose(url)
+    }
+
+    private fun goChecked(column: Column, url: String, kind: OpenKind) =
+        host(column).checkDraft { draft -> if (draft) ask(DraftOpen(column.id, url, kind)) else go(column, url, kind) }
+
+    /** 選んだカラムの投稿欄に文を入れる。投稿はしない。文を渡せる URL がないサイトがあれば、コピーして、貼り付けてもらう */
+    fun compose(text: String, columns: List<Column>) {
+        composeOpen = false
+        val (filled, pasted) = columns.partition { it.site.composePrefix != null }
+        for (c in filled) c.site.composeUrl(text)?.let { goChecked(c, it, OpenKind.Compose) }
+        revealOneOf(columns)
+        for (c in pasted) copy(host(c), text.trim(), tr("コピーしました。投稿欄に貼り付けてください", "Copied. Paste it into a new post."))
+    }
+
+    // 開くより先に見せると、まだ開いていないカラムが、前のページも読み込んでしまう
+    private fun revealOneOf(columns: List<Column>) = reveal((columns.find { it.id == currentId } ?: columns.first()).id)
 
     /** 選んだカラムで、それぞれのサイトの検索のページを 1 回ずつ開く */
     fun search(query: String, columns: List<Column>) {
         searchOpen = false
-        for (c in columns) {
-            val url = c.site.searchUrl(query) ?: continue
-            host(c).checkDraft { draft -> if (draft) ask(DraftOpen(c.id, url, search = true)) else host(c).search(url) }
-        }
-        // 先に見せると、まだ開いていないカラムが、前のページも読み込んでしまう
-        reveal((columns.find { it.id == currentId } ?: columns.first()).id)
+        for (c in columns) c.site.searchUrl(query)?.let { goChecked(c, it, OpenKind.Search) }
+        revealOneOf(columns)
     }
 
     /** どれかのカラムに書きかけの文があるか。答えないページは待ち続けない */
@@ -561,7 +593,7 @@ class AppState(private val app: Application) : HostEvents {
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
-        hosts.values.forEach { it.takeLiked() }
+        hosts.values.forEach { it.takeLiked(); it.checkFilled() }
     }
 
     // ---- ColumnHost から
