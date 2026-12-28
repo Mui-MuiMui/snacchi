@@ -1,4 +1,4 @@
-//! 「あとで見る」に入れた投稿（architecture.md §4.8）。`workspace.json` の隣の `read-later.json` に置く。
+//! 「あとで見る」に入れた投稿（architecture.md §4.7）。`workspace.json` の隣の `read-later.json` に置く。
 //! 設定の書き出しには入れない。Android 版の `ReadLater.kt` と同じ形で、`adapters/fixtures/read-later.json` で突き合わせる。
 
 use std::path::{Path, PathBuf};
