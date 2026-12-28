@@ -73,6 +73,13 @@ gh secret set ANDROID_KEYSTORE_PASSWORD --env release --repo Mui-MuiMui/snacchi
 
 「Release」は、APK を作るジョブ（android）の前で止まり、承認を待ちます。実行ページの **Review deployments** を押し、`release` にチェックを入れて **Approve and deploy** を押すと進みます。自分で始めた覚えのないビルドは、承認せずに **Reject** を押します。
 
+承認の操作は、Claude が代わりに行います（2026-12-28 ユーザーの判断）。承認の設定は、知らない人が始めたビルドを止めるために残します。Claude が承認するのは、次の両方を満たすときだけです。
+
+- Claude 自身が始めたビルドで、実行ページのブランチかタグとコミットが、始めたものと同じ
+- リリースのビルドなら、そのリリースにユーザーの OK が出ている
+
+どちらかを満たさないビルドが承認待ちになっていたら、承認せずにユーザーに知らせます。
+
 ### 手元のビルドでも同じ鍵を使う（任意）
 
 `android/local.properties`（Git に入らない）に書くと、`assembleRelease` が専用の鍵で署名します。パスワードはこのファイルにそのまま残ります。書かなければ、PC のデバッグ用の鍵で署名します。
