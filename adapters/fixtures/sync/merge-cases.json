@@ -1,0 +1,44 @@
+[
+  {
+    "name": "最初の同期は、両方の一覧を合わせる。同じ投稿は新しいほうを使う",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "text": "前" }, { "url": "https://x.com/a/status/2", "saved_at": 50 }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/3", "saved_at": 70 }, { "url": "https://x.com/a/status/1", "saved_at": 120, "text": "後" }], "deleted": [] },
+    "after": ["https://x.com/a/status/1 120 後", "https://x.com/a/status/3 70", "https://x.com/a/status/2 50"],
+    "deleted_left": []
+  },
+  {
+    "name": "相手が削除した投稿は消える",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100 }], "deleted": [] },
+    "theirs": { "posts": [], "deleted": [{ "url": "https://x.com/a/status/1", "at": 100 }] },
+    "after": [],
+    "deleted_left": []
+  },
+  {
+    "name": "相手が削除したあとに入れ直した投稿は残る",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 200 }], "deleted": [] },
+    "theirs": { "posts": [], "deleted": [{ "url": "https://x.com/a/status/1", "at": 150 }] },
+    "after": ["https://x.com/a/status/1 200"],
+    "deleted_left": []
+  },
+  {
+    "name": "自分が削除した投稿は、相手がまだ持っていても戻らない",
+    "mine": { "posts": [], "deleted": [{ "url": "https://x.com/a/status/1", "at": 150 }] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100 }], "deleted": [] },
+    "after": [],
+    "deleted_left": ["https://x.com/a/status/1"]
+  },
+  {
+    "name": "自分が削除したあとに相手が入れ直した投稿は戻る。削除の記録は要らなくなる",
+    "mine": { "posts": [], "deleted": [{ "url": "https://x.com/a/status/1", "at": 150 }] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 160 }], "deleted": [] },
+    "after": ["https://x.com/a/status/1 160"],
+    "deleted_left": []
+  },
+  {
+    "name": "この版の知らないサイトの投稿も運ぶ。URL か日時のないものは受け取らない",
+    "mine": { "posts": [], "deleted": [] },
+    "theirs": { "posts": [{ "site": "future_a", "url": "https://future.example/1", "saved_at": 10, "extra": true }, { "url": "https://x.com/a/status/1" }, { "saved_at": 10 }], "deleted": [] },
+    "after": ["https://future.example/1 10"],
+    "deleted_left": []
+  }
+]

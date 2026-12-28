@@ -61,9 +61,11 @@ fun ReadLaterScreen(app: AppState, onClose: () -> Unit) {
 
     // 何もしない入力の受け口。ないと、余白を触ったときに、後ろの画面が押される
     Column(Modifier.fillMaxSize().background(p.bg).pointerInput(Unit) {}.safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose) { GlyphIcon(Glyph.Back, tr("戻る", "Back")) }
             Text(tr("あとで見る", "Saved for later"), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Spacer(Modifier.weight(1f))
+            if (app.syncer.connected) SyncButton(app)
         }
         if (sites.size > 1) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {

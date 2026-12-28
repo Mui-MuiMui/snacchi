@@ -1,0 +1,333 @@
+//! スマホからの通信を受ける（architecture.md §4.9）。
+
+use std::io;
+use std::net::{TcpListener, UdpSocket};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use tauri::async_runtime::{spawn, JoinHandle};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::time::{sleep, timeout};
+
+use super::wire::GREETING;
+use super::{computer_name, Sync};
+use crate::ipc::event;
+use crate::read_later::{now, LaterPost, ReadLater, Shared};
+
+/// これより時計がずれていると、追加と削除のどちらが新しいか決められない
+const MAX_CLOCK_GAP_SECS: u64 = 5 * 60;
+/// 鍵を持つ相手かどうかが分かるまで待つ時間
+const GREETING_TIME: Duration = Duration::from_secs(5);
+/// 1 回の同期にかける時間の上限
+const SESSION_TIME: Duration = Duration::from_secs(120);
+/// 同時に受ける数の上限
+const MAX_SESSIONS: usize = 8;
+const MAX_THUMB: usize = 1024 * 1024;
+
+/// スマホ → PC の 1 つ目
+#[derive(Serialize, Deserialize)]
+struct Request {
+    now: u64,
+    name: String,
+    #[serde(flatten)]
+    list: Shared,
+}
+
+/// PC → スマホの 1 つ目
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Reply {
+    Merged {
+        name: String,
+        #[serde(flatten)]
+        list: Shared,
+        /// 画像がほしい投稿の URL
+        want: Vec<String>,
+    },
+    /// 時計が合っていないので、何もしなかった
+    ClockGap { now: u64 },
+}
+
+/// スマホ → PC の 2 つ目。`Merged` の一覧を保存し終えた
+#[derive(Serialize, Deserialize)]
+struct Done {
+    want: Vec<String>,
+}
+
+/// 同期の途中で、枠の UI に知らせること
+enum Told {
+    Posts(Vec<LaterPost>),
+    Devices,
+}
+
+pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandle<()>> {
+    let finder = {
+        let app = app.clone();
+        spawn(async move {
+            let Ok(udp) = tokio::net::UdpSocket::from_std(udp) else {
+                return;
+            };
+            let mut hello = [0; GREETING + 1];
+            loop {
+                let Ok((len, from)) = udp.recv_from(&mut hello).await else {
+                    // 前に返した相手がいなくなったときなど。続けて失敗しても、空回りしない
+                    sleep(Duration::from_secs(1)).await;
+                    continue;
+                };
+                if let Some((_, here, _)) = app.state::<Sync>().answer(&hello[..len]) {
+                    let _ = udp.send_to(&here, from).await;
+                }
+            }
+        })
+    };
+    let app = app.clone();
+    let sessions = spawn(async move {
+        static OPEN: AtomicUsize = AtomicUsize::new(0);
+        let Ok(tcp) = tokio::net::TcpListener::from_std(tcp) else {
+            return;
+        };
+        loop {
+            let Ok((stream, _)) = tcp.accept().await else {
+                sleep(Duration::from_secs(1)).await;
+                continue;
+            };
+            if OPEN.load(Ordering::Relaxed) >= MAX_SESSIONS {
+                continue;
+            }
+            OPEN.fetch_add(1, Ordering::Relaxed);
+            let app = app.clone();
+            spawn(async move {
+                let tell = |told| match told {
+                    Told::Posts(posts) => {
+                        let _ = app.emit(event::READ_LATER, posts);
+                    }
+                    Told::Devices => super::emit(&app),
+                };
+                let (sync, list) = (app.state::<Sync>(), app.state::<ReadLater>());
+                // 途中で切れても、次の同期で同じところからやり直せる
+                let _ = timeout(SESSION_TIME, session(stream, &sync, &list, tell)).await;
+                OPEN.fetch_sub(1, Ordering::Relaxed);
+            });
+        }
+    });
+    vec![finder, sessions]
+}
+
+async fn session(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    sync: &Sync,
+    list: &ReadLater,
+    tell: impl Fn(Told),
+) -> io::Result<()> {
+    let mut hello = [0; GREETING];
+    timeout(GREETING_TIME, stream.read_exact(&mut hello)).await??;
+    let Some((id, here, mut channel)) = sync.answer(&hello) else {
+        return Ok(());
+    };
+    stream.write_all(&here).await?;
+
+    let request: Request = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
+    if request.now.abs_diff(now()) > MAX_CLOCK_GAP_SECS {
+        let reply = serde_json::to_vec(&Reply::ClockGap { now: now() })?;
+        channel.send(&mut stream, &reply).await?;
+        return stream.shutdown().await;
+    }
+    if !sync.met(&id, &request.name)? {
+        return Ok(());
+    }
+    tell(Told::Devices);
+
+    let mut others = sync.devices();
+    others.remove(&id);
+    let merged = list.merge(&id, &others, &request.list)?;
+    tell(Told::Posts(merged.posts));
+    let sent = merged.reply.deleted.clone();
+    let reply = Reply::Merged {
+        name: computer_name(),
+        list: merged.reply,
+        want: merged.want.clone(),
+    };
+    channel
+        .send(&mut stream, &serde_json::to_vec(&reply)?)
+        .await?;
+
+    let done: Done = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
+    list.delivered(&id, &sent)?;
+    sync.finished(&id)?;
+    tell(Told::Devices);
+
+    // 画像は 1 枚ずつ、頼んだ順に送り合う。なければ空
+    let mut shown = None;
+    for url in &merged.want {
+        let jpeg = channel.receive(&mut stream).await?;
+        if jpeg.starts_with(&[0xff, 0xd8]) && jpeg.len() <= MAX_THUMB {
+            shown = list.set_thumb(url, &jpeg)?.or(shown);
+        }
+    }
+    if let Some(posts) = shown {
+        tell(Told::Posts(posts));
+    }
+    for url in &done.want {
+        let jpeg = list.thumb_of(url).unwrap_or_default();
+        channel.send(&mut stream, &jpeg).await?;
+    }
+    stream.shutdown().await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::path::{Path, PathBuf};
+
+    use serde_json::json;
+    use tauri::async_runtime::block_on;
+
+    use super::super::wire::{phone, Channel, Key};
+    use super::super::Pending;
+    use super::*;
+    use crate::read_later::Gone;
+
+    const KEY: Key = [7; 32];
+    const URL: &str = "https://x.com/a/status/1";
+    const JPEG: &[u8] = &[0xff, 0xd8, 1, 2, 3];
+
+    fn root(name: &str) -> PathBuf {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("test-sync")
+            .join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    /// QR コードを出しているところ
+    fn pc(name: &str) -> (Sync, ReadLater, PathBuf) {
+        let dir = root(name);
+        let sync = Sync::load(&dir);
+        let mut g = sync.lock();
+        g.saved.on = true;
+        g.pending = Some(Pending {
+            id: "d1".into(),
+            key: KEY,
+        });
+        drop(g);
+        (sync, ReadLater::load(&dir), dir)
+    }
+
+    fn post(url: &str, saved_at: u64, thumb: Option<&str>) -> serde_json::Value {
+        json!({ "site": "x", "url": url, "account": "a", "text": null, "thumb": thumb, "saved_at": saved_at })
+    }
+
+    fn list(posts: Vec<serde_json::Value>, deleted: &[(&str, u64)]) -> Shared {
+        let deleted = deleted.iter().map(|(url, at)| Gone {
+            url: url.to_string(),
+            at: *at,
+        });
+        Shared {
+            posts,
+            deleted: deleted.collect(),
+        }
+    }
+
+    type End = tokio::io::DuplexStream;
+
+    async fn call(end: &mut End, key: &Key) -> Option<Channel> {
+        end.write_all(&phone::hello(key, &[9; 16])).await.unwrap();
+        let mut here = [0; GREETING];
+        end.read_exact(&mut here).await.ok()?;
+        phone::open(key, &[9; 16], &here)
+    }
+
+    async fn ask(end: &mut End, channel: &mut Channel, now: u64, list: Shared) -> Reply {
+        let name = "Pixel".into();
+        let request = serde_json::to_vec(&Request { now, name, list }).unwrap();
+        channel.send(end, &request).await.unwrap();
+        serde_json::from_slice(&channel.receive(end).await.unwrap()).unwrap()
+    }
+
+    /// スマホの側を `with` が動かす
+    fn run<F: std::future::Future<Output = ()>>(
+        sync: &Sync,
+        posts: &ReadLater,
+        with: impl FnOnce(End) -> F,
+    ) -> bool {
+        let (mine, theirs) = tokio::io::duplex(1 << 20);
+        let changed = Cell::new(false);
+        let tell = |told| {
+            if matches!(told, Told::Posts(_)) {
+                changed.set(true);
+            }
+        };
+        block_on(async {
+            let _ = tokio::join!(session(theirs, sync, posts, tell), with(mine));
+        });
+        changed.get()
+    }
+
+    #[test]
+    fn a_phone_that_read_the_code_shares_posts_pictures_and_deletions() {
+        let (sync, posts, dir) = pc("share");
+        let theirs = list(vec![post(URL, 100, Some("x.jpg"))], &[]);
+        let changed = run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            let Reply::Merged { want, list, .. } = ask(&mut end, &mut c, now(), theirs).await
+            else {
+                panic!("時計は合っている");
+            };
+            assert_eq!(want, [URL]);
+            assert_eq!(list.posts.len(), 1);
+            let done = serde_json::to_vec(&Done { want: vec![] }).unwrap();
+            c.send(&mut end, &done).await.unwrap();
+            c.send(&mut end, JPEG).await.unwrap();
+        });
+        assert!(changed);
+        assert_eq!(posts.thumb_of(URL).unwrap(), JPEG);
+        let state = Sync::load(&dir).state();
+        assert_eq!(state.devices[0].name, "Pixel");
+        assert!(state.devices[0].last_sync.is_some());
+        assert!(sync.state().qr.is_none());
+
+        // PC で削除すると、受け取ったと分かるまで伝え続け、分かったら記録を消す
+        posts.remove(URL, sync.devices()).unwrap();
+        for finish in [false, true, true] {
+            let left = posts.merge("d1", &Default::default(), &Shared::default());
+            let waiting = left.unwrap().reply.deleted.len();
+            run(&sync, &posts, |mut end| async move {
+                let mut c = call(&mut end, &KEY).await.unwrap();
+                let Reply::Merged { list, .. } =
+                    ask(&mut end, &mut c, now(), Shared::default()).await
+                else {
+                    panic!("時計は合っている");
+                };
+                assert_eq!(list.deleted.len(), waiting);
+                if finish {
+                    let done = serde_json::to_vec(&Done { want: vec![] }).unwrap();
+                    c.send(&mut end, &done).await.unwrap();
+                }
+            });
+        }
+        let left = posts.merge("d1", &Default::default(), &Shared::default());
+        assert!(left.unwrap().reply.deleted.is_empty());
+    }
+
+    #[test]
+    fn a_stranger_and_a_wrong_clock_change_nothing() {
+        let (sync, posts, _) = pc("refuse");
+        run(&sync, &posts, |mut end| async move {
+            assert!(call(&mut end, &[8; 32]).await.is_none());
+        });
+        let theirs = list(vec![post(URL, 100, None)], &[]);
+        let changed = run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            let late = now() - MAX_CLOCK_GAP_SECS - 5;
+            let reply = ask(&mut end, &mut c, late, theirs).await;
+            assert!(matches!(reply, Reply::ClockGap { .. }));
+        });
+        assert!(!changed);
+        assert!(posts.posts().is_empty());
+        assert!(sync.state().devices.is_empty());
+        assert!(sync.state().qr.is_some());
+    }
+}

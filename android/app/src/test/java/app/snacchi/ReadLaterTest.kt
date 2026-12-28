@@ -28,7 +28,7 @@ class ReadLaterTest {
     @Test fun theNewestComesFirstAndTheSamePostIsKeptOnce() {
         val list = listOf(1, 2, 1).fold(ReadLater()) { l, n -> l.with(post(n)) }
         assertEquals(listOf(post(1), post(2)), ReadLater.parse(list.toJson()).posts)
-        assertEquals(listOf(post(2)), list.without(post(1).url).posts)
+        assertEquals(listOf(post(2)), list.without(post(1).url, 0, record = false).posts)
     }
 
     @Test fun whatANewerVersionWroteIsKept() {
@@ -36,7 +36,7 @@ class ReadLaterTest {
         val list = ReadLater.parse(sample)
         assertEquals(listOf("https://x.com/sample/status/100", "https://crepu.net/post/100"), list.posts.map { it.url })
         assertEquals(listOf("本文の書き出し", null), list.posts.map { it.text })
-        assertEquals(items(sample).drop(1), items(list.without("https://x.com/sample/status/100").toJson()))
+        assertEquals(items(sample).drop(1), items(list.without("https://x.com/sample/status/100", 0, record = false).toJson()))
     }
 
     @Test fun thePictureStaysWithThePostUntilItIsRemoved() {
