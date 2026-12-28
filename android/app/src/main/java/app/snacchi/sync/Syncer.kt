@@ -37,7 +37,7 @@ interface LaterList {
 
 /**
  * 「あとで見る」を、同じ Wi-Fi にいる PC とそろえる（docs/architecture.md §4.11）。メインスレッドで使う。
- * PC を探すのは、アプリを開いたとき、一覧を変えたとき、「今すぐ同期」を押したときだけ。タイマーや Wi-Fi の変化では動かさない
+ * PC を探すのは、アプリか一覧を開いたとき、一覧を変えたとき、「今すぐ同期」を押したときだけ。タイマーや Wi-Fi の変化では動かさない
  */
 class Syncer(private val app: Application, private val list: LaterList) {
     private val file = File(app.filesDir, "sync.json")
@@ -79,7 +79,7 @@ class Syncer(private val app: Application, private val list: LaterList) {
         }
     }
 
-    /** アプリを開いた */
+    /** アプリか一覧を開いた */
     fun opened() = auto()
 
     /** 利用者が一覧を変えた */

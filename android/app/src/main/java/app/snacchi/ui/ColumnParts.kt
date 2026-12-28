@@ -309,7 +309,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                     GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
                 }
-                TextButton({ onClose(); app.readLaterOpen = true }) {
+                TextButton({ onClose(); app.openReadLater() }) {
                     GlyphIcon(Glyph.Bookmark, null, Modifier.size(18.dp), LocalContentColor.current)
                     Text(tr("あとで見る", "Saved for later"), Modifier.padding(start = 8.dp))
                 }

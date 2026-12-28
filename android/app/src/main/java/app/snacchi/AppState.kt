@@ -181,6 +181,17 @@ class AppState(private val app: Application) : HostEvents, LaterList {
 
     /** 「あとで見る」の一覧を出しているか */
     var readLaterOpen by mutableStateOf(false)
+        private set
+
+    /** 一覧を開く。PC で変えた分も見えるように、同期する */
+    fun openReadLater() {
+        readLaterOpen = true
+        syncer.opened()
+    }
+
+    fun closeReadLater() {
+        readLaterOpen = false
+    }
 
     /** まとめて検索の画面を出しているか */
     var searchOpen by mutableStateOf(false)
