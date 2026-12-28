@@ -58,22 +58,39 @@ function shownImages(root: Element): StoredMedia[] {
   return all.filter((m, i) => all.findIndex((o) => o.mediaId === m.mediaId) === i);
 }
 
-const at = (doc: Document, store: PostStore, x: number, y: number): (Found & { el: Element }) | null => {
-  const el = doc.elementFromPoint(x, y);
+const postOf = (store: PostStore, el: Element | null): (Found & { el: Element }) | null => {
   const found = el && find(store, el);
   return found && { ...found, el };
 };
 
 export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
-  const found = at(doc, store, x, y);
+  const found = postOf(store, doc.elementFromPoint(x, y));
   if (!found) return null;
   if (found.post) return found.post.text || null;
   return found.root && textOf(own(found.root, '[data-testid="postText"], [data-word-wrap]')[0]);
 }
 
-export function resolveAt(doc: Document, store: PostStore, x: number, y: number): ResolveResult {
+// 動画の表紙は、動画の後ろの箱の背景にある
+const VIDEO_THUMB = /https:\/\/video\.bsky\.app\/watch\/[^"')\s]+/;
+
+export function thumbAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const found = postOf(store, doc.elementFromPoint(x, y));
+  if (!found) return null;
+  if (!found.root) return imageUnder(found.el)?.url ?? null;
+  for (const e of own(found.root, 'img, [style*="video.bsky.app"]')) {
+    const src = e.getAttribute("src");
+    const thumb = src ? imageFromUrl(src) && src : VIDEO_THUMB.exec(e.getAttribute("style") ?? "")?.[0];
+    if (thumb) return thumb;
+  }
+  return null;
+}
+
+export const resolveAt = (doc: Document, store: PostStore, x: number, y: number): ResolveResult =>
+  resolveFrom(doc, store, doc.elementFromPoint(x, y));
+
+export function resolveFrom(doc: Document, store: PostStore, target: Element | null): ResolveResult {
   if (doc.location.hostname !== HOST) return { ok: false, reason: "unsupported_page" };
-  const found = at(doc, store, x, y);
+  const found = postOf(store, target);
   if (!found) return { ok: false, reason: "no_post" };
   const { el, root, author, rkey, post } = found;
   const name = post?.handle ?? asHandle(author) ?? author;

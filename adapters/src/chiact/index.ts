@@ -2,13 +2,15 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hookResponses } from "../common/hook-responses";
 import { drawn } from "../common/drawn";
+import { Likes } from "../common/likes";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
-import { pagePostUuid, resolveAt, textAt } from "./resolve";
+import { likeRule } from "./likes";
+import { pagePostUuid, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
@@ -37,6 +39,7 @@ export function install(win: Window & typeof globalThis): void {
   const opened = watchOpened(win, pagePostUuid);
   takeBackRightClick(win);
   const columnsMoving = handOverWheel(win, () => false);
+  const likes = new Likes(win, likeRule(win.document, store, readEmbedded));
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
@@ -44,6 +47,7 @@ export function install(win: Window & typeof globalThis): void {
       readEmbedded();
       return resolveAt(win.document, store, x, y);
     },
+    thumbAt: (x, y) => thumbAt(win.document, x, y),
     textAt: (x, y) => {
       readEmbedded();
       return textAt(win.document, store, x, y);
@@ -54,6 +58,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, false), // 画像の表示はダイアログなので、触れた場所で分かる
     columnsMoving,
     drawn: () => drawn(win),
+    takeLiked: () => likes.take(),
   };
 }
 

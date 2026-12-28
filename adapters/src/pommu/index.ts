@@ -1,6 +1,7 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { drawn } from "../common/drawn";
+import { Likes } from "../common/likes";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
 import { swipeFree } from "../common/swipe";
@@ -8,7 +9,8 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
-import { HOST, resolveAt, textAt } from "./resolve";
+import { likeRule } from "./likes";
+import { HOST, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 import { Timeline } from "./timeline";
 
@@ -44,6 +46,7 @@ export function install(win: Window & typeof globalThis): void {
   if (win.document.readyState === "loading") win.document.addEventListener("DOMContentLoaded", readNuxt);
   else readNuxt();
 
+  const likes = new Likes(win, likeRule(win.document, store, readNuxt));
   w.__snacchi = {
     protocol: PROTOCOL_VERSION,
     site,
@@ -52,6 +55,7 @@ export function install(win: Window & typeof globalThis): void {
       return resolveAt(win.document, store, x, y);
     },
     textAt: (x, y) => textAt(win.document, x, y),
+    thumbAt: (x, y) => thumbAt(win.document, x, y),
     newItems: () => {
       readNuxt();
       return unread.count();
@@ -62,6 +66,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,
     drawn: () => drawn(win),
+    takeLiked: () => likes.take(),
   };
 }
 

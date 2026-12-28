@@ -8,6 +8,7 @@ pub mod lifecycle;
 pub mod media;
 mod paths;
 pub mod post_link;
+mod read_later;
 mod registry;
 pub mod scheduler;
 mod single_instance;
@@ -39,14 +40,19 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .register_uri_scheme_protocol("later", |ctx, request| {
+            read_later::serve_thumb(ctx.app_handle(), request.uri().path())
+        })
         .setup(move |app| {
             autostart::follow_exe();
             // できなくても、通知が出ないだけ。次に起動したときにまた試す
             let _ = toast_identity::register(app.handle());
             // 設定は `%APPDATA%\<識別子>\workspace.json`（architecture.md §4.7）
-            let state = AppState::load(&paths::config_root(app.handle())?);
+            let config_root = paths::config_root(app.handle())?;
+            let state = AppState::load(&config_root);
             let workspace = state.snapshot();
             app.manage(state);
+            app.manage(read_later::ReadLater::load(&config_root));
             app.manage(update::Updater::default());
             update::init(app.handle());
 
@@ -101,6 +107,9 @@ pub fn run() {
             commands::focus_shell,
             commands::open_copied_url,
             commands::open_url,
+            commands::get_read_later,
+            commands::open_read_later,
+            commands::remove_read_later,
             commands::take_launch_url,
             commands::parse_web_address,
             commands::pick_folder,

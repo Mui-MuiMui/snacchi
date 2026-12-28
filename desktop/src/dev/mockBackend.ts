@@ -3,6 +3,7 @@ import "./mock.css";
 import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { LaterPost } from "../bindings/LaterPost";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
@@ -84,6 +85,10 @@ function sampleStatuses(ws: Workspace, params: URLSearchParams): ColumnStatus[] 
   }));
 }
 
+/** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */
+const sampleThumb = (ink: string, paper: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72"><rect width="72" height="72" fill="${paper}"/><circle cx="50" cy="22" r="9" fill="${ink}" opacity=".6"/><path d="M0 60 24 32l16 18 10-10 22 22v10H0z" fill="${ink}"/></svg>`)}`;
+
 export function createMockBackend(): Backend {
   const params = new URLSearchParams(location.search);
   document.documentElement.dataset.mock = ""; // 空き枠に「サイトが入る」目印を出す（styles.css）
@@ -119,6 +124,7 @@ export function createMockBackend(): Backend {
       case "set_column_zoom": return { ...ws, columns: cols((c) => ({ ...c, zoom_percent: cmd.percent }), cmd.id) };
       case "set_auto_refresh": return { ...ws, columns: cols((c) => ({ ...c, auto_refresh_secs: cmd.every_secs }), cmd.id) };
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
+      case "set_save_liked": return { ...ws, columns: cols((c) => ({ ...c, save_liked: cmd.on }), cmd.id) };
       case "set_start_page": return { ...ws, columns: cols(({ start_url: _, ...c }) => (cmd.url === null ? c : { ...c, start_url: cmd.url }), cmd.id) };
       case "move_column_to_set": return { ...ws, columns: cols((c) => ({ ...c, set: cmd.set }), cmd.id) };
       case "copy_column_to_set": return { ...ws, columns: [...ws.columns, ...ws.columns.filter((c) => c.id === cmd.id).map((c) => ({ ...c, id: `c${++seq}`, set: cmd.set }))] };
@@ -146,6 +152,16 @@ export function createMockBackend(): Backend {
       case "import": return { ...ws, columns: ws.columns.slice(0, cmd.file.columns.length) };
     }
   }
+
+  let later: LaterPost[] = [
+    { site: "x", url: "https://x.com/sample/status/100", account: "sample", text: tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました。入場は 10 時からで、午前中は整理券を配ります", "Next month’s event: here are the venue map and the schedule for the day. Doors open at 10, and you’ll need a numbered ticket in the morning"), thumb: sampleThumb("#7aa7d9", "#dfe9f5"), saved_at: 1798340000 },
+    { site: "bluesky", url: "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", account: "sample.example.com", text: tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), thumb: null, saved_at: 1798250000 },
+    { site: "pommu", url: "https://ch.dlsite.com/pommu/posts/abc", account: "sample_art", text: null, thumb: sampleThumb("#d99a7a", "#f7e6dc"), saved_at: 1798160000 },
+    { site: "crepu", url: "https://crepu.net/post/100", account: null, text: tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), thumb: null, saved_at: 1798000000 },
+  ];
+  // 多く入れたときの見本（?later=1000）
+  const extra = Number(params.get("later") ?? 0);
+  for (let i = 0; i < extra; i++) later.push({ ...later[i % 4]!, url: `${later[i % 4]!.url}${i}`, saved_at: 1797900000 - i * 3600 });
 
   return {
     getWorkspace: async () => {
@@ -191,6 +207,16 @@ export function createMockBackend(): Backend {
     },
     takeLaunchUrl: async () => null,
     openUrl: async (column, url) => emit("confirm_open", { column, url }),
+    getReadLater: async () => later,
+    openReadLater: async (url) => {
+      const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));
+      if (mine) emit("focus_column", mine.id);
+      return { type: mine ? "opening" : "none" };
+    },
+    removeReadLater: async (url) => {
+      later = later.filter((p) => p.url !== url);
+      emit("read_later", later);
+    },
     // 読み取りの本物は `web_address.rs`
     parseWebAddress: async (text) => {
       if (text.includes("x.com")) return { type: "supported", site: "x", url: "https://x.com/sample" };
@@ -211,8 +237,9 @@ export function createMockBackend(): Backend {
     listen: async (event, handler) => {
       let set = handlers.get(event);
       if (!set) handlers.set(event, (set = new Set()));
-      set.add(handler as Handler);
-      return () => void set.delete(handler as Handler);
+      const own: Handler = (p) => (handler as Handler)(p); // 同じ関数で 2 回聞かれても、片方だけを外せるように
+      set.add(own);
+      return () => void set.delete(own);
     },
   };
 }

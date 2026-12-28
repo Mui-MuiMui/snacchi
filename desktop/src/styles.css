@@ -251,6 +251,28 @@ fieldset { border: 0; min-width: 0; }
 .reuse-groups { max-height: min(420px, 50vh); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-16); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 
+/* ---- あとで見る ---- */
+.later-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: var(--space-12); }
+.later-list li { position: relative; min-width: 0; }
+/* どのカードも同じ高さにして、画像や本文のない投稿が混ざっても並びをそろえる */
+.later-card { display: flex; width: 100%; height: 142px; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--color-border); border-radius: var(--radius-column); background: var(--color-surface); }
+.later-card:hover { border-color: var(--color-accent); background: var(--color-chip); }
+.later-card img { flex: none; width: 140px; height: 140px; object-fit: cover; }
+.later-body { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: 10px 12px; }
+.later-name { display: flex; align-items: center; gap: var(--space-8); font-weight: 600; }
+.later-name > span:last-child, .later-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.later-body small { color: var(--color-text-muted); }
+.later-body small[data-text="true"] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-size: inherit; color: var(--color-text); }
+.later-body .hint { margin-top: auto; }
+.later-card:not(:has(img)) .later-name { padding-right: 28px; }
+/* 画像の上でも見えるように、丸い下地を付ける */
+.later-list .icon-button { position: absolute; top: 7px; right: 7px; border-radius: 50%; background: var(--color-surface); }
+.later-list .icon-button:hover { background: var(--color-border); }
+.later-filter { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.later-filter button { display: inline-flex; align-items: center; gap: var(--space-6); padding: 4px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-button); background: var(--color-surface); }
+.later-filter button:hover { background: var(--color-chip); }
+.later-filter button[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
+
 /* ---- 設定 ---- */
 .settings { flex: 1; min-height: 0; overflow: auto; padding: var(--space-24) var(--space-32); display: flex; flex-direction: column; gap: var(--space-20); }
 .settings-head { display: flex; align-items: center; gap: var(--space-16); }

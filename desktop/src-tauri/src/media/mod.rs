@@ -5,7 +5,8 @@
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -20,9 +21,11 @@ pub mod download;
 pub mod filename;
 mod hls;
 mod remux;
+mod thumb;
 
 use download::{fetch_into, store, DownloadError, DownloadJob, DownloadOutcome};
 use filename::{render_filename, FilenameVars, TemplateError};
+pub use thumb::request_thumb;
 
 /// ページに頼んだ画像（取得、変換）を待つ時間
 const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -36,6 +39,8 @@ pub enum SaveSelection {
     AllImages,
     /// 動画（1 本）
     Video(usize),
+    /// いいねした投稿の、すべての画像と動画。1 件ずつ、間をあけて保存する
+    Liked,
 }
 
 /// 右クリックのメニューで保存が選ばれたときの命令。`post` は `adapter_bridge` の検査を通ったもの
@@ -80,6 +85,7 @@ fn selected(post: &PostRef, selection: SaveSelection) -> Vec<&MediaRef> {
             .iter()
             .filter(|m| m.kind == MediaKind::Image)
             .collect(),
+        SaveSelection::Liked => post.media.iter().collect(),
     }
 }
 
@@ -169,6 +175,13 @@ fn notice(app: &AppHandle, column: &ColumnId, message: String, failed: bool) {
     );
 }
 
+fn referer_of(post: &PostRef) -> String {
+    match &post.url {
+        Some(url) => url.to_string(),
+        None => post.site.home_url().unwrap_or_default().to_string(),
+    }
+}
+
 /// 保存の命令を受け取る入口（UI スレッドから呼ぶ）。ダウンロードは別スレッドで行う
 pub fn request_save(app: &AppHandle, req: SaveRequest) {
     let settings = app.state::<AppState>().snapshot().settings;
@@ -208,20 +221,32 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
     };
     let app = app.clone();
     let column = req.column.clone();
-    let referer = match &req.post.url {
-        Some(url) => url.to_string(),
-        None => req.post.site.home_url().unwrap_or_default().to_string(),
-    };
+    let referer = referer_of(&req.post);
     // 1 つの投稿のメディアは同じサイトのものなので、Cookie は最初の URL の分を使い回す
     let first = files[0].url.clone();
     let saving = Saving::begin();
+    let liked = req.selection == SaveSelection::Liked;
+    let interval = req.post.site.liked_save_interval();
     crate::site_host::cookie_header(&req.column, &first, move |cookies| {
         std::thread::spawn(move || {
             let _saving = saving;
-            run_all(&app, &column, files, cookies, referer)
+            if liked {
+                let mut last = LIKED_FETCHED.lock().unwrap_or_else(PoisonError::into_inner);
+                run_all(&app, &column, files, cookies, referer, || {
+                    if let Some(at) = *last {
+                        std::thread::sleep(interval.saturating_sub(at.elapsed()));
+                    }
+                    *last = Some(Instant::now());
+                })
+            } else {
+                run_all(&app, &column, files, cookies, referer, || {})
+            }
         });
     });
 }
+
+/// いいねした投稿の保存で、最後に取りに行った時刻。保存の間ずっとロックして、1 件ずつにする
+static LIKED_FETCHED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// 動いている保存の数
 static SAVING: AtomicUsize = AtomicUsize::new(0);
@@ -248,12 +273,14 @@ pub fn wait_for_saves() {
     }
 }
 
+/// `before_fetch` は、取りに行く直前に呼ぶ。保存済みのファイルでは呼ばない
 fn run_all(
     app: &AppHandle,
     column: &ColumnId,
     files: Vec<PlannedFile>,
     cookies: Option<String>,
     referer: String,
+    mut before_fetch: impl FnMut(),
 ) {
     let total = files.len();
     let (mut saved, mut existed) = (0usize, 0usize);
@@ -284,6 +311,7 @@ fn run_all(
         };
         let io = |e: std::io::Error| DownloadError::Io(e.to_string());
         let mut fetch = |job: &DownloadJob, part: &Path| {
+            before_fetch();
             if f.via_page {
                 let bytes = ask_page(app, column, PageJob::Fetch(f.url.clone()))?;
                 std::fs::write(part, bytes).map_err(io)?;
@@ -528,6 +556,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(names(&v), ["alice_99_3.mp4"]);
+    }
+
+    #[test]
+    fn a_liked_post_saves_images_and_videos_under_the_usual_names() {
+        let root = Path::new("R");
+        let plan = |s| plan(&req(s), root, "{account}_{mediaId}", "d").unwrap();
+        let liked = plan(SaveSelection::Liked);
+        assert_eq!(
+            names(&liked),
+            ["alice_AAA.jpg", "alice_BBB.png", "alice_99_3.mp4"]
+        );
+        // 手で保存したものと同じ名前なので、保存済みのものは飛ばされる
+        assert_eq!(liked[..2], plan(SaveSelection::AllImages));
+        assert_eq!(liked[2..], plan(SaveSelection::Video(2)));
     }
 
     #[test]

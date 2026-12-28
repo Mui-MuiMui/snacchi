@@ -195,6 +195,9 @@ impl Workspace {
             WorkspaceCommand::SetNotify { id, on } => {
                 self.update_column(&id, |c| set(&mut c.notify, on))
             }
+            WorkspaceCommand::SetSaveLiked { id, on } => {
+                self.update_column(&id, |c| set(&mut c.save_liked, on))
+            }
             WorkspaceCommand::SetStartPage { id, url } => {
                 let site = self.columns[self.column_index(&id)?].site;
                 let url = url.map(|u| start_page(site, &u)).transpose()?;
@@ -378,6 +381,7 @@ impl Workspace {
             zoom_percent: ZOOM_DEFAULT,
             auto_refresh_secs: None,
             notify: false,
+            save_liked: false,
             set,
             unknown: UnknownFields::new(),
         };
@@ -501,6 +505,7 @@ impl Workspace {
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
                         notify: c.notify,
+                        save_liked: c.save_liked,
                         set,
                         unknown: UnknownFields::new(),
                     };
@@ -522,6 +527,9 @@ impl Workspace {
                         "auto_refresh_secs": c.auto_refresh_secs,
                         "notify": c.notify,
                     }));
+                    if c.save_liked {
+                        json.insert("save_liked".into(), true.into());
+                    }
                     if let Some(home) = home {
                         json.insert("home".into(), home.into());
                     }
@@ -1121,9 +1129,16 @@ mod tests {
             }),
             Err(WorkspaceError::InvalidRefreshInterval)
         );
-        ws.apply(WorkspaceCommand::SetNotify { id: a, on: true })
-            .unwrap();
+        ws.apply(WorkspaceCommand::SetNotify {
+            id: a.clone(),
+            on: true,
+        })
+        .unwrap();
         assert!(ws.columns[0].notify);
+        assert!(!ws.columns[0].save_liked);
+        ws.apply(WorkspaceCommand::SetSaveLiked { id: a, on: true })
+            .unwrap();
+        assert!(ws.columns[0].save_liked);
     }
 
     #[test]

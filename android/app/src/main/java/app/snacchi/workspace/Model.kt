@@ -40,8 +40,8 @@ enum class SiteId(
 
     @SerialName("bluesky")
     Bluesky(
-        "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social"),
-        outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com"),
+        "bluesky", "Bluesky", "B", "https://bsky.app/", listOf("bsky.app"), "bsky.app", listOf("cdn.bsky.app", "bsky.social", "video.bsky.app"),
+        outsideHosts = listOf("go.bsky.app"), mediaRedirectHosts = listOf("host.bsky.network", "r2.cloudflarestorage.com", "video.cdn.bsky.app"),
     ),
 
     @SerialName("pommu")
@@ -83,6 +83,17 @@ enum class SiteId(
 
     /** 長押しのメニューに、使えないと灰色で出す項目。空なら、すべて使える。あるサイトで使える保存は、1 つずつだけ */
     val unavailableActions: List<String> get() = if (this == Mixi2) listOf(tr("すべての画像を保存（mixi2 では使えません）", "Save all images (not available for mixi2)")) else emptyList()
+
+    /** いいねした投稿のメディアを保存する項目に添える文字。null なら使えない。決まりは `columnView.ts` と同じ */
+    val saveLikedLabel: String? get() = when (this) {
+        X, Bluesky -> tr("いいねした画像・動画を保存", "Save liked images and videos")
+        Pommu -> tr("いいねした画像を保存", "Save liked images")
+        Chiact -> tr("リアクションした画像を保存", "Save images I react to")
+        Mixi2, Crepu, Web -> null
+    }
+
+    /** いいねした投稿を続けて保存するときの、ファイルごとの間隔。X に Bot と判断されないように */
+    val likedSaveIntervalMs: Long get() = if (this == X) 3000 else 0
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
     val countsOwnUnread: Boolean get() = this == X || this == Bluesky || this == Crepu
@@ -128,6 +139,8 @@ data class Column(
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean = false,
+    /** いいねした投稿の画像と動画を保存する。使えるサイトは `SiteId.saveLikedLabel` */
+    @SerialName("save_liked") @EncodeDefault(EncodeDefault.Mode.NEVER) val saveLiked: Boolean = false,
     /** どのセットのカラムか。保存ファイルになければ、読み込むときに今のセットにする */
     val set: String = "",
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */

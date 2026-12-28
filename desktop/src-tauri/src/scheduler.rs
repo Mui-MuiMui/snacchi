@@ -373,6 +373,7 @@ mod tests {
             zoom_percent: 100,
             auto_refresh_secs: auto,
             notify,
+            save_liked: false,
             set: Default::default(),
             unknown: Default::default(),
         }

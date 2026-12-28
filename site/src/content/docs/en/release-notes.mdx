@@ -1,0 +1,82 @@
+---
+title: Release notes
+description: New features, changes, and fixes in each version of snacchi.
+tableOfContents:
+  maxHeadingLevel: 2
+---
+
+Here’s what changed in each version. Linked features are explained in the manual. To update, see [Update the app](../manual/update/).
+
+## 1.1.0
+
+Released December 28, 2026 ([GitHub release](https://github.com/Mui-MuiMui/snacchi/releases/tag/v1.1.0))
+
+### New features
+
+Windows and Android
+
+- **[Save posts you like](../manual/save-liked/)**: like a post, and snacchi saves its images and videos automatically. Works on X, Bluesky, Pommu, and Chiact. Turn it on for each column; it’s off by default.
+- **[Save for later](../manual/read-later/)**: add posts from any site to one list and come back to them later. Each entry shows the start of the text and a small image, and you can filter by site.
+
+### Fixes
+
+- On Chiact, “Save all images” could miss images that hadn’t loaded yet (Windows and Android).
+
+## 1.0.2
+
+Released December 28, 2026 ([GitHub release](https://github.com/Mui-MuiMui/snacchi/releases/tag/v1.0.2))
+
+### Fixes
+
+- A column whose page had crashed stayed blank (Windows). snacchi now reopens it automatically. If it keeps crashing and you see “Couldn’t load”, select “Try again”.
+- With some [file name settings](../manual/settings/#save-folder-and-file-names), only one image from a post was saved (Windows and Android). File names now need `{mediaId}`, or both `{postId}` and `{n}`. If your setting doesn’t meet this rule, `_{mediaId}` is added to the end automatically.
+- The app could close when saving settings or images, or updating the app, failed (Android). It now shows a message instead.
+- Improved how settings files are imported and how the next page to open is remembered (Windows).
+
+## 1.0.1
+
+Released December 27, 2026 ([GitHub release](https://github.com/Mui-MuiMui/snacchi/releases/tag/v1.0.1))
+
+### Fixes
+
+- When you viewed a list in the tabs at the top of X’s Home, auto-refresh could switch you back to another tab, such as “For you” (Windows and Android). While a list tab is open, auto-refresh no longer reloads the page, so new posts may not appear automatically. To start with a list every time, see [Use an X list](../manual/start-page/#use-an-x-list).
+
+## 1.0.0
+
+Released December 27, 2026 ([GitHub release](https://github.com/Mui-MuiMui/snacchi/releases/tag/v1.0.0))
+
+### New features
+
+Windows and Android
+
+- **[Column sets](../manual/column-sets/)**: group columns into named sets, such as “Art” and “Friends”, and switch between them.
+- **[Start page](../manual/start-page/)**: choose the page each column opens when snacchi starts. You can also use an X list.
+- **[Quiet hours](../manual/refresh-and-notifications/#quiet-hours)**: pause notifications at night, for example.
+- **[English](../manual/settings/#language)**: snacchi follows your system language. You can also choose the language in Settings.
+
+Windows
+
+- **[System tray](../manual/refresh-and-notifications/#notifications-after-you-close-the-window-windows)**: keep getting notifications after you close the window.
+- **[Keyboard shortcuts](../manual/settings/#keyboard-shortcuts-windows)**: jump to a column, reload, and more from the keyboard.
+- **[Open a URL from the command line](../manual/open-url/)**: `snacchi.exe <URL>` opens a supported site’s URL in its column.
+
+Android
+
+- **[Open links from other apps](../manual/android-links/)**: links to posts and other pages on supported sites can open in a snacchi column.
+
+### Changes
+
+- Columns now [auto-refresh](../manual/refresh-and-notifications/#auto-refresh) at different times. The first refresh can take up to twice the interval you chose.
+- snacchi now shows a warning if you refresh a column every minute or auto-refresh three or more columns for the same site.
+- Starting snacchi while it’s already running now brings up its window (Windows).
+
+### Fixes
+
+- New-post notifications didn’t appear on screen (Windows).
+- With auto-refresh on, going back from a post could refresh the column right away and jump to the top of the list (Windows and Android).
+- Sharing a URL to snacchi while it wasn’t running opened the previous page instead (Android).
+- Tapping an empty area in Settings pressed buttons on the screen behind it (Android).
+
+## Before 1.0.0
+
+See [GitHub releases](https://github.com/Mui-MuiMui/snacchi/releases).

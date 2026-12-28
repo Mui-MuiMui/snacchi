@@ -4,7 +4,8 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
-import { resolveAt, textAt } from "./resolve";
+import { likeRule } from "./likes";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 // Bluesky の応答と画面の構造をまねた合成データ
@@ -165,6 +166,24 @@ describe("textAt", () => {
   });
 });
 
+describe("thumbAt", () => {
+  const thumbOf = (inner: string): string | null => {
+    document.body.innerHTML = item("a", `<i id="in"></i>${inner}`);
+    at("in");
+    return thumbAt(document, new PostStore(), 0, 0);
+  };
+
+  it("画面に出ている 1 枚目の画像。引用の画像は数えない", () => {
+    expect(thumbOf(quote(thumb("bafyq", OTHER)) + thumb("bafya") + thumb("bafyb"))).toBe(`https://cdn.bsky.app/img/feed_thumbnail/plain/${DID}/bafya`);
+    expect(thumbOf(quote(thumb("bafyq", OTHER)))).toBeNull();
+  });
+
+  it("動画は、後ろの箱の背景にある表紙", () => {
+    const url = "https://video.bsky.app/watch/did%3Aplc%3Aabc/bafyv/thumbnail.jpg";
+    expect(thumbOf(`<div style='background-image: url("${url}")'><video src="blob:https://bsky.app/1"></video></div>`)).toBe(url);
+  });
+});
+
 describe("install", () => {
   const api = (): AdapterApi => {
     const w = window as unknown as { __snacchi?: AdapterApi };
@@ -190,5 +209,25 @@ describe("install", () => {
     expect(a.refresh()).toBe("reload");
     window.history.pushState({}, "", "/profile/sample.example.com/post/a");
     expect(a.refresh()).toBe("busy");
+  });
+});
+
+describe("いいね", () => {
+  // 輪郭だけのハートと、塗りつぶしのハート（どちらも頭と終わりだけ）
+  const outline = "M16.734 5.091c-1.238-.276Zm4.777 1.812c1.604 4-.494 9.69Z";
+  const filled = "M12.489 21.372c8.528-4.78 10.626-10.47 9.022-14.47Z";
+  const like = (d: string) => `<button data-testid="likeBtn" aria-pressed="true"><div><svg><path id="heart" d="${d}"></path></svg></div></button>`;
+
+  it("塗りつぶしのハートなら付いていて、投稿のメディアが分かる", () => {
+    const rule = likeRule(document, store(view("a", images(blob("bafya"), blob("bafyb")))));
+    document.body.innerHTML = item("a", quote(thumb("bafyq", OTHER)) + like(outline));
+    let target: Element | null = null;
+    window.addEventListener("click", (e) => (target = rule.target(e)), { capture: true, once: true });
+    document.getElementById("heart")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(target).toBe(document.querySelector("button[data-testid=likeBtn]"));
+    expect(rule.isLiked(target!)).toBe(false);
+    expect(rule.post(target!)).toMatchObject({ ok: true, post: { postId: "a", media: [{ mediaId: "bafya" }, { mediaId: "bafyb" }] } });
+    document.getElementById("heart")!.setAttribute("d", filled);
+    expect(rule.isLiked(target!)).toBe(true);
   });
 });

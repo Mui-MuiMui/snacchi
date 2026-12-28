@@ -187,6 +187,15 @@ fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
     }
 }
 
+@Composable
+fun SaveLikedSwitch(column: Column, onChange: (Boolean) -> Unit) {
+    val label = column.site.saveLikedLabel ?: return
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(column.saveLiked, onChange)
+    }
+}
+
 private const val ZOOM_STEP = 10
 
 @Composable
@@ -267,6 +276,7 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
             if (column.refreshesOften(app.workspace.columns)) RefreshWarning()
             NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
+            SaveLikedSwitch(column) { app.dispatch(Command.SetSaveLiked(column.id, it)) }
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
             StartPageChoice(column, host.state.url, host.state.homeList) { app.dispatch(Command.SetStartPage(column.id, it)) }
@@ -290,9 +300,15 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
                 }
             }
             HorizontalDivider()
-            TextButton({ onClose(); app.openCopied() }, Modifier.fillMaxWidth()) {
-                GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
-                Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.Center) {
+                TextButton({ onClose(); app.openCopied() }) {
+                    GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
+                    Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
+                }
+                TextButton({ onClose(); app.readLaterOpen = true }) {
+                    GlyphIcon(Glyph.Bookmark, null, Modifier.size(18.dp), LocalContentColor.current)
+                    Text(tr("あとで見る", "Saved for later"), Modifier.padding(start = 8.dp))
+                }
             }
             UpdateItem(app, onPressed = onClose)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {

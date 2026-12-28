@@ -143,7 +143,8 @@ fun MainScreen(app: AppState) {
             dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
-    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || menu != null || app.pendingImport != null)
+    UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || menu != null || app.pendingImport != null)
+    if (app.readLaterOpen) ReadLaterScreen(app) { app.readLaterOpen = false }
     if (app.settingsOpen) SettingsScreen(app) { app.settingsOpen = false }
     // 設定の中で起きたことも見えるように、設定より後に描く
     Box(Modifier.fillMaxSize()) {
@@ -161,6 +162,7 @@ fun MainScreen(app: AppState) {
 
 private fun glyphOf(action: PostAction): Glyph = when (action) {
     is PostAction.CopyUrl -> Glyph.Link
+    is PostAction.ReadLater -> Glyph.Bookmark
     is PostAction.CopyText -> Glyph.Copy
     is PostAction.SelectText -> Glyph.SelectText
     is PostAction.Unavailable -> Glyph.Images
@@ -203,6 +205,7 @@ private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSetti
     if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す
     if (app.workspace.sets.size > 1) TextButton(onSettings) { Text(tr("設定", "Settings")) } else TextButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
+    if (app.readLater.posts.isNotEmpty()) TextButton({ app.readLaterOpen = true }) { Text(tr("あとで見る", "Saved for later")) }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))
     UpdateProgress(app)
     }
@@ -314,6 +317,7 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
             UpdateProgress(app)
             IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column")) }
             IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, tr("コピーした URL を開く", "Open copied URL")) }
+            IconButton({ app.readLaterOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Bookmark, tr("あとで見る", "Saved for later")) }
             IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, tr("設定", "Settings")) }
         }
         Column {

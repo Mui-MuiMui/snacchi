@@ -258,17 +258,17 @@ class CoreTest {
     @Test fun actions() {
         fun media(vararg k: MediaKind) = k.mapIndexed { i, kind -> MediaRef(kind, i, "m$i", "https://pbs.twimg.com/$i", "jpg") }
         fun labels(hit: Int?, vararg k: MediaKind) = actionsFor(PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", media(*k)), hit, null).map { it.label }
-        assertEquals(listOf("URL をコピー"), labels(null))
-        assertEquals(listOf("URL をコピー", "この画像を保存"), labels(null, MediaKind.Image))
-        assertEquals(listOf("URL をコピー", "すべての画像を保存"), labels(null, MediaKind.Image, MediaKind.Image))
-        assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
-        assertEquals(listOf("URL をコピー", "動画を保存"), labels(null, MediaKind.Video))
+        assertEquals(listOf("URL をコピー", "あとで見る"), labels(null))
+        assertEquals(listOf("URL をコピー", "あとで見る", "この画像を保存"), labels(null, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "あとで見る", "すべての画像を保存"), labels(null, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "あとで見る", "この画像を保存", "すべての画像を保存"), labels(1, MediaKind.Image, MediaKind.Image))
+        assertEquals(listOf("URL をコピー", "あとで見る", "動画を保存"), labels(null, MediaKind.Video))
         val post = PostRef(SiteId.X, "1", "a", "https://x.com/a/status/1", emptyList())
-        assertEquals(listOf("URL をコピー", "本文をコピー", "本文を選択してコピー"), actionsFor(post, null, "本文").map { it.label })
+        assertEquals(listOf("URL をコピー", "あとで見る", "本文をコピー", "本文を選択してコピー"), actionsFor(post, null, "本文").map { it.label })
         val mixi2 = PostRef(SiteId.Mixi2, "1", "a", "https://mixi.social/@a/posts/1", emptyList())
         assertTrue(actionsFor(mixi2, null, null).last() is PostAction.Unavailable)
         val two = mixi2.copy(media = List(2) { MediaRef(MediaKind.Image, it, "m$it", "https://media.mixi.social/$it", "webp") })
-        assertEquals(listOf("URL をコピー", "この画像を保存", "すべての画像を保存（mixi2 では使えません）"), actionsFor(two, 1, null).map { it.label })
+        assertEquals(listOf("URL をコピー", "あとで見る", "この画像を保存", "すべての画像を保存（mixi2 では使えません）"), actionsFor(two, 1, null).map { it.label })
         val crepu = PostRef(SiteId.Crepu, "unknown", "a", null, emptyList())
         assertEquals(listOf("本文をコピー", "本文を選択してコピー"), actionsFor(crepu, null, "本文").map { it.label })
         val movie = mixi2.copy(media = listOf(MediaRef(MediaKind.Video, 0, "m", "https://media.mixi.social/playlist.m3u8", "mp4")))
@@ -281,6 +281,10 @@ class CoreTest {
         assertEquals("一行目\n二行目", text("\"一行目\\n二行目\""))
         // 本文がおかしくても、URL のコピーなどは使えるようにする
         for (bad in listOf("null", "1", "{}", "\" \"", "\"${"a".repeat(100_001)}\"")) assertNull(text(bad))
+        fun thumb(url: String) = (Adapter.parsePress(SiteId.X, """{"resolved":$found,"text":null,"thumb":"$url"}""") as Resolved.Found).thumb
+        val small = "https://pbs.twimg.com/media/A?format=jpg&name=small"
+        assertEquals(small, thumb(small))
+        for (bad in listOf("", "https://example.com/a.jpg", "http://pbs.twimg.com/a.jpg")) assertNull(thumb(bad))
         assertTrue(Adapter.parsePress(SiteId.X, """{"resolved":{"ok":false,"reason":"no_post"},"text":null}""") is Resolved.NotFound)
         assertTrue(runCatching { Adapter.parsePress(SiteId.X, "[]") }.exceptionOrNull() is BridgeException)
     }

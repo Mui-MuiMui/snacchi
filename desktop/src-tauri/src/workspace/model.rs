@@ -90,6 +90,10 @@ pub struct Column {
     /// 自動更新の間隔（秒）。`None` なら自動更新しない
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// いいねした投稿の画像と動画を保存する。使えるサイトは `SiteId::saves_liked`。オンのときだけ書き出す
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub save_liked: bool,
     /// どのセットのカラムか。保存ファイルになければ、読み込むときに今のセットにする
     #[serde(default)]
     pub set: SetId,
@@ -314,6 +318,10 @@ pub enum WorkspaceCommand {
         every_secs: Option<u32>,
     },
     SetNotify {
+        id: ColumnId,
+        on: bool,
+    },
+    SetSaveLiked {
         id: ColumnId,
         on: bool,
     },

@@ -1,0 +1,7 @@
+{
+  "posts": [
+    { "site": "x", "url": "https://x.com/sample/status/100", "account": "sample", "text": "本文の書き出し", "thumb": "0123456789abcdef0123456789abcdef.jpg", "saved_at": 1798000000 },
+    { "site": "future_a", "url": "https://future.example/1", "account": null, "saved_at": 1797000000 },
+    { "site": "crepu", "url": "https://crepu.net/post/100", "account": null, "saved_at": 1796000000, "extra": true }
+  ]
+}

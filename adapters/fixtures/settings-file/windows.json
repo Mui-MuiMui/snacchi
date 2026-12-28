@@ -31,7 +31,8 @@
       "width_px": 480,
       "zoom_percent": 125,
       "auto_refresh_secs": null,
-      "notify": false
+      "notify": false,
+      "save_liked": true
     },
     {
       "profile": "p3",

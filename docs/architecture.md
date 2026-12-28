@@ -138,11 +138,13 @@ export interface AdapterApi {
   protocol: typeof PROTOCOL_VERSION;
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
-  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文。いまは Android だけが使う
+  textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文
+  thumbAt(x: number, y: number): string | null;   // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
+  takeLiked?(): PostRef[];                        // 前に呼ばれてから、利用者がいいねを付けた投稿（§4.6）
   drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
@@ -230,7 +232,11 @@ src/
 │   ├─ env.rs         … 環境の作成、プロファイルの置き場所
 │   ├─ container.rs   … 見える範囲と帯の子ウィンドウ（§2.2.1）、重なり順、覆う範囲
 │   ├─ layout.rs      … UI が測った位置から置き場所を計算する（純粋）
-│   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、移動・読み込みのイベント
+│   ├─ view.rs        … 1 カラム分の WebView の作成・休止・破棄、イベントの受け取り
+│   ├─ navigation.rs  … ページの移動と読み込みのイベント、開いている URL の記憶
+│   ├─ polling.rs     … 書きかけの文・アカウント・新着をページに聞く。自動更新
+│   ├─ zoom.rs        … カラムの拡大率の反映と記憶
+│   ├─ profile.rs     … プロファイルのログイン情報の削除
 │   ├─ keys.rs        … キーボード操作。キーの割り当て（純粋）と、WebView2 からの受け取り
 │   ├─ policy.rs      … リンクの行き先の振り分け（純粋）
 │   ├─ login_history.rs … ログインを終えたら履歴を消し、「戻る」でログイン画面に戻らないようにする（決まりは §6 の `LoginHistory` と同じ。履歴は DevTools の命令で読み、消す）
@@ -251,6 +257,7 @@ src/
 │   └─ exe.rs         … exe の置き換えと、失敗したときの戻し方
 ├─ lifecycle.rs       … 休止と破棄の状態遷移（純粋な関数）
 ├─ adapter_bridge.rs  … アダプタの呼び出しと検査
+├─ read_later.rs      … 「あとで見る」の一覧（§4.7）
 ├─ media/
 │   ├─ filename.rs    … ファイル名の組み立て
 │   └─ download.rs    … ダウンロード
@@ -417,6 +424,8 @@ impl Workspace {
 | UI → Rust | `set_overlay(open)` | ダイアログの開閉。開いている間はサイト用 WebView を隠す |
 | UI → Rust | `open_copied_url()` | コピーしてある URL を、そのサイトのカラムで開く。複数あれば `choose` を返し、UI が選んだカラムを `open_url(column, url)` に渡す。読み取りの決まりは `post_link.rs`（Android は `PostLink.kt`）で、`adapters/fixtures/post-links.json` で突き合わせる |
 | UI → Rust | `parse_web_address(text)` | カラムの追加で入れた URL を読み取る（対応サイトの外、対応サイト、開けない） |
+| UI → Rust | `get_read_later()`、`open_read_later(url)`、`remove_read_later(url)` | 「あとで見る」の一覧を取る、開く（`open_copied_url` と同じ流れ）、削除する |
+| Rust → UI | `read_later` | 「あとで見る」の一覧が変わった |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
@@ -490,8 +499,8 @@ pub fn step(state: &Lifecycle, pinned: bool, ev: LifecycleEvent, cfg: &Lifecycle
 
 1. WebView2 の `ContextMenuRequested` で座標を受け取る。メニューの表示を待たせるため、イベントの延期（deferral）を取る
 2. `adapter_bridge` が `resolveAt(x, y)` を呼んで検査する。座標は `Location`（DIP）を `ZoomFactor` で割って CSS ピクセルにする。表示倍率（rasterization scale）では割らない。割ると倍率 150% で数十 px ずれる
-3. 成功したら、標準メニューの先頭に「URL をコピー」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
-4. 選ばれたら、コピーはクリップボード、保存は `media::download` へ
+3. 成功したら、標準メニューの先頭に「URL をコピー」「あとで見る」「この画像を保存」「すべての画像を保存」「動画を保存」のうち使えるものを足す
+4. 選ばれたら、コピーはクリップボード、「あとで見る」は `ReadLater`、保存は `media::download` へ
 
 ### 4.6 保存（`media/`）
 
@@ -519,6 +528,12 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
 - 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
+- **いいねした投稿の保存**（要件 F5-11）：カラムの `save_liked`。オンのときだけ保存ファイルに書く
+  - アダプタ（`adapters/src/common/likes.ts` と、サイトごとの `likes.ts`）が、利用者のクリック（`isTrusted`）をサイトより先に見る。押す前にいいねが付いていなければ、その投稿を覚える。サイトの画面がいいね済みに変わったら、`takeLiked()` で渡す。通信はしない
+  - アプリは、オンで見えているカラムに 1 秒ごとに `takeLiked()` を聞く。10 秒聞かれなければ、アダプタは見張るのをやめる。サイトからアプリへ送る入口は増やさない（§2.1）
+  - いいね済みの見分け方：X は `data-testid` が `unlike`、Bluesky は塗りつぶしのハート、Pommu は `like-icon-active`、Chiact はリアクションの `aria-pressed`
+  - 返ってきた投稿は、右クリックのときと同じ検査を通す。1 度に受け取るのは 20 件まで
+  - 保存は 1 件ずつ。X では、ファイルごとに 3 秒あける（`liked_save_interval`）。保存済みのものは取りに行かないので、待たない
 - `.part` に書いてから名前を変える。途中で失敗しても半端なファイルが本名で残らない。やり直しても結果は同じ
 - Pommu・Chiact の画像がログイン前提なら、そのプロファイルの Cookie を WebView2 の CookieManager から取って付ける
 
@@ -539,6 +554,8 @@ snacchi が持つデータは「設定」と「ログイン状態」の 2 種類
 - プロファイルを削除すると、そのプロファイルのフォルダを消す。そのアカウントはログアウトした状態になる（設定画面に明示する）
 - 設定ファイルは一時ファイルに書いてから置き換える（§4.2）
 - 更新を後回しにした版は、設定とは別の `update-later.txt`（`x.y.z` だけ。Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。0.2.0 までの版は、`workspace.json` に知らない項目があると設定を読めない
+- 「あとで見る」の一覧は `read-later.json`（Windows は `workspace.json` の隣、Android はアプリ専用の領域）に置く。古い版が設定を読めなくなるのを避けるためと、設定の書き出しに入れないため。項目はファイルの中身のまま持ち、この版で読めないサイトのものと知らない項目も書き戻す（`read_later.rs`、`ReadLater.kt`。`adapters/fixtures/read-later.json` で突き合わせる）。読めないファイルは `.broken` へ移す
+- 「あとで見る」の小さな画像は `read-later-thumbs/` に、投稿の URL の SHA-256 から決まる名前の JPEG（240 × 240）で置く。追加したときに 1 回だけ、保存（§4.6）と同じ取り方で、画面に出ている画像（`thumbAt`）を取る。取れなければ画像なしで出す。Windows の枠の UI は `http://later.localhost/<ファイル名>`（Tauri の独自スキーム。サイト用の WebView からは使えない）で読む
 - 設定はほかの端末と同期しない。ほかの端末へは、書き出したファイルで移す（§4.2）。ログイン状態は移せない（暗号化がその PC に結び付くため）
 
 ### 4.8 アプリの更新（`update/`）

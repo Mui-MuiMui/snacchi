@@ -2,6 +2,8 @@
 //!
 //! Pommu と Chiact のホストは実サイトで確かめた値。Android 版の `SiteId` と `adapters/fixtures/sites.json` で突き合わせる。
 
+use std::time::Duration;
+
 use super::SiteId;
 use crate::lang::tr;
 
@@ -87,6 +89,22 @@ impl SiteId {
         matches!(self, SiteId::X | SiteId::Bluesky | SiteId::Crepu)
     }
 
+    /// いいねした投稿の画像と動画を、自動で保存できるか（アダプタの `takeLiked`）
+    pub fn saves_liked(&self) -> bool {
+        matches!(
+            self,
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact
+        )
+    }
+
+    /// いいねした投稿を続けて保存するときの、ファイルごとの間隔。X に Bot と判断されないように
+    pub fn liked_save_interval(&self) -> Duration {
+        match self {
+            SiteId::X => Duration::from_secs(3),
+            _ => Duration::ZERO,
+        }
+    }
+
     /// サイトが、ブラウザからの画像の保存をできなくしているか。
     /// 標準の右クリックメニューを取り返すと保存できてしまうので、その項目を外す
     pub fn blocks_image_saving(&self) -> bool {
@@ -143,7 +161,7 @@ impl SiteId {
     pub fn media_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
-            SiteId::Bluesky => &["cdn.bsky.app", "bsky.social"],
+            SiteId::Bluesky => &["cdn.bsky.app", "bsky.social", "video.bsky.app"],
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Mixi2 => &["media.mixi.social"],
@@ -152,10 +170,15 @@ impl SiteId {
     }
 
     /// メディアの取得で、転送についていってよいホスト（サブドメインも含む）。
-    /// Bluesky の元のファイルは、bsky.social から、アカウントの置き場所と、その保管場所へ順に転送される
+    /// Bluesky の元のファイルは、bsky.social から、アカウントの置き場所と、その保管場所へ順に転送される。
+    /// 動画の表紙は video.bsky.app から video.cdn.bsky.app へ転送される
     pub fn media_redirect_hosts(&self) -> &'static [&'static str] {
         match self {
-            SiteId::Bluesky => &["host.bsky.network", "r2.cloudflarestorage.com"],
+            SiteId::Bluesky => &[
+                "host.bsky.network",
+                "r2.cloudflarestorage.com",
+                "video.cdn.bsky.app",
+            ],
             SiteId::X
             | SiteId::Pommu
             | SiteId::Chiact

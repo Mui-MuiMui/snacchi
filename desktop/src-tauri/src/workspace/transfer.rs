@@ -70,6 +70,10 @@ pub struct FileColumn {
     pub zoom_percent: u32,
     pub auto_refresh_secs: Option<u32>,
     pub notify: bool,
+    /// オンのときだけ書き出す
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub save_liked: bool,
     /// セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -161,6 +165,7 @@ impl SettingsFile {
                 zoom_percent: c.zoom_percent,
                 auto_refresh_secs: c.auto_refresh_secs,
                 notify: c.notify,
+                save_liked: c.save_liked,
                 set: (!plain).then(|| c.set.clone()),
             })
             .collect();
@@ -240,6 +245,7 @@ fn kept_column(k: &KeptItem) -> FileColumn {
         zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
         auto_refresh_secs: number("auto_refresh_secs"),
         notify: k.json.get("notify") == Some(&true.into()),
+        save_liked: k.json.get("save_liked") == Some(&true.into()),
         set: Some(SetId(k.text("set").into())).filter(|s| !s.0.is_empty()),
     }
 }

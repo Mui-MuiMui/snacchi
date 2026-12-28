@@ -42,11 +42,13 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   textAt(x: number, y: number): string | null; // resolveAt が返す投稿の本文。なければ null
+  thumbAt(x: number, y: number): string | null; // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL。なければ null
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
   hasDraft(): boolean; // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean; // その場所の横の動きを、サイトが使わないか。座標は CSS ピクセル
   columnsMoving(): void; // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   homeList?(): HomeList | null; // ホーム上部のタブで出しているリスト。リストでなければ null。URL から分からないサイト（X）だけが持つ
+  takeLiked?(): PostRef[]; // 前に呼ばれてから、利用者がいいねを付けた投稿（メディアのあるものだけ）。呼ばれている間だけ見張る。いいねの保存に対応するサイトだけが持つ
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
 }

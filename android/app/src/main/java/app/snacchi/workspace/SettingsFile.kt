@@ -41,7 +41,7 @@ data class SettingsFile(
 
         fun of(ws: Workspace) = SettingsFile(
             ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
-            ws.columns.map { FileColumn(it.profile, it.home, it.startUrl, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
+            ws.columns.map { FileColumn(it.profile, it.home, it.startUrl, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, it.saveLiked, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
             ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours, language) },
             if (ws.hasOnlyTheDefaultSet) emptyList() else ws.sets.map { FileSet(it.id, it.name) },
         )
@@ -71,7 +71,7 @@ data class FileProfile(val id: String, val name: String, val site: String)
 /** 新しい版が形を変えていても書き出せるように、読めない項目は既定の値にする */
 private fun keptColumn(k: KeptItem) = FileColumn(
     k.text("profile"), k.text("home").ifEmpty { null }, k.text("start_url").ifEmpty { null }, k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, k.number("zoom_percent") ?: ZOOM_DEFAULT,
-    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true), k.text("set").ifEmpty { null },
+    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true), k.json["save_liked"] == JsonPrimitive(true), k.text("set").ifEmpty { null },
 )
 
 /** サイトはプロファイルで決まる */
@@ -87,6 +87,7 @@ data class FileColumn(
     @SerialName("zoom_percent") val zoomPercent: Int,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
     val notify: Boolean,
+    @SerialName("save_liked") @EncodeDefault(EncodeDefault.Mode.NEVER) val saveLiked: Boolean = false,
     /** セットを使っていなければ書かない。ないか、`sets` にないものなら、最初のセットに入れる */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val set: String? = null,
 )

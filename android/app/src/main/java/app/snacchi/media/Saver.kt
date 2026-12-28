@@ -3,8 +3,10 @@ package app.snacchi.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import app.snacchi.site.ColumnHost
@@ -56,19 +58,26 @@ internal fun <T> await(result: CompletableFuture<T>, limitMs: Long): T = try {
 /** 画像と動画を、設定の保存先に保存する（`Destination`）。取り方と形式の変換は Windows 版と同じ決まり */
 class Saver(private val app: Context) {
     private val worker = Executors.newSingleThreadExecutor()
+
+    /** いいねした投稿の保存。1 件ずつ、間をあける。手で頼んだ保存を待たせないように、別のスレッドにする */
+    private val likedWorker = Executors.newSingleThreadExecutor()
+    private var likedFetched = 0L
     private val main = Handler(Looper.getMainLooper())
 
     private companion object {
         const val MAX_REDIRECTS = 3
+
+        /** 一覧に出す大きさ（72 dp）の 3 倍ほど */
+        const val THUMB_PX = 240
         val UNWRITABLE get() = tr("保存先のフォルダに書き込めません。設定で選び直してください", "Can’t write to the save folder. Choose it again in Settings.")
     }
 
     /** 頼まれている保存がすべて終わってから、メインスレッドで呼ぶ */
-    fun whenDone(then: () -> Unit) = worker.execute { main.post(then) }
+    fun whenDone(then: () -> Unit) = worker.execute { likedWorker.execute { main.post(then) } }
 
-    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings) {
+    fun save(host: ColumnHost, post: PostRef, media: List<MediaRef>, settings: Settings, liked: Boolean = false) {
         val profile = host.column.profile
-        worker.execute {
+        (if (liked) likedWorker else worker).execute {
             var saved = 0
             var lastName = ""
             val result = try {
@@ -83,7 +92,7 @@ class Saver(private val app: Context) {
                         ),
                     )
                     lastName = path.substringAfterLast('/')
-                    if (store(to, host, profile, post, m, path, toPng)) saved++
+                    if (store(to, host, profile, post, m, path, toPng, liked)) saved++
                 }
                 Notice(summary(media.size, saved, lastName))
             } catch (e: TemplateException) {
@@ -111,10 +120,40 @@ class Saver(private val app: Context) {
         }
     }
 
+    /** 「あとで見る」の一覧に出す小さな画像を 1 回だけ取り、正方形に切った JPEG を `done` に渡す（メインスレッド）。取れなければ何もしない */
+    fun thumb(host: ColumnHost, post: PostRef, url: String, done: (ByteArray) -> Unit) {
+        val profile = host.column.profile
+        worker.execute {
+            val jpeg = try {
+                val bytes = if (post.site == SiteId.Pommu) fetchInPage(host, url)
+                else java.io.ByteArrayOutputStream().also { download(profile, post, MediaRef(MediaKind.Image, 0, null, url, ""), it) { _, _ -> } }.toByteArray()
+                shrink(bytes)
+            } catch (e: Exception) {
+                android.util.Log.w("snacchi", "thumb", e)
+                null
+            }
+            if (jpeg != null) main.post { done(jpeg) }
+        }
+    }
+
+    private fun shrink(bytes: ByteArray): ByteArray? {
+        val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val small = ThumbnailUtils.extractThumbnail(full, THUMB_PX, THUMB_PX)
+        return java.io.ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+    }
+
+    /** いいねした投稿の保存で、前に取りに行ってから決まった間があくまで待つ */
+    private fun waitForTurn(site: SiteId) {
+        val rest = likedFetched + site.likedSaveIntervalMs - SystemClock.elapsedRealtime()
+        if (likedFetched > 0 && rest > 0) Thread.sleep(rest)
+        likedFetched = SystemClock.elapsedRealtime()
+    }
+
     /** 保存したら true、同じ名前がすでにあれば false */
-    private fun store(to: Destination, host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean): Boolean {
+    private fun store(to: Destination, host: ColumnHost, profile: String, post: PostRef, m: MediaRef, path: String, toPng: Boolean, liked: Boolean): Boolean {
         val video = m.kind == MediaKind.Video
         if (to.exists(path, video)) return false
+        if (liked) waitForTurn(post.site)
 
         // Pommu の CDN は、ブラウザ以外からの取得を断る。カラムのページに取らせる
         val viaPage = post.site == SiteId.Pommu && !video

@@ -43,6 +43,9 @@ import app.snacchi.workspace.Column
 import app.snacchi.workspace.ColumnSet
 import app.snacchi.workspace.Command
 import app.snacchi.workspace.Language
+import app.snacchi.workspace.LaterPost
+import app.snacchi.workspace.ReadLater
+import app.snacchi.workspace.ReadLaterFile
 import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SaveFailures
 import app.snacchi.workspace.SettingsFile
@@ -99,7 +102,7 @@ class SnacchiApp : Application() {
 val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 
 /** 長押しで開いたシート */
-data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>)
+data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?)
 
 /** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
@@ -121,6 +124,7 @@ data class PendingImport(val file: SettingsFile, val opens: Int)
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
 class AppState(private val app: Application) : HostEvents {
     private val store = Store(File(app.filesDir, "workspace.json"))
+    private val laterFile = ReadLaterFile(File(app.filesDir, "read-later.json"))
     private val writer = Executors.newSingleThreadExecutor()
     private val saveFailures = SaveFailures()
     /** 利用者が選んだファイルの読み書き。クラウドのファイルは待たされることがあるので、設定の保存とは分ける */
@@ -135,6 +139,9 @@ class AppState(private val app: Application) : HostEvents {
     var workspace by mutableStateOf(load())
         private set
     var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
+        private set
+
+    var readLater by mutableStateOf(laterFile.load { message = tr("「あとで見る」を読み込めませんでした", "Couldn’t read your saved posts") })
         private set
 
     private val announced = Announcements()
@@ -164,6 +171,9 @@ class AppState(private val app: Application) : HostEvents {
 
     /** 設定の画面を出しているか */
     var settingsOpen by mutableStateOf(false)
+
+    /** 「あとで見る」の一覧を出しているか */
+    var readLaterOpen by mutableStateOf(false)
 
     var barHidden by mutableStateOf(false)
         private set
@@ -305,6 +315,43 @@ class AppState(private val app: Application) : HostEvents {
         }
     }
 
+    fun openLater(post: LaterPost) {
+        PostLink.normalize(post.url)?.let(::open) ?: run { message = tr("開けない URL です", "This URL can’t be opened") }
+    }
+
+    fun removeLater(post: LaterPost) {
+        keepLater(readLater.without(post.url))
+        writer.execute { laterFile.removeThumb(post.url) }
+    }
+
+    fun laterThumb(name: String): File = laterFile.thumb(name)
+
+    /** 画像を置いてから、一覧に出す。その間に一覧から削除されていれば、画像も消す */
+    private fun keepThumb(url: String, jpeg: ByteArray) = writer.execute {
+        val name = try {
+            laterFile.saveThumb(url, jpeg)
+        } catch (e: IOException) {
+            Log.w("snacchi", "read-later-thumbs", e)
+            return@execute
+        }
+        main.post {
+            if (readLater.posts.any { it.url == url }) keepLater(readLater.withThumb(url, name))
+            else writer.execute { laterFile.removeThumb(url) }
+        }
+    }
+
+    private fun keepLater(next: ReadLater) {
+        readLater = next
+        writer.execute {
+            try {
+                laterFile.save(next)
+            } catch (e: IOException) {
+                Log.w("snacchi", "read-later.json", e)
+                main.post { message = tr("「あとで見る」を保存できませんでした", "Couldn’t save your list") }
+            }
+        }
+    }
+
     /** 書きかけの文があれば、開く前に確かめる */
     fun openChecked(column: Column, link: PostLink) {
         pendingOpen = null
@@ -331,6 +378,7 @@ class AppState(private val app: Application) : HostEvents {
     fun openIn(columnId: String, link: PostLink) {
         pendingOpen = null
         settingsOpen = false // 開いたままだと、リンクの行き先が見えない
+        readLaterOpen = false
         show(columnId)
         workspace.columns.find { it.id == columnId }?.let { host(it).navigate(link.url) }
     }
@@ -352,6 +400,11 @@ class AppState(private val app: Application) : HostEvents {
         val host = hosts[s.columnId] ?: return
         when (action) {
             is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
+            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000)?.let {
+                keepLater(readLater.with(it))
+                if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg) }
+                notice(host, Notice(tr("「あとで見る」に追加しました", "Saved for later")))
+            }
             is PostAction.CopyText -> copy(host, action.text, tr("本文をコピーしました", "Text copied"))
             is PostAction.SelectText -> selecting = action.text
             is PostAction.Unavailable -> Unit
@@ -467,6 +520,7 @@ class AppState(private val app: Application) : HostEvents {
         } else {
             hosts.values.forEach { if (it.state.newItems > 0 && !it.state.loading) it.checkNewItems() }
         }
+        hosts.values.forEach { it.takeLiked() }
     }
 
     // ---- ColumnHost から
@@ -482,10 +536,14 @@ class AppState(private val app: Application) : HostEvents {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text))
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb)
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }
+    }
+
+    override fun liked(column: Column, post: PostRef) {
+        saver.save(hosts[column.id] ?: return, post, post.media, workspace.settings, liked = true)
     }
 
     private fun unreadable(host: ColumnHost) =

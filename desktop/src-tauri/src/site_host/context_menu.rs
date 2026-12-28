@@ -1,14 +1,17 @@
 //! 右クリック：アダプタを呼んで標準メニューに項目を足す（architecture.md §4.5）。
 
+use tauri::{Emitter, Manager};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{w, Interface, HSTRING, PWSTR},
     Win32::{Foundation::POINT, System::Com::IStream},
 };
 
-use crate::adapter_bridge::{parse_resolve, resolve_script, FailReason, PostRef, Resolved};
+use crate::adapter_bridge::{parse_press, press_script, FailReason, PostRef, Preview, Resolved};
+use crate::ipc::event;
 use crate::lang::tr;
-use crate::media::{request_save, SaveRequest};
+use crate::media::{request_save, request_thumb, SaveRequest};
+use crate::read_later::{LaterPost, ReadLater};
 use crate::workspace::ColumnId;
 
 use super::menu::{css_point, items_for, MenuAction, MenuItem};
@@ -36,7 +39,7 @@ pub(super) unsafe fn on_requested(
         let mut zoom = 1.0;
         ctl.ZoomFactor(&mut zoom)?;
         let (x, y) = css_point((location.x, location.y), zoom);
-        let Some(script) = resolve_script(x, y) else {
+        let Some(script) = press_script(x, y) else {
             return Ok(());
         };
 
@@ -55,12 +58,14 @@ pub(super) unsafe fn on_requested(
                 if err.is_ok() {
                     // 式の値（JSON 文字列）が JSON になって返るので、もう 1 度ほどく
                     let json = serde_json::from_str::<String>(&result).unwrap_or_default();
-                    match parse_resolve(site, &json) {
-                        Ok(Resolved::Found { post, hit }) => {
+                    match parse_press(site, &json) {
+                        Ok((Resolved::Found { post, hit }, preview)) => {
                             let items = items_for(&post, hit);
                             if items.is_empty() {
                                 // 足すものがなければ、区切り線も入れない
-                            } else if let Err(e) = insert(&wv_for_menu, &args, &id, &post, items) {
+                            } else if let Err(e) =
+                                insert(&wv_for_menu, &args, &id, &post, &preview, items)
+                            {
                                 notice(
                                     Some(id.clone()),
                                     tr!(
@@ -71,11 +76,12 @@ pub(super) unsafe fn on_requested(
                             }
                         }
                         // 投稿の上ではない（空白など）。何も足さない
-                        Ok(Resolved::NotFound(
-                            FailReason::NoPost | FailReason::UnsupportedPage,
+                        Ok((
+                            Resolved::NotFound(FailReason::NoPost | FailReason::UnsupportedPage),
+                            _,
                         )) => {}
                         // ページの情報が足りない、アダプタがない、返ってきた値が検査を通らない
-                        Ok(Resolved::NotFound(_)) | Err(_) => {
+                        Ok((Resolved::NotFound(_), _)) | Err(_) => {
                             notice(
                                 Some(id.clone()),
                                 tr("情報を取得できませんでした", "Couldn’t read this post").into(),
@@ -121,6 +127,7 @@ unsafe fn insert(
     args: &ICoreWebView2ContextMenuRequestedEventArgs,
     id: &ColumnId,
     post: &PostRef,
+    preview: &Preview,
     items: Vec<MenuItem>,
 ) -> windows::core::Result<()> {
     unsafe {
@@ -137,11 +144,11 @@ unsafe fn insert(
             if action == MenuAction::Unavailable {
                 item.SetIsEnabled(false)?;
             }
-            let (id, post) = (id.clone(), post.clone());
+            let (id, post, preview) = (id.clone(), post.clone(), preview.clone());
             let mut token = 0i64;
             item.add_CustomItemSelected(
                 &CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
-                    dispatch(&id, &post, &action);
+                    dispatch(&id, &post, &preview, &action);
                     Ok(())
                 })),
                 &mut token,
@@ -160,7 +167,7 @@ unsafe fn insert(
 }
 
 /// 選ばれた項目を実行する。コピーはここで、保存は `media` の入口へ渡す
-fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
+fn dispatch(id: &ColumnId, post: &PostRef, preview: &Preview, action: &MenuAction) {
     let Some(app) = app() else { return };
     match action {
         MenuAction::CopyUrl(url) => {
@@ -170,6 +177,29 @@ fn dispatch(id: &ColumnId, post: &PostRef, action: &MenuAction) {
                 Err(_) => tr("URL をコピーできませんでした", "Couldn’t copy the URL"),
             };
             notice(Some(id.clone()), message.into());
+        }
+        MenuAction::ReadLater => {
+            let Some(later) = LaterPost::of(post, preview.text.as_deref()) else {
+                return;
+            };
+            let url = later.url.clone();
+            let message = match app.state::<ReadLater>().add(later) {
+                Ok(posts) => {
+                    let _ = app.emit(event::READ_LATER, posts);
+                    if let Some(thumb) = &preview.thumb {
+                        request_thumb(&app, id, post, thumb.clone(), move |app, jpeg| {
+                            // 置けなければ、画像なしで出す
+                            if let Ok(Some(posts)) = app.state::<ReadLater>().set_thumb(&url, &jpeg)
+                            {
+                                let _ = app.emit(event::READ_LATER, posts);
+                            }
+                        });
+                    }
+                    tr("「あとで見る」に追加しました", "Saved for later").into()
+                }
+                Err(e) => tr!("追加できませんでした：{e}", "Couldn’t save it: {e}"),
+            };
+            notice(Some(id.clone()), message);
         }
         MenuAction::Unavailable => {}
         MenuAction::Save(selection) => request_save(

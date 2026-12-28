@@ -5,22 +5,26 @@ import type { Profile } from "../bindings/Profile";
 import type { UpdateState } from "../bindings/UpdateState";
 import { countsNew, newsLabel, profileMono } from "../columnView";
 import { tr } from "../lang";
-import { IconPaste, IconPlus, IconSettings } from "./Icons";
+import { IconBookmark, IconPaste, IconPlus, IconSettings } from "./Icons";
 import { SiteMark } from "./SiteMark";
+
+/** カラムの場所に全面で出す画面 */
+export type Pane = "settings" | "read_later" | null;
 
 type Props = {
   columns: Column[];
   profiles: Profile[];
   statuses: Record<ColumnId, ColumnStatus>;
-  settingsOpen: boolean;
+  pane: Pane;
   update: UpdateState;
   onJump: (id: ColumnId) => void;
   onAdd: () => void;
   onOpenCopied: () => void;
+  onReadLater: () => void;
   onSettings: () => void;
 };
 
-export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJump, onAdd, onOpenCopied, onSettings }: Props) {
+export function Sidebar({ columns, profiles, statuses, pane, update, onJump, onAdd, onOpenCopied, onReadLater, onSettings }: Props) {
   const offered = update.type !== "none" && update.type !== "downloading";
   const settingsLabel = offered ? tr("設定（アプリの更新あり）", "Settings (update available)") : tr("設定", "Settings");
   const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? "";
@@ -45,7 +49,8 @@ export function Sidebar({ columns, profiles, statuses, settingsOpen, update, onJ
         {update.type === "downloading" && <div className="sidebar-progress">{tr("更新中", "Updating")}<br />{update.percent}%</div>}
         <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label={tr("カラムを追加", "Add column")} title={tr("カラムを追加", "Add column")}><IconPlus /></button>
         <button className="sidebar-button" type="button" onClick={onOpenCopied} aria-label={tr("コピーした URL を開く", "Open copied URL")} title={tr("コピーした URL を開く", "Open copied URL")}><IconPaste /></button>
-        <button className="sidebar-button" type="button" onClick={onSettings} aria-label={settingsLabel} aria-pressed={settingsOpen} title={settingsLabel}>
+        <button className="sidebar-button" type="button" onClick={onReadLater} aria-label={tr("あとで見る", "Saved for later")} aria-pressed={pane === "read_later"} title={tr("あとで見る", "Saved for later")}><IconBookmark /></button>
+        <button className="sidebar-button" type="button" onClick={onSettings} aria-label={settingsLabel} aria-pressed={pane === "settings"} title={settingsLabel}>
           <IconSettings />
           {offered && <span className="sidebar-dot" aria-hidden="true" />}
         </button>

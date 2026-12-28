@@ -8,7 +8,7 @@ import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { refresh } from "./new-items";
 import { layout } from "../common/layout-stub";
-import { resolveAt, textAt } from "./resolve";
+import { resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 const fixture = (name: string): ResolveResult =>
@@ -244,6 +244,25 @@ describe("textAt", () => {
     document.body.innerHTML = shown;
     at(document.querySelector("div"));
     expect(textAt(document, new PostStore(), 1, 1)).toBeNull();
+  });
+});
+
+describe("thumbAt", () => {
+  const thumb = (inner: string): string | null => {
+    document.body.innerHTML = article("u", "1", `<p id="t">x</p><img src="https://pbs.twimg.com/profile_images/1/a.jpg">${inner}`);
+    at(document.getElementById("t"));
+    return thumbAt(document, new PostStore(), 1, 1);
+  };
+
+  it("画面に出ている 1 枚目の画像。アイコンと引用の画像は数えない", () => {
+    const quote = `<div role="link">${photoHtml("QQQ")}</div>`;
+    expect(thumb(quote + photoHtml("AAA") + photoHtml("BBB"))).toBe("https://pbs.twimg.com/media/AAA?format=jpg&name=small");
+    expect(thumb(quote)).toBeNull();
+  });
+
+  it("動画は表紙", () => {
+    const poster = "https://pbs.twimg.com/amplify_video_thumb/1/img/a.jpg";
+    expect(thumb(`<div data-testid="videoPlayer"><video poster="${poster}" src="blob:https://x.com/1"></video></div>`)).toBe(poster);
   });
 });
 

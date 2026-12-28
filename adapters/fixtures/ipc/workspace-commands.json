@@ -8,6 +8,7 @@
   { "type": "set_column_zoom", "id": "c1", "percent": 125 },
   { "type": "set_auto_refresh", "id": "c1", "every_secs": null },
   { "type": "set_notify", "id": "c1", "on": true },
+  { "type": "set_save_liked", "id": "c1", "on": true },
   { "type": "create_profile", "site": "chiact", "name": "趣味" },
   { "type": "rename_profile", "id": "p1", "name": "本アカ" },
   { "type": "delete_profile", "id": "p1" },
