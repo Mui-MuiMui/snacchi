@@ -61,9 +61,6 @@ interface HostEvents {
     fun swiped(to: Int)
 }
 
-/** 投稿の画面を開いてから、投稿欄に文が入るまで待つ時間 */
-private const val FILL_WITHIN_MS = 20_000L
-
 /** 1 カラムの WebView の持ち主。作成、休止、破棄、自動更新、新着の確認をする。メインスレッドで使う */
 class ColumnHost(private val app: Context, column: Column, private val events: HostEvents) {
     var column = column
@@ -87,11 +84,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** `search` で開いた検索のページか、そこから開いた投稿を見ている。検索を繰り返さないように、自動更新を止める */
     private var searched = false
 
-    /** 投稿欄に文が入るのを待つ期限。過ぎても入らなければ知らせる */
-    private var fillBy: Long? = null
-
-    /** WebView がないまま、検索や投稿の画面を開いたときの、その前のページ。履歴がないので、「戻る」で開けるように覚える */
-    private var beforeOpen: String? = null
+    /** WebView がないまま検索したときの、その前のページ。履歴がないので、「戻る」で開けるように覚える */
+    private var beforeSearch: String? = null
 
     /**
      * アプリが表にある間、見えていなくても動かし続けるか。通知するカラムは、別のセットを出していても続ける。
@@ -135,30 +129,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
     /** `url` は、このサイトの検索のページ */
     fun search(url: String) {
-        openForUser(url)
+        if (web == null && (beforeSearch == null || !column.site.isSearchPage(state.url))) beforeSearch = state.url
         searched = true
-    }
-
-    /** `url` は、文を投稿欄に入れて開く、このサイトの投稿の画面。投稿はしない */
-    fun compose(url: String) {
-        openForUser(url)
-        searched = false
-        fillBy = SystemClock.elapsedRealtime() + FILL_WITHIN_MS
-    }
-
-    /** 投稿欄に文が入ったかを確かめ、期限までに入らなければ知らせる（ログインしていないときなど）。1 秒ごとに呼ばれる */
-    fun checkFilled() {
-        val by = fillBy ?: return
-        checkDraft { filled ->
-            if (fillBy != by || (!filled && SystemClock.elapsedRealtime() < by)) return@checkDraft
-            fillBy = null
-            if (!filled) state.notice = Notice(tr("投稿欄に入力できませんでした", "Couldn’t fill in the post"), failed = true)
-        }
-    }
-
-    private fun openForUser(url: String) {
-        val again = beforeOpen != null && (column.site.isSearchPage(state.url) || column.site.isComposePage(state.url))
-        if (web == null && !again) beforeOpen = state.url
         state.url = url // 移動が始まるまでの間に、検索から離れたと見間違えないように
         navigate(url)
     }
@@ -189,9 +161,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     fun back() {
-        val before = beforeOpen
+        val before = beforeSearch
         if (web?.canGoBack() != true && before != null) {
-            beforeOpen = null
+            beforeSearch = null
             navigate(before)
         } else web?.goBack()
     }
@@ -498,11 +470,10 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
             // ログイン画面に「戻る」で戻らないように、ログインを終えたら履歴を消す
             if (leftLogin(column.site, view.visited())) view.clearHistory()
-            state.canGoBack = view.canGoBack() || beforeOpen != null
+            state.canGoBack = view.canGoBack() || beforeSearch != null
             state.canGoForward = view.canGoForward()
             state.url = url
-            // 投稿の画面は覚えない。開くたびに、前の文が入ってしまう
-            if (url.startsWith("https://") && !column.site.isComposePage(url) && classify(column.site, null, url) == LinkTarget.InColumn) events.urlChanged(column, url)
+            if (url.startsWith("https://") && classify(column.site, null, url) == LinkTarget.InColumn) events.urlChanged(column, url)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

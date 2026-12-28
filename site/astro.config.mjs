@@ -29,7 +29,6 @@ export default defineConfig({
             page("manual/basics", "基本の使い方", "Basics"),
             page("manual/refresh-and-notifications", "自動更新と通知", "Auto-refresh and notifications"),
             page("manual/search", "まとめて検索", "Search sites"),
-            page("manual/compose", "まとめて入力", "Write a post"),
             page("manual/start-page", "最初に開くページ", "Start page"),
             page("manual/save-liked", "いいねした投稿の保存", "Save posts you like"),
             page("manual/read-later", "あとで見る", "Save for later"),

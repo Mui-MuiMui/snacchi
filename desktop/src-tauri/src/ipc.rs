@@ -79,10 +79,6 @@ pub enum NavigateAction {
     Search {
         query: String,
     },
-    /// 文を投稿欄に入れて、投稿の画面を開く。投稿はしない
-    Compose {
-        text: String,
-    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -70,8 +70,6 @@ use layout::{Placement, PxCutout, PxRect};
 pub(crate) use notify::site_name;
 pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
 
-/// 投稿の画面を開いてから、投稿欄に文が入るまで待つ時間
-const FILL_WITHIN: Duration = Duration::from_secs(20);
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
 /// 新着のバッジが出ているカラムを確かめる間隔。見たらすぐに消すため
@@ -140,10 +138,8 @@ pub(crate) struct Entry {
     pub page: Page,
     /// `search` で開いた検索のページか、そこから開いた投稿を見ている。検索を繰り返さないように、自動更新を止める
     pub searched: bool,
-    /// 投稿欄に文が入るのを待つ期限。過ぎても入らなければ知らせる
-    pub fill_by: Option<Instant>,
-    /// WebView がないまま、検索や投稿の画面を開いたときの、その前のページ。履歴がないので、「戻る」で開けるように覚える
-    pub before_open: Option<String>,
+    /// WebView がないまま検索したときの、その前のページ。履歴がないので、「戻る」で開けるように覚える
+    pub before_search: Option<String>,
     pub timer: Timer,
     pub recovery: recovery::Recovery,
     /// 再読み込みの間、上に重ねている前の画面
@@ -170,8 +166,7 @@ impl Entry {
             draft: false,
             page: Page::default(),
             searched: false,
-            fill_by: None,
-            before_open: None,
+            before_search: None,
             recovery: recovery::Recovery::default(),
             cover: None,
             reload_asked: None,
@@ -192,7 +187,7 @@ impl Entry {
     }
 
     fn can_go_back(&self) -> bool {
-        self.page.can_go_back || self.before_open.is_some()
+        self.page.can_go_back || self.before_search.is_some()
     }
 
     fn status(&self) -> ColumnStatus {
@@ -401,18 +396,6 @@ pub(crate) fn notice(column: Option<ColumnId>, message: String) {
     }
 }
 
-/// カラムに結果を知らせる。`failed` は、閉じるまで出す
-pub fn notify_result(id: &ColumnId, message: &str, failed: bool) {
-    if let Some(app) = app() {
-        let notice = Notice {
-            column: Some(id.clone()),
-            message: message.into(),
-            failed,
-        };
-        let _ = app.emit(event::NOTICE, notice);
-    }
-}
-
 /// 状態が変わっていれば `column_status` を送る
 pub(crate) fn emit_status(id: &ColumnId) {
     let sent = with(|h| {
@@ -458,7 +441,6 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
             let job = move || {
                 cover::reload_overdue();
                 polling::save_liked();
-                polling::check_filled();
                 if full {
                     tick()
                 } else {
@@ -672,15 +654,6 @@ pub fn search(ids: &[ColumnId], query: &str) {
     place_columns(); // 画面の外で開いたカラムも、見えていないものとして休止の時計を進める
 }
 
-/// カラムで、文を投稿欄に入れて投稿の画面を開く。書きかけの文があれば `open_link` と同じように確かめる
-pub fn compose(ids: &[ColumnId], text: &str) {
-    for id in ids {
-        let text = text.to_owned();
-        open_checked(id, NavigateAction::Compose { text }, || {});
-    }
-    place_columns();
-}
-
 fn open_checked(id: &ColumnId, action: NavigateAction, opened: impl FnOnce() + 'static) {
     let column = id.clone();
     ask_draft(id, move |draft| {
@@ -737,28 +710,21 @@ pub fn ask_drafts(answers: &Sender<bool>) {
 
 pub fn navigate(id: &ColumnId, action: NavigateAction) {
     let ready = with(|h| h.entry(id).and_then(|e| e.view().cloned()));
-    match (action.clone(), ready) {
+    match (action, ready) {
         (NavigateAction::Back, ready) => go_back(id, ready),
         (NavigateAction::Forward, Some(v)) => unsafe {
             let _ = v.wv.GoForward();
         },
         (NavigateAction::Reload, Some(v)) => cover::reload(id, v.generation, &v.wv),
-        (NavigateAction::Search { .. } | NavigateAction::Compose { .. }, ready) => {
+        (NavigateAction::Search { query }, ready) => {
             let url = with(|h| {
                 let e = h.entry_mut(id)?;
-                let site = e.column.site;
-                let url = match &action {
-                    NavigateAction::Compose { text } => site.compose_url(text),
-                    NavigateAction::Search { query } => site.search_url(query),
-                    _ => None,
-                }?;
-                let again = e.before_open.is_some()
-                    && (site.is_search_page(e.url()) || site.is_compose_page(e.url()));
+                let url = e.column.site.search_url(&query)?;
+                let again = e.before_search.is_some() && e.column.site.is_search_page(e.url());
                 if ready.is_none() && !again {
-                    e.before_open = Some(e.url().to_owned());
+                    e.before_search = Some(e.url().to_owned());
                 }
-                e.searched = matches!(action, NavigateAction::Search { .. });
-                e.fill_by = (!e.searched).then(|| Instant::now() + FILL_WITHIN);
+                e.searched = true;
                 e.page.url = Some(url.clone()); // 移動が始まるまでの間に、検索から離れたと見間違えないように
                 Some(url)
             });
@@ -774,16 +740,7 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
                 );
                 return;
             };
-            let compose = site_of(id).is_some_and(|s| s.is_compose_page(url.as_str()));
-            if !compose {
-                navigation::remember_url(id, url.as_str());
-            } else if ready.is_none() {
-                with(|h| {
-                    if let Some(e) = h.entry_mut(id) {
-                        e.column.url = url.to_string(); // 保存はしない（`policy::remembered`）
-                    }
-                });
-            }
+            navigation::remember_url(id, url.as_str());
             match ready {
                 Some(v) => navigation::go(id, &v, url.as_str()),
                 None => reopen(id),
@@ -799,7 +756,7 @@ fn go_back(id: &ColumnId, ready: Option<View>) {
     let before = with(|h| {
         h.entry_mut(id)
             .filter(|e| !e.page.can_go_back)
-            .and_then(|e| e.before_open.take())
+            .and_then(|e| e.before_search.take())
     });
     match (before, ready) {
         (Some(url), _) => navigate(id, NavigateAction::Open { url }),

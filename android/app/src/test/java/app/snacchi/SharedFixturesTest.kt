@@ -23,7 +23,6 @@ import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.WorkspaceJson
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.checked
-import app.snacchi.workspace.postLength
 import app.snacchi.workspace.startPage
 import app.snacchi.workspace.toFile
 import app.snacchi.workspace.workspaceFrom
@@ -101,21 +100,6 @@ class SharedFixturesTest {
         }
     }
 
-    @Test fun postLengths() {
-        for (c in read("post-lengths.json").jsonArray.map { it.jsonObject }) {
-            val text = c["text"]!!.text
-            assertEquals(c["name"]!!.text, c["x"]!!.jsonPrimitive.int, postLength(SiteId.X, text)?.used)
-            assertEquals(c["name"]!!.text, c["bluesky"]!!.jsonPrimitive.int, postLength(SiteId.Bluesky, text)?.used)
-        }
-    }
-
-    @Test fun composePages() {
-        assertTrue(SiteId.X.isComposePage(SiteId.X.composeUrl("a")!!))
-        assertTrue(SiteId.X.isComposePage("https://x.com/intent/post?text=a"))
-        assertFalse(SiteId.X.isComposePage("https://x.com/home"))
-        assertFalse(SiteId.Pommu.isComposePage("https://ch.dlsite.com/pommu/intent/posts/create"))
-    }
-
     @Test fun hlsPlaylists() {
         for (c in read("hls-cases.json").jsonArray.map { it.jsonObject }) {
             val expected = (c["segments"] as? JsonArray)?.map { it.text }
@@ -131,7 +115,7 @@ class SharedFixturesTest {
             val s = site(c["site"]!!.text)
             assertEquals(s.id, c["home"]!!.jsonPrimitive.contentOrNull, s.home)
             assertEquals(s.id, c["search"]!!.jsonPrimitive.contentOrNull, s.searchPrefix)
-            assertEquals(s.id, c["compose"]!!.jsonPrimitive.contentOrNull, s.composePrefix)
+            assertEquals(s.id, c["search_suffix"]!!.text, s.searchSuffix)
             assertEquals(s.id, c.list("navigation_hosts"), s.navigationHosts)
             assertEquals(s.id, c.list("outside_hosts"), s.outsideHosts)
             assertEquals(s.id, c.list("login_entrances"), s.loginEntrances.map { it.host + it.pathPrefix })

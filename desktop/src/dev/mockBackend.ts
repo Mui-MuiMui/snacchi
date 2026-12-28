@@ -48,13 +48,12 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
 function guideWorkspace(base: Workspace, params: URLSearchParams): Workspace {
   const ja = params.get("lang") !== "en";
   const many = params.get("sets") !== null;
-  const pommu = params.has("pommu"); // セットを分けずに、Pommu のカラムも並べる
   const column = (id: string, site: Column["site"], profile: string, url: string, set: string, auto_refresh_secs: number | null): Column => ({ id, site, profile, url, width_px: 380, zoom_percent: 100, auto_refresh_secs, notify: false, set });
   const columns = [
     column("c1", "x", "p1", "https://x.com/home", "s1", 300),
     column("c2", "x", "p2", "https://x.com/home", "s1", null),
     column("c3", "bluesky", "p3", "https://bsky.app/", "s1", 900),
-    column("c4", "pommu", "p4", "https://ch.dlsite.com/pommu", pommu ? "s1" : "s2", null),
+    column("c4", "pommu", "p4", "https://ch.dlsite.com/pommu", "s2", null),
   ];
   const profiles: Workspace["profiles"] = [
     { id: "p1", name: ja ? "X メイン" : "X main", site: "x" },
@@ -64,7 +63,7 @@ function guideWorkspace(base: Workspace, params: URLSearchParams): Workspace {
   ];
   const sets = many ? [{ id: "s1", name: ja ? "ふだん用" : "Everyday" }, { id: "s2", name: ja ? "絵を見る用" : "Art" }] : [{ id: "s1", name: ja ? "セット 1" : "Set 1" }];
   const settings = { ...base.settings, save_root: "C:\\Users\\you\\Pictures\\snacchi", language: ja ? ("ja" as const) : ("en" as const), theme: "light" as const };
-  return { columns: columns.filter((c) => many || c.set === "s1"), sets, current_set: "s1", profiles: profiles.filter((p) => many || pommu || p.id !== "p4"), profile_seq: 4, settings };
+  return { columns: columns.filter((c) => many || c.set === "s1"), sets, current_set: "s1", profiles: profiles.filter((p) => many || p.id !== "p4"), profile_seq: 4, settings };
 }
 
 /** `&list` で、X のホーム上部のタブでリストを見ているところにする */
@@ -221,7 +220,6 @@ export function createMockBackend(): Backend {
     openUrl: async (column, url) => emit("confirm_open", { column, action: { type: "open", url } }),
     // `?drafts` で、どのカラムにも書きかけの文があるところを見せる
     search: async (columns, query) => { if (params.has("drafts")) columns.forEach((column) => emit("confirm_open", { column, action: { type: "search", query } })); },
-    compose: async () => {},
     getReadLater: async () => later,
     openReadLater: async (url) => {
       const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));

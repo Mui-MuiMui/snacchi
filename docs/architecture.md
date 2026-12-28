@@ -430,8 +430,7 @@ impl Workspace {
 | UI → Rust | `get_sync()`、`set_sync(on)`、`show_sync_qr(show)`、`remove_sync_device(id)` | 「あとで見る」の同期（§4.11）の状態、オンとオフ、QR コードを出す、つないだスマホを消す |
 | Rust → UI | `sync` | 同期の状態が変わった |
 | UI → Rust | `search(columns, query)` | まとめて検索。選んだカラムで、サイトの検索のページ（`SiteId::search_url`）を 1 回ずつ開く。言葉の渡し方は `adapters/fixtures/searches.json` で Android 版と突き合わせる。開いたカラムは、検索から離れるまで自動更新を止める。WebView がなかったカラムには履歴がないので、前のページを覚えて「戻る」で開く |
-| UI → Rust | `compose(columns, text)` | まとめて入力。文を渡せる URL があるサイト（`SiteId::compose_url`）は投稿の画面を開き、入ったかを `hasDraft` で確かめる。ほかのサイトは文をコピーして `notice` で知らせる。投稿の画面の URL は文を含むので、カラムの URL として覚えない |
-| Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する、文を入れる）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
+| Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |

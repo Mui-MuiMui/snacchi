@@ -36,7 +36,7 @@ const shots = (tr) => {
     },
     main: {
       query: "scenario=guide", size: [850, 520],
-      marks: (p) => [button(p, "カラムを追加", "Add column"), button(p, "まとめて検索", "Search sites"), button(p, "まとめて入力", "Write a post"), button(p, "コピーした URL を開く", "Open copied URL"), button(p, "あとで見る", "Saved for later"), button(p, "設定", "Settings"), menu(p)],
+      marks: (p) => [button(p, "カラムを追加", "Add column"), button(p, "まとめて検索", "Search sites"), button(p, "コピーした URL を開く", "Open copied URL"), button(p, "あとで見る", "Saved for later"), button(p, "設定", "Settings"), menu(p)],
     },
     "column-menu": {
       query: "scenario=guide&sets=2", size: [1240, 520], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
@@ -61,14 +61,6 @@ const shots = (tr) => {
         await p.locator(".dialog input[type=search]").fill(tr("水彩", "watercolor"));
       },
       marks: (p) => [button(p, "まとめて検索", "Search sites"), p.locator(".dialog input[type=search]"), p.locator(".dialog .radio-list"), p.locator(".dialog-actions .primary")],
-    },
-    compose: {
-      query: "scenario=guide&pommu", size: [1000, 700],
-      go: async (p) => {
-        await button(p, "まとめて入力", "Write a post").click();
-        await p.locator(".compose-text").fill(tr("新しいイラストを公開しました", "I just posted a new illustration"));
-      },
-      marks: (p) => [button(p, "まとめて入力", "Write a post"), p.locator(".compose-text"), p.locator(".dialog .radio-list"), p.locator(".dialog-actions .primary")],
     },
     "read-later": {
       query: "scenario=guide", size: [1240, 470], go: (p) => button(p, "あとで見る", "Saved for later").click(),
