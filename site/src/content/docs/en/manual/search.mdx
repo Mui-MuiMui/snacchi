@@ -1,0 +1,53 @@
+---
+title: Search sites
+description: How to search several sites at once and see the results side by side.
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+Type your search once, and snacchi opens each site’s search page in its own column. It works with X, Bluesky, Pommu, Chiact, and mixi2.
+
+## Search
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    1. Select “Search sites” in the sidebar (1 in the screenshot).
+    2. Type what you want to search for (2).
+    3. Choose the sites (3). If you have more than one column for a site, choose which one to use.
+    4. Select “Search” (4).
+
+    <Shot name="windows-search" alt="The “Search sites” dialog. 1 is the sidebar button, 2 is the search box, 3 is the list of sites and columns, 4 is “Search”" />
+  </TabItem>
+  <TabItem label="Android">
+    1. Tap the column’s “…”, then tap “Search sites”. On foldables and tablets, there’s also a button in the sidebar.
+    2. Type what you want to search for (1 in the second screenshot).
+    3. Choose the sites (2). If you have more than one column for a site, choose which one to use.
+    4. Tap “Search” (3).
+
+    <Phones>
+      <Shot name="android-search-menu" alt="A column’s menu with “Search sites” highlighted" />
+      <Shot name="android-search" alt="The “Search sites” screen. 1 is the search box, 2 is the list of sites, 3 is “Search”" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+You can choose from the columns in the current [set](../column-sets/). If a site needs you to log in, log in from its column first.
+
+If a column has unsent text, snacchi asks before opening the search page there.
+
+## Go back to the previous page
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    Select “Back” in the column.
+  </TabItem>
+  <TabItem label="Android">
+    Go back as you usually do on your phone, or tap “Back” in the column’s “…” menu.
+  </TabItem>
+</Tabs>
+
+## Auto-refresh
+
+Pages opened with “Search sites” don’t refresh, even if auto-refresh is on. It starts again when you go back to the previous page.

@@ -426,7 +426,8 @@ impl Workspace {
 | UI → Rust | `parse_web_address(text)` | カラムの追加で入れた URL を読み取る（対応サイトの外、対応サイト、開けない） |
 | UI → Rust | `get_read_later()`、`open_read_later(url)`、`remove_read_later(url)` | 「あとで見る」の一覧を取る、開く（`open_copied_url` と同じ流れ）、削除する |
 | Rust → UI | `read_later` | 「あとで見る」の一覧が変わった |
-| Rust → UI | `confirm_open` | 書きかけの文があるカラムで開いてよいかを確かめる |
+| UI → Rust | `search(columns, query)` | まとめて検索。選んだカラムで、サイトの検索のページ（`SiteId::search_url`）を 1 回ずつ開く。言葉の渡し方は `adapters/fixtures/searches.json` で Android 版と突き合わせる。開いたカラムは、検索から離れるまで自動更新を止める。WebView がなかったカラムには履歴がないので、前のページを覚えて「戻る」で開く |
+| Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |

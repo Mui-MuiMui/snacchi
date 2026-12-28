@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|later> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|later> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -205,6 +205,28 @@ const run = {
     sh("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://x.com/snacchi_example/status/1");
     await sleep(1500);
     console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
+  },
+  /** まとめて検索。言葉を入れるところまでで、検索はしない */
+  async search() {
+    await launchWith({ "workspace.json": workspace() });
+    await tap(tr("メニュー", "Menu"));
+    const open = tr("まとめて検索", "Search sites");
+    await sleep(800);
+    const [l, t, r, b] = (await find(open)).box;
+    await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
+    // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
+    const keyboards = sh("ime list -s").split(/\s+/);
+    keyboards.forEach((id) => sh(`ime disable ${id}`));
+    await tap(open);
+    await sleep(1000);
+    sh("input text snacchi");
+    await sleep(500);
+    const field = nodes().find((n) => n.type === "EditText").box;
+    const [, first] = (await find("X")).box;
+    const [, , , last] = (await find("Bluesky")).box;
+    await shot("search", grow(field, 10), [40, first - 40, 1040, last + 40], await around(tr("検索", "Search"), 420, 36, -1));
+    keyboards.forEach((id) => sh(`ime enable ${id}`));
+    sh("ime reset");
   },
   /** 「あとで見る」の一覧。見本の投稿だけを入れる */
   async later() {

@@ -1,0 +1,53 @@
+---
+title: まとめて検索
+description: 1 回の入力で、複数の SNS の検索ページをカラムに並べて開く方法。
+---
+
+import { TabItem, Tabs } from "@astrojs/starlight/components";
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+検索キーワードを 1 回入力すると、選んだ SNS の検索ページがそれぞれのカラムで開きます。X、Bluesky、Pommu、Chiact、mixi2 で使えます。
+
+## 検索
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    1. サイドバーの「まとめて検索」を押します（図の 1）。
+    2. 検索キーワードを入力します（図の 2）。
+    3. 検索する SNS を選びます（図の 3）。同じ SNS のカラムが複数ある場合は、検索に使うカラムも選びます。
+    4. 「検索」を押します（図の 4）。
+
+    <Shot name="windows-search" alt="「まとめて検索」の画面。1 はサイドバーのボタン、2 は検索キーワード、3 は SNS とカラムの選択、4 は「検索」" />
+  </TabItem>
+  <TabItem label="Android">
+    1. カラムの「…」を押し、「まとめて検索」を押します。折りたたみ端末やタブレットでは、サイドバーにもボタンがあります。
+    2. 検索キーワードを入力します（右の図の 1）。
+    3. 検索する SNS を選びます（右の図の 2）。同じ SNS のカラムが複数ある場合は、検索に使うカラムも選びます。
+    4. 「検索」を押します（右の図の 3）。
+
+    <Phones>
+      <Shot name="android-search-menu" alt="カラムのメニュー。「まとめて検索」が囲まれている" />
+      <Shot name="android-search" alt="「まとめて検索」の画面。1 は検索キーワード、2 は SNS の選択、3 は「検索」" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+選べるのは、表示中の[セット](../column-sets/)にあるカラムです。ログインが必要な SNS では、先にそのカラムでログインしておきます。
+
+入力中の文章があるカラムでは、検索ページを開く前に確認の画面が表示されます。
+
+## 元のページに戻る
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    カラムの「戻る」を押します。
+  </TabItem>
+  <TabItem label="Android">
+    スマホの「戻る」の操作をするか、カラムの「…」のメニューで「戻る」を押します。
+  </TabItem>
+</Tabs>
+
+## 検索ページの自動更新
+
+まとめて検索で開いたページは、自動更新をオンにしていても更新されません。元のページに戻ると、自動更新が再開されます。

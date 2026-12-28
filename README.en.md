@@ -46,6 +46,7 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 ## Features
 
 - **Columns side by side**: drag to change their width and order, or set an exact width in Settings. Your layout is still there the next time you open snacchi
+- **Search sites**: type your search once to open each site’s search page in its own column. It works on X, Bluesky, Pommu, Chiact, and mixi2
 - **Start page**: open a list or another page, then choose “Set as start page” in the column’s “…” menu to start there every time. If you view a list in the tabs at the top of X’s Home, choose “Set this list as start page” to open that list’s own page from the next start
 - **Column sets**: group columns into named sets, such as “Art” and “Friends”. Add them under “Column sets” in Settings, and switch with the buttons above the columns. Choose “Edit” next to a set to add, reorder, or close columns. When adding, you can pick columns from your other sets or accounts whose columns you’ve closed. You can also move or copy a column to another set from its “…” menu. Logins are shared between sets, and notifications arrive even while another set is open
 - **Multiple accounts**: each profile has its own login, so you can keep two accounts on the same site next to each other
