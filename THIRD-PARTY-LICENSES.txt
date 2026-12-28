@@ -438,6 +438,10 @@ miniz_oxide 0.9.1
   License: MIT OR Zlib OR Apache-2.0
   Repository: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 
+mio 1.2.6
+  License: MIT
+  Repository: https://github.com/tokio-rs/mio
+
 moxcms 0.8.2
   License: BSD-3-Clause OR Apache-2.0
   Repository: https://github.com/awxkee/moxcms.git
@@ -533,6 +537,10 @@ proc-macro2 1.0.107
 pxfm 0.2.2
   License: BSD-3-Clause OR Apache-2.0
   Repository: https://github.com/awxkee/pxfm
+
+qrcode 0.14.1
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/kennytm/qrcode-rust
 
 quick-error 2.0.1
   License: MIT OR Apache-2.0
@@ -693,6 +701,10 @@ siphasher 1.0.5
 smallvec 1.16.7
   License: MIT OR Apache-2.0
   Repository: https://github.com/smallvec/smallvec
+
+socket2 0.6.7
+  License: MIT OR Apache-2.0
+  Repository: https://github.com/rust-lang/socket2
 
 stable_deref_trait 1.2.1
   License: MIT OR Apache-2.0
@@ -1105,6 +1117,11 @@ kotlinx.coroutines, kotlinx.serialization
 Guava ListenableFuture
   Copyright The Guava Authors
   Repository: https://github.com/google/guava
+
+ZXing core, ZXing Android Embedded
+  Copyright ZXing authors, Journey Mobile
+  Repository: https://github.com/zxing/zxing
+              https://github.com/journeyapps/zxing-android-embedded
 
 JSpecify
   Copyright The JSpecify Authors
@@ -3061,6 +3078,7 @@ Used by:
   - cc 1.15.0
   - cfg-if 1.0.5
   - find-msvc-tools 0.1.18
+  - socket2 0.6.7
 
 Copyright (c) 2014 Alex Crichton
 
@@ -3087,6 +3105,33 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License (MIT)
+--------------------------------------------------------------------------------
+Used by:
+  - mio 1.2.6
+
+Copyright (c) 2014 Carl Lerche and other MIO contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -3606,6 +3651,33 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License (MIT)
+--------------------------------------------------------------------------------
+Used by:
+  - qrcode 0.14.1
+
+Copyright (c) 2016 kennytm
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 
 
 --------------------------------------------------------------------------------
