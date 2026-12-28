@@ -23,6 +23,8 @@ pub mod event {
     pub const LAUNCH_URL: &str = "launch_url";
     /// 中身は、変わったあとの「あとで見る」の一覧
     pub const READ_LATER: &str = "read_later";
+    /// 中身は `SyncState`
+    pub const SYNC: &str = "sync";
     pub const NOTICE: &str = "notice";
     pub const DOWNLOAD_PROGRESS: &str = "download_progress";
     pub const UPDATE: &str = "update";
@@ -230,4 +232,35 @@ pub enum UpdateState {
         version: String,
         message: String,
     },
+}
+
+/// `sync` イベントと `get_sync()` の結果。「あとで見る」の同期
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SyncState {
+    pub on: bool,
+    /// オンにしたのに、受け取れない理由
+    pub error: Option<String>,
+    pub devices: Vec<SyncDevice>,
+    /// スマホで読み取るコード。出していなければ `None`
+    pub qr: Option<SyncQr>,
+}
+
+/// つないだスマホ
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SyncDevice {
+    pub id: String,
+    pub name: String,
+    /// 最後に同期した時刻（UNIX 時間の秒）
+    #[ts(type = "number | null")]
+    pub last_sync: Option<u64>,
+}
+
+/// QR コード。`size` × `size` のマスのうち、暗いところを SVG のパスにしたもの
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SyncQr {
+    pub size: u32,
+    pub path: String,
 }

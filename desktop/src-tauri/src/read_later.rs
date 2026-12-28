@@ -1,6 +1,9 @@
 //! 「あとで見る」に入れた投稿（architecture.md §4.7）。`workspace.json` の隣の `read-later.json` に置く。
 //! 小さな画像は `read-later-thumbs/` に、1 件 1 ファイルで置く。設定の書き出しには入れない。Android 版の `ReadLater.kt` と同じ形で、`adapters/fixtures/read-later.json` で突き合わせる。
 
+mod list;
+
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -16,6 +19,9 @@ use crate::adapter_bridge::PostRef;
 use crate::lang::tr;
 use crate::state::set_aside;
 use crate::workspace::{self, SiteId};
+
+use list::{url_of, List};
+pub use list::{Gone, Shared};
 
 /// 一覧の 1 件
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -47,11 +53,16 @@ impl LaterPost {
             account: known.then(|| post.account.clone()),
             text: text.and_then(excerpt),
             thumb: None,
-            saved_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
+            saved_at: now(),
         })
     }
+}
+
+/// UNIX 時間の秒
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// 一覧に出すのは 2 行まで。改行と続く空白は 1 つの空白にする
@@ -66,8 +77,7 @@ fn excerpt(text: &str) -> Option<String> {
 pub struct ReadLater {
     path: PathBuf,
     thumbs: PathBuf,
-    /// 新しい順。新しい版が書いたものを消さないように、ファイルの中身のまま持つ
-    items: Mutex<Vec<Value>>,
+    list: Mutex<List>,
     /// 読めなかったことの知らせ。UI が聞き始めてから出す
     notice: Mutex<Option<String>>,
 }
@@ -75,8 +85,8 @@ pub struct ReadLater {
 impl ReadLater {
     pub fn load(config_root: &Path) -> Self {
         let path = workspace::workspace_path(config_root).with_file_name("read-later.json");
-        let (items, notice) = match read(&path) {
-            Ok(items) => (items, None),
+        let (list, notice) = match read(&path) {
+            Ok(list) => (list, None),
             Err(e) => {
                 let to = set_aside(&path).unwrap_or_else(|| path.clone());
                 let message = tr!(
@@ -84,13 +94,13 @@ impl ReadLater {
                     "Couldn’t read your saved posts ({e}): {}",
                     to.display()
                 );
-                (vec![], Some(message))
+                (List::default(), Some(message))
             }
         };
         Self {
             thumbs: path.with_file_name("read-later-thumbs"),
             path,
-            items: Mutex::new(items),
+            list: Mutex::new(list),
             notice: Mutex::new(notice),
         }
     }
@@ -100,34 +110,27 @@ impl ReadLater {
     }
 
     pub fn posts(&self) -> Vec<LaterPost> {
-        posts_in(&lock(&self.items))
+        posts_in(&lock(&self.list).posts)
     }
 
-    /// 先頭に足す。同じ URL があれば、先頭に移す。画像は、新しく取れるまで前のものを使う
-    pub fn add(&self, mut post: LaterPost) -> std::io::Result<Vec<LaterPost>> {
-        self.change(|items| {
-            if let Some(old) = items.iter().find(|i| is(i, &post.url)) {
-                post.thumb = old["thumb"].as_str().map(str::to_string);
-            }
-            items.retain(|i| !is(i, &post.url));
-            items.insert(0, json!(post));
-        })
+    pub fn add(&self, post: LaterPost) -> std::io::Result<Vec<LaterPost>> {
+        self.change(|list| list.add(json!(post)))
     }
 
     /// 画像を置く。取っている間に一覧から削除されていれば、何もせず `None`
     pub fn set_thumb(&self, url: &str, jpeg: &[u8]) -> std::io::Result<Option<Vec<LaterPost>>> {
-        let mut items = lock(&self.items);
-        let Some(at) = items.iter().position(|i| is(i, url)) else {
+        let mut list = lock(&self.list);
+        let Some(at) = list.posts.iter().position(|p| url_of(p) == Some(url)) else {
             return Ok(None);
         };
         let name = thumb_name(url);
         std::fs::create_dir_all(&self.thumbs)?;
         workspace::write_atomically(&self.thumbs.join(&name), jpeg)?;
-        let mut next = items.clone();
-        next[at]["thumb"] = json!(name);
+        let mut next = list.clone();
+        next.posts[at]["thumb"] = json!(name);
         self.save(&next)?;
-        *items = next;
-        Ok(Some(posts_in(&items)))
+        *list = next;
+        Ok(Some(posts_in(&list.posts)))
     }
 
     /// 画像の中身。`name` は `LaterPost::thumb`
@@ -137,28 +140,97 @@ impl ReadLater {
         known.then(|| std::fs::read(self.thumbs.join(name)).ok())?
     }
 
-    pub fn remove(&self, url: &str) -> std::io::Result<Vec<LaterPost>> {
-        let posts = self.change(|items| items.retain(|i| !is(i, url)))?;
+    /// `waiting` は、削除を伝える端末の ID
+    pub fn remove(&self, url: &str, waiting: BTreeSet<String>) -> std::io::Result<Vec<LaterPost>> {
+        let posts = self.change(|list| list.remove(url, now(), waiting))?;
+        self.remove_thumb(url)?;
+        Ok(posts)
+    }
+
+    fn remove_thumb(&self, url: &str) -> std::io::Result<()> {
         match std::fs::remove_file(self.thumbs.join(thumb_name(url))) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-            _ => Ok(posts),
+            _ => Ok(()),
         }
     }
 
-    /// 書けたときだけ変える。変えたあとの一覧を返す
-    fn change(&self, edit: impl FnOnce(&mut Vec<Value>)) -> std::io::Result<Vec<LaterPost>> {
-        let mut items = lock(&self.items);
-        let mut next = items.clone();
-        edit(&mut next);
-        self.save(&next)?;
-        *items = next;
-        Ok(posts_in(&items))
+    /// 端末 `from` の一覧と合わせる。`others` は、ほかにつないでいる端末
+    pub fn merge(
+        &self,
+        from: &str,
+        others: &BTreeSet<String>,
+        theirs: &Shared,
+    ) -> std::io::Result<Merged> {
+        let mut list = lock(&self.list);
+        let mut next = list.clone();
+        next.forget_old(now());
+        next.merge(from, others, theirs);
+        if next != *list {
+            self.save(&next)?;
+        }
+        for url in list.posts.iter().filter_map(url_of) {
+            if next.find(url).is_none() {
+                // 残っても、一覧には出ない
+                let _ = self.remove_thumb(url);
+            }
+        }
+        *list = next;
+        // 相手だけが画像を持っている投稿
+        let theirs = theirs.posts.iter().filter(|p| p["thumb"].is_string());
+        let want = theirs
+            .filter_map(url_of)
+            .filter(|url| list.find(url).is_some_and(|p| p["thumb"].is_null()))
+            .map(str::to_string);
+        Ok(Merged {
+            want: want.collect(),
+            reply: list.shared(from),
+            posts: posts_in(&list.posts),
+        })
     }
 
-    fn save(&self, items: &[Value]) -> std::io::Result<()> {
-        let bytes = serde_json::to_vec_pretty(&json!({ "posts": items }))?;
-        workspace::write_atomically(&self.path, &bytes)
+    /// 端末 `to` が、削除の記録 `sent` を受け取った
+    pub fn delivered(&self, to: &str, sent: &[Gone]) -> std::io::Result<()> {
+        self.change(|list| list.delivered(to, sent)).map(drop)
     }
+
+    pub fn forget_device(&self, id: &str) -> std::io::Result<()> {
+        self.change(|list| list.forget_device(id)).map(drop)
+    }
+
+    pub fn forget_deleted(&self) -> std::io::Result<()> {
+        self.change(List::forget_deleted).map(drop)
+    }
+
+    /// 一覧にある投稿の画像
+    pub fn thumb_of(&self, url: &str) -> Option<Vec<u8>> {
+        let name = lock(&self.list).find(url)?["thumb"].as_str()?.to_string();
+        self.thumb(&name)
+    }
+
+    /// 書けたときだけ変える。変えたあとの一覧を返す
+    fn change(&self, edit: impl FnOnce(&mut List)) -> std::io::Result<Vec<LaterPost>> {
+        let mut list = lock(&self.list);
+        let mut next = list.clone();
+        edit(&mut next);
+        if next != *list {
+            self.save(&next)?;
+            *list = next;
+        }
+        Ok(posts_in(&list.posts))
+    }
+
+    fn save(&self, list: &List) -> std::io::Result<()> {
+        workspace::write_atomically(&self.path, &serde_json::to_vec_pretty(list)?)
+    }
+}
+
+/// ほかの端末の一覧と合わせた結果
+pub struct Merged {
+    pub posts: Vec<LaterPost>,
+    /// 相手に返す一覧
+    pub reply: Shared,
+    /// 相手から画像をもらう投稿の URL
+    pub want: Vec<String>,
 }
 
 /// 枠の UI の `http://later.localhost/<名前>` に画像を返す。削除したものが残らないように、溜めさせない
@@ -185,14 +257,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn read(path: &Path) -> std::io::Result<Vec<Value>> {
-    #[derive(Deserialize)]
-    struct File {
-        posts: Vec<Value>,
-    }
+fn read(path: &Path) -> std::io::Result<List> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice::<File>(&bytes)?.posts),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(List::default()),
         Err(e) => Err(e),
     }
 }
@@ -203,10 +271,6 @@ fn posts_in(items: &[Value]) -> Vec<LaterPost> {
         .iter()
         .filter_map(|i| LaterPost::deserialize(i).ok())
         .collect()
-}
-
-fn is(item: &Value, url: &str) -> bool {
-    item["url"].as_str() == Some(url)
 }
 
 #[cfg(test)]
@@ -254,7 +318,7 @@ mod tests {
         }
         let saved = ReadLater::load(&dir).posts();
         assert_eq!(saved, [post(1), post(2)]);
-        list.remove(&post(1).url).unwrap();
+        list.remove(&post(1).url, BTreeSet::new()).unwrap();
         assert_eq!(ReadLater::load(&dir).posts(), [post(2)]);
     }
 
@@ -271,7 +335,8 @@ mod tests {
         );
         let texts: Vec<_> = list.posts().into_iter().map(|p| p.text).collect();
         assert_eq!(texts, [Some("本文の書き出し".into()), None]);
-        list.remove("https://x.com/sample/status/100").unwrap();
+        list.remove("https://x.com/sample/status/100", BTreeSet::new())
+            .unwrap();
         let before: Value = serde_json::from_str(SAMPLE).unwrap();
         let after = std::fs::read(&list.path).unwrap();
         let after: Value = serde_json::from_slice(&after).unwrap();
@@ -294,7 +359,7 @@ mod tests {
         // もう一度入れて、今度は画像を取れなくても、前の画像が残る
         assert_eq!(list.add(post(1)).unwrap()[0].thumb, Some(name.clone()));
         assert_eq!(list.thumb("../read-later.json"), None);
-        list.remove(&url).unwrap();
+        list.remove(&url, BTreeSet::new()).unwrap();
         assert_eq!(list.thumb(&name), None);
         assert_eq!(std::fs::read_dir(&list.thumbs).unwrap().count(), 0);
     }

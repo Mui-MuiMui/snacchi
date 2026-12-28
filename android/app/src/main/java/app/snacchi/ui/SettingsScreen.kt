@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.snacchi.AppState
 import app.snacchi.BuildConfig
+import app.snacchi.Lang
+import app.snacchi.Langs
 import app.snacchi.media.FilenameVars
 import app.snacchi.media.TemplateException
 import app.snacchi.media.renderFilename
@@ -35,6 +37,11 @@ import app.snacchi.workspace.QuietHours
 import app.snacchi.workspace.Settings
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Theme
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 private val VARS = listOf("{site}", "{account}", "{postId}", "{mediaId}", "{n}", "{date}")
 private val SAMPLE = FilenameVars(SiteId.X, "sample_user", "1868000000000000000", "GAbCdEfGhIj", 1, "20261222", "jpg")
@@ -121,6 +128,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 // 読めない言語になっていても選び直せるように、言語の名前は訳さない
                 Choices(listOf(Language.System to tr("OS に合わせる", "System"), Language.Ja to "日本語", Language.En to "English"), s.language) { update(s.copy(language = it)) }
             }
+            Section(tr("「あとで見る」の同期", "Sync saved posts")) { SyncItems(app) }
             Section(tr("ほかのアプリのリンク", "Links from other apps")) {
                 Text(tr("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", "Pick sites in your phone’s settings to open their links, such as posts, in snacchi."), color = p.textMuted, fontSize = 13.sp)
                 OutlinedButton({ app.pickLinks() }) { Text(tr("スマホの設定を開く", "Open phone settings")) }
@@ -135,6 +143,44 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
         }
     }
     editing?.let { ProfileDialog(app, it) { editing = null } }
+}
+
+@Composable
+private fun ColumnScope.SyncItems(app: AppState) {
+    val p = LocalPalette.current
+    val sync = app.syncer
+    val pairing = sync.pairing
+    if (pairing == null) {
+        Text(tr("同じ Wi-Fi にいる PC の snacchi と、一覧をそろえます。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Keeps this list the same as in snacchi on a PC on the same Wi-Fi. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
+        OutlinedButton({ app.scanSyncCode() }, enabled = !sync.running) { Text(if (sync.running) tr("つないでいます…", "Connecting…") else tr("QR コードを読み取る", "Scan QR code")) }
+        return
+    }
+    var stopping by remember { mutableStateOf(false) }
+    Text(pairing.pc, fontWeight = FontWeight.Bold)
+    pairing.syncedAt?.let { Text(tr("最後の同期：", "Last synced: ") + dateTime(it), color = p.textMuted, fontSize = 13.sp) }
+    sync.problem?.let { Text(it, color = p.danger, fontSize = 13.sp) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SyncButton(app)
+        OutlinedButton({ stopping = true }) { Text(tr("同期をやめる", "Stop syncing")) }
+    }
+    if (stopping) AlertDialog(
+        { stopping = false }, title = { Text(tr("同期をやめますか？", "Stop syncing?")) },
+        text = { Text(tr("スマホと PC の一覧は、どちらもそのまま残ります。また同期するには、QR コードを読み取り直します。", "The lists on your phone and PC both stay as they are. To sync again, scan the QR code again.")) },
+        confirmButton = { TextButton({ stopping = false; sync.disconnect() }) { Text(tr("同期をやめる", "Stop syncing")) } },
+        dismissButton = { TextButton({ stopping = false }) { Text(tr("キャンセル", "Cancel")) } },
+    )
+}
+
+private fun dateTime(secs: Long): String {
+    val locale = if (Langs.now == Lang.Ja) Locale.JAPANESE else Locale.ENGLISH
+    return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale).withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(secs))
+}
+
+/** PC とつないでいるときに出す */
+@Composable
+fun SyncButton(app: AppState) {
+    val running = app.syncer.running
+    OutlinedButton({ app.syncNow() }, enabled = !running) { Text(if (running) tr("同期中…", "Syncing…") else tr("今すぐ同期", "Sync now")) }
 }
 
 /** 選んだフォルダの、人が読める名前 */

@@ -20,6 +20,7 @@ import { siteName } from "../theme";
 import { SetsSection } from "./SetsSection";
 import { ShortcutsSection } from "./ShortcutsSection";
 import { SiteMark } from "./SiteMark";
+import { SyncSection } from "./SyncSection";
 
 type Props = {
   workspace: Workspace;
@@ -112,6 +113,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
             <h2 id="s-lang">{tr("言語", "Language")}</h2>
             <Segmented label={tr("言語", "Language")} options={languages()} value={s.language} onChange={(language) => update({ language })} />
           </section>
+          <SyncSection />
           <ShortcutsSection />
           <section aria-labelledby="s-file">
             <h2 id="s-file">{tr("カラムと設定のファイル", "Columns and settings file")}</h2>

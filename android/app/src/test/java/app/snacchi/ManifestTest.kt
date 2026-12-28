@@ -22,7 +22,7 @@ class ManifestTest {
     }
 
     @Test fun permissionsLintDoesNotAskForAreDeclared() {
-        val needed = listOf("WAKE_LOCK", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION").map { "android.permission.$it" }
+        val needed = listOf("WAKE_LOCK", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "ACCESS_LOCAL_NETWORK").map { "android.permission.$it" }
         assertEquals(emptyList<String>(), needed - names("uses-permission").toSet())
     }
 }
