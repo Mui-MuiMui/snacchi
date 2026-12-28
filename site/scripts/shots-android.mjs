@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|later> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -175,13 +175,7 @@ const run = {
   },
   /** カラムのメニューと、ほかのアプリのリンク */
   async app() {
-    installDebug();
-    launch();
-    await sleep(1500);
-    sh(`am force-stop ${PACKAGE}`);
-    execFileSync(ADB, ["-s", SERIAL, "shell", `run-as ${PACKAGE} sh -c 'cat > files/workspace.json'`], { input: JSON.stringify(workspace()) });
-    launch();
-    await sleep(6000);
+    await launchWith({ "workspace.json": workspace() });
     await shot("main", await around(tr("メニュー", "Menu"), 20, 20));
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
@@ -211,6 +205,26 @@ const run = {
     await sleep(1500);
     console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
   },
+  /** 「あとで見る」の一覧。見本の投稿だけを入れる */
+  async later() {
+    const post = (site, url, account, day) => ({ site, url, account, saved_at: Date.UTC(2026, 11, day) / 1000 });
+    const posts = [
+      post("x", "https://x.com/sample/status/100", "sample", 27),
+      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", 26),
+      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", 25),
+      post("crepu", "https://crepu.net/post/100", null, 23),
+    ];
+    await launchWith({ "workspace.json": workspace(), "read-later.json": { posts } });
+    await tap(tr("メニュー", "Menu"));
+    const open = tr("あとで見る", "Saved for later");
+    await sleep(800);
+    await shot("read-later-menu", await around(open, 80, 30));
+    await tap(open);
+    const [, top] = (await find("@sample")).box;
+    const [, , , bottom] = (await find("2026")).box;
+    const [l, t, r, b] = (await find(tr("一覧から削除", "from the list"))).box;
+    await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
+  },
 };
 /** 見本のカラム。ログインしていないので、サイトの最初の画面だけが出る */
 function workspace() {
@@ -225,6 +239,16 @@ function workspace() {
 function installDebug() {
   uninstall();
   adb("install", "-g", DEBUG_APK);
+}
+/** アプリのデータに、見本のファイルを置いて起動する */
+async function launchWith(files) {
+  installDebug();
+  launch();
+  await sleep(1500);
+  sh(`am force-stop ${PACKAGE}`);
+  for (const [name, content] of Object.entries(files)) execFileSync(ADB, ["-s", SERIAL, "shell", `run-as ${PACKAGE} sh -c 'cat > files/${name}'`], { input: JSON.stringify(content) });
+  launch();
+  await sleep(6000);
 }
 const launch = () => sh(`am start -n ${PACKAGE}/.MainActivity`);
 
