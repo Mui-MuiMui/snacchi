@@ -37,6 +37,7 @@ export default defineConfig({
           ],
         },
         page("faq", "よくある質問", "FAQ"),
+        page("release-notes", "リリースノート", "Release notes"),
       ],
     }),
   ],

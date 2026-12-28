@@ -1,6 +1,6 @@
 # 使い方のサイト
 
-snacchi の機能紹介、マニュアル、FAQ。[Astro](https://astro.build/) の [Starlight](https://starlight.astro.build/) で作り、GitHub Pages（`https://mui-muimui.github.io/snacchi/`）で公開する。
+snacchi の機能紹介、マニュアル、FAQ、リリースノート。[Astro](https://astro.build/) の [Starlight](https://starlight.astro.build/) で作り、GitHub Pages（`https://mui-muimui.github.io/snacchi/`）で公開する。
 
 アプリのワークスペース（ルートの `pnpm-workspace.yaml`）には入れていない。アプリの CI とリリースで、サイトの部品をインストールさせないため。
 
@@ -22,6 +22,32 @@ pnpm preview    # 作ったものを見る。検索も使える
 - 見出しに「です・ます」を付けない。言葉の決まりはリポジトリの `CLAUDE.md` と同じで、`node scripts/wording/check.mjs`（`pnpm check` に入っている）が調べる
 - 書く内容は、実際の画面とコードで確かめる。画面の文字は、アプリの `tr("日本語", "English")` のとおりに書く
 - リンクは `../basics/` のような相対パスで書く
+
+## リリースノートに新しいバージョンを足す
+
+`src/content/docs/release-notes.mdx` と `en/release-notes.mdx` の、いちばん上のバージョンの前に、次の形で足す。GitHub のリリースの説明文を短くしたものにする。
+
+```mdx
+## x.y.z
+
+2026 年 1 月 1 日公開（[GitHub のリリース](https://github.com/Mui-MuiMui/snacchi/releases/tag/vx.y.z)）
+
+### 新機能
+
+- **[機能の名前](../manual/<ページ>/#<見出し>)**：できるようになったことを 1〜2 文で書く。
+
+### 変更
+
+### 不具合の修正
+
+- 直した不具合（Windows・Android）。
+```
+
+- 見出しは「新機能」「変更」「不具合の修正」の順にし、中身がないものは省く。英語は「New features」「Changes」「Fixes」
+- 新機能は、説明のページを先に作ってリンクする。使い方はそのページに書き、ここでは繰り返さない。つながらないリンクは `pnpm build` が見つける
+- 「Windows」「Android」の片方だけの項目には、それを書く。日付は日本時間
+- まだリリースしていない機能を載せたまま、サイトを公開しない
+- セキュリティに関わる修正は、GitHub のリリースに書いた以上のことを書かない
 
 ## 画面を載せる
 
