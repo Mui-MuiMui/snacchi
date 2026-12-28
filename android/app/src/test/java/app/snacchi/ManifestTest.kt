@@ -21,6 +21,13 @@ class ManifestTest {
         assertEquals(written.toSet(), (names("receiver") + names("service")).map { "app.snacchi$it" }.toSet())
     }
 
+    /** ライブラリの指定は横向き固定なので、上書きが抜けると、縦に持っていても画面が回る */
+    @Test fun theQrScannerDoesNotForceAnOrientation() {
+        val activities = doc.getElementsByTagName("activity").let { l -> (0 until l.length).map { l.item(it) as Element } }
+        val scanner = activities.single { it.getAttribute("android:name").endsWith(".CaptureActivity") }
+        assertEquals("unspecified", scanner.getAttribute("android:screenOrientation"))
+    }
+
     @Test fun permissionsLintDoesNotAskForAreDeclared() {
         val needed = listOf("WAKE_LOCK", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION", "ACCESS_LOCAL_NETWORK").map { "android.permission.$it" }
         assertEquals(emptyList<String>(), needed - names("uses-permission").toSet())
