@@ -40,11 +40,19 @@ const shots = (tr) => {
     },
     "column-menu": {
       query: "scenario=guide&sets=2", size: [1240, 520], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
-      marks: (p) => [p.locator(".menu-row.wrap"), p.locator(".menu-check"), p.locator(".menu-zoom"), p.locator(".menu-sets")],
+      marks: (p) => [p.locator(".menu-row.wrap"), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
     },
     "start-page-list": {
       query: "scenario=guide&list", size: [1240, 440], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
       marks: (p) => [menu(p), p.getByRole("menuitem", { name: tr("表示中のリストを最初に開く", "Set this list as start page") })],
+    },
+    "save-liked": {
+      query: "scenario=guide", size: [1240, 440], crop: (p) => p.locator(".column").first(),
+      go: async (p) => {
+        await menu(p).click();
+        await p.locator(".menu-check input").nth(1).check();
+      },
+      marks: (p) => [menu(p), p.locator(".menu-check").nth(1)],
     },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {
