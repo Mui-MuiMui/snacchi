@@ -26,12 +26,16 @@ mod keys;
 pub mod layout;
 mod login_history;
 mod menu;
+mod navigation;
 mod notify;
 mod page_fetch;
 mod policy;
+mod polling;
+mod profile;
 mod recovery;
 mod status;
 mod view;
+mod zoom;
 
 use std::cell::RefCell;
 use std::sync::mpsc::Sender;
@@ -429,7 +433,7 @@ pub fn init(app: &AppHandle, main: HWND, ws: &Workspace) {
                 if full {
                     tick()
                 } else {
-                    view::recheck_badges()
+                    polling::recheck_badges()
                 }
                 if let Some(app) = self::app() {
                     tray::show_news(&app, has_news());
@@ -465,10 +469,10 @@ pub fn apply_changes(changes: &[Change]) {
                         e.column = column.clone();
                     }
                 });
-                view::apply_zoom(&column.id);
+                zoom::apply_zoom(&column.id);
             }
-            Change::ProfileRemoved { id } => view::delete_profile(&id.0),
-            Change::ProfileAdded { profile } => view::purge_stale_profile_dir(&profile.id.0),
+            Change::ProfileRemoved { id } => profile::delete_profile(&id.0),
+            Change::ProfileAdded { profile } => profile::purge_stale_profile_dir(&profile.id.0),
             Change::SettingsUpdated { settings } => with(|h| {
                 h.cfg = lifecycle_config(settings);
                 h.quiet_hours = settings.quiet_hours;
@@ -655,7 +659,7 @@ fn ask_draft(id: &ColumnId, done: impl FnOnce(bool) + 'static) {
     });
     view::resume(id); // 休止中のページは答えられない
     match wv {
-        Some(wv) => view::check_draft(&wv, move |draft| done(draft || known)),
+        Some(wv) => polling::check_draft(&wv, move |draft| done(draft || known)),
         None => done(false),
     }
 }
@@ -667,7 +671,7 @@ pub fn ask_drafts(answers: &Sender<bool>) {
         let wv = with(|h| h.entry(&id).and_then(|e| e.view().map(|v| v.wv.clone())));
         if let Some(wv) = wv {
             let answers = answers.clone();
-            view::check_draft(&wv, move |draft| {
+            polling::check_draft(&wv, move |draft| {
                 let _ = answers.send(draft);
             });
         }
@@ -699,9 +703,9 @@ pub fn navigate(id: &ColumnId, action: NavigateAction) {
                 );
                 return;
             };
-            view::remember_url(id, url.as_str());
+            navigation::remember_url(id, url.as_str());
             match ready {
-                Some(v) => view::go(id, &v, url.as_str()),
+                Some(v) => navigation::go(id, &v, url.as_str()),
                 None => reopen(id),
             }
         }
@@ -753,7 +757,7 @@ pub fn shell_clicked() {
     });
     // メニューを開いたとき、前のタブのリストを出さない
     for id in ids() {
-        view::poll_page_status(&id);
+        polling::poll_page_status(&id);
     }
 }
 
@@ -852,8 +856,8 @@ pub fn tick() {
     let now = Instant::now();
     for id in ids() {
         drive(&id, LifecycleEvent::Tick(now));
-        view::poll_page_status(&id);
-        view::run_scheduler(&id);
+        polling::poll_page_status(&id);
+        polling::run_scheduler(&id);
     }
     tell_held();
     if let Some(app) = app() {
