@@ -245,7 +245,7 @@ private fun startPageHint(site: SiteId, url: String): String? {
     return when {
         site == SiteId.X && page in setOf("x.com", "x.com/home") -> tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.")
         site == SiteId.Bluesky && page == "bsky.app" -> tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.")
-        site == SiteId.MisskeyIo && page in setOf("misskey.io", "misskey.io/timeline") -> tr("上のタブは、読み込み直すと、同じアカウントのほかのカラムで選んだものに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.")
+        site == SiteId.MisskeyIo && page in setOf("misskey.io", "misskey.io/timeline") -> tr("上のタブは、再読み込みすると、同じアカウントのほかのカラムで選んだタブに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.")
         else -> null
     }
 }

@@ -43,7 +43,7 @@ describe("resolveAt", () => {
     const r = setup(note("note1", [file("file1"), file("file2")]));
     for (const id of ["file2", "over-file2"]) {
       at(id);
-      expect(r.resolveAt(document, 0, 0)).toEqual(fixture("misskey-image"));
+      expect(r.resolveAt(document, 0, 0)).toEqual(fixture("misskey_io-image"));
     }
     for (const id of ["text", "icon", "time-note1"]) {
       at(id);
@@ -62,6 +62,12 @@ describe("resolveAt", () => {
     at("over-movie");
     const r = setup(note("note1", [file("other", { type: "video/webm", url: `${MEDIA}/other.webm` }), file("movie", { type: "video/mp4", url: `${MEDIA}/movie.mp4` })]));
     expect(r.resolveAt(document, 0, 0)).toMatchObject({ hit: 0, post: { media: [{ kind: "video", index: 0, mediaId: "movie", ext: "mp4", url: `${MEDIA}/movie.mp4` }] } });
+  });
+
+  it("動く画像を止めていて URL が違っても、画像の印で見分ける", () => {
+    document.body.innerHTML = article("note1", image("file1", `src="https://proxy.misskeyusercontent.jp/static/a" data-marker="list:file1"`));
+    at("file1");
+    expect(setup(note("note1", [file("file1", { isSensitive: true })])).resolveAt(document, 0, 0)).toMatchObject({ hit: 0, post: { media: [{ mediaId: "file1" }] } });
   });
 
   it("「センシティブ」で隠れている画像は、表示するまで渡さない", () => {
@@ -101,8 +107,9 @@ describe("resolveAt", () => {
       <div style="position: fixed"><div id="both"><div><img id="big1" src="${MEDIA}/file1.webp"></div><div id="around2"><img src="${MEDIA}/file2.webp"></div></div></div>`;
     const r = setup(note("note1", [file("file1"), file("file2")]));
     at("around2");
-    expect(r.resolveAt(document, 0, 0)).toEqual(fixture("misskey-image"));
-    for (const id of ["both", "outside"]) {
+    expect(r.resolveAt(document, 0, 0)).toEqual(fixture("misskey_io-image"));
+    document.getElementById("both")!.insertAdjacentHTML("beforeend", '<div><div id="covered" data-gallery-click-action="hidden">隠れている画像</div></div>');
+    for (const id of ["both", "outside", "covered"]) {
       at(id);
       expect(r.resolveAt(document, 0, 0)).toEqual({ ok: false, reason: "no_post" });
     }
@@ -156,6 +163,23 @@ describe("likeRule", () => {
 });
 
 describe("install", () => {
+  it("WebSocket で届いたノートを読む", () => {
+    class FakeSocket extends EventTarget {
+      constructor(readonly url: string) {
+        super();
+      }
+    }
+    window.WebSocket = FakeSocket as unknown as typeof WebSocket;
+    delete (window as { __snacchi?: unknown }).__snacchi;
+    install(window);
+    const send = (url: string, id: string) => new window.WebSocket(url).dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "channel", body: { type: "note", body: note(id) } }) }));
+    send("wss://misskey.io/streaming?i=a", "live");
+    send("wss://misskey.io/other", "other");
+    document.body.innerHTML = article("live").replace('id="text"', 'id="a"') + article("other").replace('id="text"', 'id="b"');
+    const a = (window as { __snacchi?: AdapterApi }).__snacchi!;
+    expect(["a", "b"].map((id) => (at(id), a.textAt(0, 0)))).toEqual(["本文", "画面の本文 :cat:"]);
+  });
+
   it("ノートの応答だけを読み、通知のボタンの数字を数える", async () => {
     const answers: Record<string, unknown> = { "/api/notes/timeline": [note("note1")], "/notes/note2.json": note("note2"), "/api/signin-flow": note("note3"), "/api/i": note("note4") };
     window.fetch = vi.fn(async (u: RequestInfo | URL) => new Response(JSON.stringify(answers[String(u)])));

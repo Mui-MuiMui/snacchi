@@ -205,7 +205,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize()) {
     SetTabs(app)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 5) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
     if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す

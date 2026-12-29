@@ -18,8 +18,7 @@ private fun loginPages(site: SiteId): LoginPages? = when (site) {
     SiteId.Mixi2 -> pages("mixi\\.social/(signin|signup)", "mixi\\.social/(terms|privacy)")
     // 画面を確かめられないので、よくある形で見分ける。違っていれば、何もしないのと同じ
     SiteId.Crepu -> pages("crepu\\.net/(login|signin|sign_in|signup|sign_up)", "crepu\\.net/(terms|privacy)")
-    // 規約などのページは、サイトのホストの外にある
-    SiteId.Threads -> pages("www\\.threads\\.com/login", "www\\.threads\\.com/terms")
+    SiteId.Threads -> pages("(www\\.)?threads\\.com/login", "(www\\.)?threads\\.com/(terms|privacy)")
     SiteId.Bluesky, SiteId.MisskeyIo, SiteId.Web -> null
 }
 

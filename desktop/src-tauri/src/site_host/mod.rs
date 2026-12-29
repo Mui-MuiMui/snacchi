@@ -64,7 +64,7 @@ use crate::tray;
 use crate::workspace::{Change, Column, ColumnId, QuietHours, SetId, Settings, SiteId, Workspace};
 
 use container::{Applied, Container};
-pub(crate) use cookies::cookie_header;
+pub(crate) use cookies::{browser_headers, BrowserHeaders};
 pub use keys::TRACK_COMPOSING_SCRIPT;
 use layout::{Placement, PxCutout, PxRect};
 pub(crate) use notify::site_name;

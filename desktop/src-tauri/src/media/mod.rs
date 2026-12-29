@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::adapter_bridge::{MediaKind, MediaRef, PostRef};
 use crate::ipc::{event, DownloadProgress, Notice};
 use crate::lang::tr;
-use crate::site_host::{PageFetchError, PageJob};
+use crate::site_host::{BrowserHeaders, PageFetchError, PageJob};
 use crate::state::AppState;
 use crate::workspace::ColumnId;
 
@@ -227,19 +227,19 @@ pub fn request_save(app: &AppHandle, req: SaveRequest) {
     let saving = Saving::begin();
     let liked = req.selection == SaveSelection::Liked;
     let interval = req.post.site.liked_save_interval();
-    crate::site_host::cookie_header(&req.column, &first, move |cookies| {
+    crate::site_host::browser_headers(&req.column, &first, move |headers| {
         std::thread::spawn(move || {
             let _saving = saving;
             if liked {
                 let mut last = LIKED_FETCHED.lock().unwrap_or_else(PoisonError::into_inner);
-                run_all(&app, &column, files, cookies, referer, || {
+                run_all(&app, &column, files, headers, referer, || {
                     if let Some(at) = *last {
                         std::thread::sleep(interval.saturating_sub(at.elapsed()));
                     }
                     *last = Some(Instant::now());
                 })
             } else {
-                run_all(&app, &column, files, cookies, referer, || {})
+                run_all(&app, &column, files, headers, referer, || {})
             }
         });
     });
@@ -278,7 +278,7 @@ fn run_all(
     app: &AppHandle,
     column: &ColumnId,
     files: Vec<PlannedFile>,
-    cookies: Option<String>,
+    headers: BrowserHeaders,
     referer: String,
     mut before_fetch: impl FnMut(),
 ) {
@@ -290,7 +290,8 @@ fn run_all(
         let mut job = DownloadJob {
             url: f.url.clone(),
             dest: f.dest.clone(),
-            cookies: cookies.clone(),
+            cookies: headers.cookies.clone(),
+            user_agent: headers.user_agent.clone(),
             referer: Some(referer.clone()),
             webp_to_png: f.webp_to_png,
             redirect_hosts: f.redirect_hosts,

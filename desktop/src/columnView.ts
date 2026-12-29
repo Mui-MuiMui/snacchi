@@ -100,7 +100,7 @@ export function columnLabel(c: Column, profileName: string): string {
 const HOME_TABS: Partial<Record<SiteId, { home: RegExp; hint: () => string }>> = {
   x: { home: /^https:\/\/x\.com\/(home\/?)?$/, hint: () => tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.") },
   bluesky: { home: /^https:\/\/bsky\.app\/?$/, hint: () => tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.") },
-  misskey_io: { home: /^https:\/\/misskey\.io\/(timeline\/?)?$/, hint: () => tr("上のタブは、読み込み直すと、同じアカウントのほかのカラムで選んだものに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.") },
+  misskey_io: { home: /^https:\/\/misskey\.io\/(timeline\/?)?$/, hint: () => tr("上のタブは、再読み込みすると、同じアカウントのほかのカラムで選んだタブに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.") },
 };
 
 /** 最初に開くページを選ぶところに添える説明。`url` はいまのページ */

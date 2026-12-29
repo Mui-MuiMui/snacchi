@@ -10,7 +10,7 @@ const DONE = "footer button i.ti-minus, footer button i.ti-heart-filled";
 export const likeRule = (post: (target: Element) => ResolveResult): LikeRule => ({
   target: (e) => {
     const button = clicked(e, "button");
-    const reaction = button?.querySelector("img[alt]") && !button.querySelector("i");
+    const reaction = button?.querySelector("[alt]") && !button.querySelector("i");
     return button && (button.querySelector(ADD) || reaction) ? button.closest("article") : null;
   },
   isLiked: (note) => note.querySelector(DONE) !== null,

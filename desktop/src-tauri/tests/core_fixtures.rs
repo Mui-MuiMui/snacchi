@@ -23,7 +23,7 @@ fn site_from_name(name: &str) -> SiteId {
         "chiact" => SiteId::Chiact,
         "mixi2" => SiteId::Mixi2,
         "crepu" => SiteId::Crepu,
-        "misskey" => SiteId::MisskeyIo,
+        "misskey_io" => SiteId::MisskeyIo,
         "threads" => SiteId::Threads,
         _ => SiteId::X,
     }

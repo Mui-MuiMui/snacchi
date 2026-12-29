@@ -25,6 +25,7 @@ pub struct DownloadJob {
     /// そのカラムのプロファイルの Cookie（`name=value; name=value`）
     pub cookies: Option<String>,
     pub referer: Option<String>,
+    pub user_agent: Option<String>,
     /// 取得した WebP を PNG に変えてから `dest` に置く
     pub webp_to_png: bool,
     /// 転送についていってよいホスト（サブドメインも含む）。空なら、転送はエラー
@@ -144,11 +145,14 @@ pub fn fetch_into(
     part: &Path,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<(), DownloadError> {
-    let agent = ureq::AgentBuilder::new()
+    let mut agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout_connect(CONNECT_TIMEOUT)
-        .timeout_read(READ_TIMEOUT)
-        .build();
+        .timeout_read(READ_TIMEOUT);
+    if let Some(name) = &job.user_agent {
+        agent = agent.user_agent(name);
+    }
+    let agent = agent.build();
     let url = request_url(&job.url);
     let mut req = agent.get(url.as_str());
     if let Some(c) = &job.cookies {
@@ -269,6 +273,7 @@ mod tests {
             dest,
             cookies: None,
             referer: None,
+            user_agent: None,
             webp_to_png: false,
             redirect_hosts: &[],
         }
@@ -418,9 +423,11 @@ mod tests {
         let mut j = job(&base, "a", dir.join("a.jpg"));
         j.cookies = Some("auth=1; ct0=2".into());
         j.referer = Some("https://x.com/u/status/1".into());
+        j.user_agent = Some("Mozilla/5.0 (Sample)".into());
         run(&j).unwrap();
         let head = seen.lock().unwrap()[0].to_lowercase();
         assert!(head.contains("cookie: auth=1; ct0=2"), "{head}");
+        assert!(head.contains("user-agent: mozilla/5.0 (sample)"), "{head}");
         assert!(head.contains("referer: https://x.com/u/status/1"), "{head}");
 
         let moved = job(&base, "moved", dir.join("m.jpg"));

@@ -12,7 +12,7 @@
     "mixi2": ["https://mixi.social/", "https://mixi.social/signin", "https://mixi.social/terms", "https://account.mixi.com/login", "https://mixi.social/home"],
     "crepu": ["https://crepu.net/", "https://crepu.net/login", "https://crepu.net/"],
     "threads": [
-      "https://www.threads.com/", "https://www.threads.com/login?show_choice_screen=false", "https://www.instagram.com/threads/sso/?waterfall_id=a", "https://www.instagram.com/accounts/login/?next=a",
+      "https://www.threads.com/", "https://www.threads.com/login?show_choice_screen=false", "https://www.threads.com/terms", "https://www.instagram.com/threads/sso/?waterfall_id=a", "https://www.instagram.com/accounts/login/?next=a",
       "https://www.threads.com/login/oidc/?code=a", "https://www.threads.com/"
     ]
   },

@@ -57,7 +57,9 @@ fn page(site: SiteId, uri: &str) -> Page {
             ["login" | "signin" | "sign_in" | "signup" | "sign_up", ..],
         ) => Page::Login,
         (SiteId::Threads, "threads.com", ["login", ..]) => Page::Login,
-        (SiteId::Mixi2 | SiteId::Crepu, _, ["terms" | "privacy", ..]) => Page::Aside,
+        (SiteId::Mixi2 | SiteId::Crepu | SiteId::Threads, _, ["terms" | "privacy", ..]) => {
+            Page::Aside
+        }
         _ => Page::Site,
     }
 }

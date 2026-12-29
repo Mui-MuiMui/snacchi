@@ -35,23 +35,27 @@ function idOf(box: Element): string | null {
   return null;
 }
 
-const isInCover = (el: Element): boolean => {
+function coverOf(el: Element): Element | null {
   const win = el.ownerDocument.defaultView;
-  for (let e: Element | null = el; e; e = e.parentElement) if (win?.getComputedStyle(e).position === "fixed") return true;
-  return false;
-};
+  for (let e: Element | null = el; e; e = e.parentElement) if (win?.getComputedStyle(e).position === "fixed") return e;
+  return null;
+}
 
 const mediaIn = (box: Element): Element[] => (box.matches("img, video") ? [box] : Array.from(box.querySelectorAll("img, video")));
+// 動く画像を止める設定では、src が別の URL になる。画像の data-marker の終わりは、いつもファイルの ID
+const isFile = (e: Element, f: NoteFile): boolean => srcOf(e) !== "" && (srcsOf(f).includes(srcOf(e)) || e.getAttribute("data-marker")?.split(":").at(-1) === f.mediaId);
 const srcOf = (e: Element): string => e.getAttribute("src") ?? e.querySelector("source")?.getAttribute("src") ?? "";
 
-// 大きく開いた画像。前後の画像も隣に並んでいるので、1 つだけ入る箱まで外へたどる
-function opened(store: NoteStore, el: Element): { note: Note; src: string } | null {
-  for (let box: Element | null = el; box; box = box.parentElement) {
+// 大きく開いた画像。前後の画像も隣に並んでいるので、1 つだけ入る箱まで外へたどる。まだ隠れている画像の上では null
+function opened(store: NoteStore, el: Element): { note: Note; media: Element } | null {
+  if (el.closest('[data-gallery-click-action="hidden"]')) return null;
+  const cover = coverOf(el);
+  for (let box: Element | null = cover && el; box && cover!.contains(box); box = box.parentElement) {
     const known = mediaIn(box).flatMap((e) => {
       const src = srcOf(e);
       const note = store.withFile(src);
       const file = note?.files.find((f) => srcsOf(f).includes(src));
-      return note && file ? [{ note, src, id: file.mediaId }] : [];
+      return note && file ? [{ note, media: e, id: file.mediaId }] : [];
     });
     if (known.length > 0) return new Set(known.map((k) => k.id)).size === 1 ? known[0]! : null;
   }
@@ -64,16 +68,16 @@ function find(store: NoteStore, el: Element | null): Found | null {
     const id = idOf(box) ?? (article && idOf(article));
     if (id) return { root: article ?? box, id, note: store.get(id) };
   }
-  const note = el && isInCover(el) ? opened(store, el)?.note : undefined;
+  const note = el ? opened(store, el)?.note : undefined;
   return note ? { root: null, id: note.id, note } : null;
 }
 
 // 画像の上には、隠すボタンなどが重なっている
-function srcUnder(store: NoteStore, el: Element, root: Element | null): string | null {
-  if (!root) return opened(store, el)?.src ?? null;
+function mediaUnder(store: NoteStore, el: Element, root: Element | null): Element | null {
+  if (!root) return opened(store, el)?.media ?? null;
   for (let box: Element | null = el; box && box !== root; box = box.parentElement) {
-    if (box.matches("img, video")) return srcOf(box);
-    if (Array.from(box.children).some((c) => c.matches("button") && c.querySelector("i.ti-eye-off"))) return mediaIn(box).map(srcOf)[0] ?? null;
+    if (box.matches("img, video")) return box;
+    if (Array.from(box.children).some((c) => c.matches("button") && c.querySelector("i.ti-eye-off"))) return mediaIn(box)[0] ?? null;
   }
   return null;
 }
@@ -81,8 +85,8 @@ function srcUnder(store: NoteStore, el: Element, root: Element | null): string |
 // 「センシティブ」で隠れているものは、サイトで表示するまで渡さない
 function visibleFiles(doc: Document, note: Note | undefined): NoteFile[] {
   if (!note?.files.some((f) => f.sensitive)) return note?.files ?? [];
-  const shown = new Set(mediaIn(doc.body).map(srcOf));
-  return note.files.filter((f) => !f.sensitive || srcsOf(f).some((s) => shown.has(s)));
+  const all = mediaIn(doc.body);
+  return note.files.filter((f) => !f.sensitive || all.some((e) => isFile(e, f)));
 }
 
 const accountOf = (root: Element | null): string =>
@@ -108,8 +112,8 @@ export function reader(server: MisskeyServer, store: NoteStore) {
     const { el, root, id, note } = found;
     const files = visibleFiles(doc, note);
     const media = files.map(({ kind, mediaId, url, ext }, index): MediaRef => (kind === "video" ? { kind, index, mediaId, url, ext: "mp4" } : { kind, index, mediaId, url, ext }));
-    const src = srcUnder(store, el, root);
-    const hit = src ? files.findIndex((f) => srcsOf(f).includes(src)) : -1;
+    const under = mediaUnder(store, el, root);
+    const hit = under ? files.findIndex((f) => isFile(under, f)) : -1;
     return {
       ok: true,
       post: { site: server.site, postId: id, account: note?.account ?? accountOf(root), url: `https://${server.host}/notes/${id}`, media },

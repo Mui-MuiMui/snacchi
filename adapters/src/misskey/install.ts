@@ -1,5 +1,6 @@
 import { Bell, badge } from "../common/bell";
 import { hookResponses } from "../common/hook-responses";
+import { hookSocket } from "../common/hook-socket";
 import { Likes } from "../common/likes";
 import { installUnseen } from "../common/unseen-site";
 import type { SiteId } from "../protocol";
@@ -22,6 +23,8 @@ export function installMisskey(win: Window & typeof globalThis, server: MisskeyS
   const store = new NoteStore(server.mediaHosts);
   if (win.location.hostname === server.host) {
     hookResponses(win, (url) => url.hostname === server.host && NOTES.test(url.pathname), (_url, text) => store.ingest(text));
+    // 一覧に流れてくる新しいノートのうち、ほかのサーバーのものと、フォロワーだけのものは、ここにしか来ない
+    hookSocket(win, (url) => url.hostname === server.host && url.pathname === "/streaming", (text) => store.ingest(text));
   }
   const read = reader(server, store);
   installUnseen(win, {

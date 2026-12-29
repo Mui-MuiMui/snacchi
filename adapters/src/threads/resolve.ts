@@ -79,19 +79,17 @@ function mediaIn(found: Found): StoredMedia[] {
   return all.filter((m, i) => all.findIndex((o) => o.mediaId === m.mediaId) === i);
 }
 
-// 触れた画像か動画。動画には再生ボタンなどが重なっているので、動画の隣にある箱の上も動画とみなす
+// 触れた画像か動画。動画には再生ボタンなどが重なっているので、同じ表紙だけが入る箱まで外へたどる
 function hitOf(found: Found, media: StoredMedia[]): number | null {
   const { el, root } = found;
-  const image = el.closest("img") ?? el.closest("a, picture")?.querySelector("picture img");
-  const id = fileOf(image?.getAttribute("src"))?.id;
-  const byImage = id ? media.findIndex((m) => m.mediaId === id.slice(0, 128)) : -1;
-  if (byImage >= 0) return byImage;
-  const movies = shown(found).filter((e) => e.matches("video"));
-  const player = el.closest("video, [data-instancekey]");
-  if (!player || !root.contains(player)) return null;
-  const nth = movies.findIndex((v) => v === player || v.parentElement?.contains(player));
-  const index = media.flatMap((m, i) => (m.kind === "video" ? [i] : []))[nth];
-  return index ?? null;
+  const indexOf = (e: Element | null | undefined): number => media.findIndex((m) => m.mediaId === fileOf(e?.getAttribute("src"))?.id.slice(0, 128));
+  const image = indexOf(el.closest("img, video") ?? el.closest("a, picture")?.querySelector("picture img"));
+  if (image >= 0) return image;
+  for (let box = el.closest("video, [data-instancekey]"); box && box !== root; box = box.parentElement) {
+    const near = new Set(Array.from(box.querySelectorAll("img"), indexOf).filter((i) => i >= 0));
+    if (near.size > 0) return near.size === 1 ? [...near][0]! : null;
+  }
+  return null;
 }
 
 export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {

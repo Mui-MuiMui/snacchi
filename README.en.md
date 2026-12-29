@@ -33,7 +33,7 @@ Any other site can also be opened in a column by entering its URL. For those sit
 | Misskey.io | The largest Japanese server on Misskey, an open-source social network | ✓ | ✓ | ✓ (WebP as PNG) | ✓ | ✓ |
 | Threads | | ✓ | ✓ | ✓ (WebP as PNG) | ✓ | ✓ |
 
-On Bluesky, posts from people who host their data outside Bluesky’s own servers are saved with display-size images, and their videos can’t be saved. On Misskey.io, show images and videos hidden as sensitive before you save them.
+On Bluesky, posts from people who host their data outside Bluesky’s own servers are saved with display-size images, and their videos can’t be saved. On Misskey.io, if an image or video is hidden as sensitive, reveal it before you save it.
 
 ## It’s just a browser
 
