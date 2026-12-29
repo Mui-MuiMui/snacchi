@@ -27,6 +27,14 @@ class TokensTest {
         }
     }
 
+    @Test fun tagColors() {
+        val tags = tokens["tag"]!!.jsonObject
+        assertEquals(tags.keys.toList(), TAG_COLOR_NAMES)
+        for (mode in listOf("light", "dark")) {
+            assertEquals(tags.values.map { it.jsonObject[mode]!!.jsonPrimitive.content }, TAG_COLOR_NAMES.map { hex(tagColor(it, mode == "dark")!!) })
+        }
+    }
+
     @Test fun columnWidths() {
         val w = tokens["size"]!!.jsonObject["column-width"]!!.jsonObject.mapValues { it.value.jsonPrimitive.int }
         assertEquals(mapOf("min" to COLUMN_WIDTH_MIN, "default" to COLUMN_WIDTH_DEFAULT, "max" to COLUMN_WIDTH_MAX), w)
