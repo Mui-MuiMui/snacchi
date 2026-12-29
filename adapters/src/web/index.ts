@@ -1,6 +1,7 @@
 import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { hasPageBehind, isReading } from "../common/any-page";
 import { isCovered, watchCover } from "../common/opened";
 import { swipeFree } from "../common/swipe";
@@ -30,6 +31,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(doc, x, y, covered()),
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
   };
 }
 

@@ -3,6 +3,7 @@ import { PROTOCOL_VERSION } from "../protocol";
 import { hasPageBehind, isReading } from "./any-page";
 import type { Bell } from "./bell";
 import { drawn } from "./drawn";
+import { pageIcons } from "./page-icons";
 import { isCovered, watchOpened } from "./opened";
 import { swipeFree } from "./swipe";
 import { takeBackRightClick } from "./take-back-right-click";
@@ -41,5 +42,6 @@ export function installUnseen(win: Window & typeof globalThis, reader: Reader): 
     swipeFree: (x, y) => swipeFree(doc, x, y, covered()),
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
   };
 }

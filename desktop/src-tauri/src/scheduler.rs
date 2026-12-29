@@ -369,6 +369,7 @@ mod tests {
             url: "https://x.com/home".into(),
             home: None,
             start_url: None,
+            icon: None,
             width_px: 380,
             zoom_percent: 100,
             auto_refresh_secs: auto,

@@ -6,7 +6,7 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { columnPage, reusable, type Reusable } from "../columnView";
 import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark, SiteMark } from "./SiteMark";
 
 type Props = { workspace: Workspace; statuses: Record<string, ColumnStatus>; set: SetId; onSubmit: (cmds: WorkspaceCommand[]) => void; onNew: () => void; onClose: () => void };
 
@@ -47,7 +47,7 @@ export function ReuseColumnsDialog({ workspace, statuses, set, onSubmit, onNew, 
                 {g.items.map((r, j) => (
                   <label key={keyOf(r)} className="column-choice">
                     <input type="checkbox" checked={picked.has(keyOf(r))} onChange={() => toggle(keyOf(r))} autoFocus={i === 0 && j === 0} />
-                    <SiteMark site={r.profile.site} home={r.column?.home} size={28} />
+                    {r.column ? <ColumnMark column={r.column} size={28} /> : <SiteMark site={r.profile.site} size={28} />}
                     <span className="column-choice-text">
                       <span>{r.profile.name}</span>
                       {r.column && <small>{columnPage(r.column, statuses)}</small>}

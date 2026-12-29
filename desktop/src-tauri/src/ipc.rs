@@ -172,6 +172,15 @@ pub struct PickedSettings {
     pub closes_hidden: u32,
 }
 
+/// `fetch_favicon(column, skip)` の結果。`index` は候補の何番目か。画像として開けなければ、次から探し直す
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Favicon {
+    /// 元の大きさの data URL
+    pub image: String,
+    pub index: u32,
+}
+
 /// `confirm_open` イベント。書きかけの文があるカラムで `action` をしてよいかを、利用者に確かめる
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]

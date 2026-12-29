@@ -5,6 +5,7 @@
 
 use std::io::Read;
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
@@ -13,9 +14,10 @@ use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 
 use crate::autostart;
+use crate::favicon;
 use crate::ipc::{
-    event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
-    Rect, SyncState, UpdateState,
+    event, ColumnRect, CopiedUrl, Cutout, Favicon, LayoutReport, NavigateAction, Notice,
+    PickedSettings, Rect, SyncState, UpdateState,
 };
 use crate::lang::{self, tr, Lang};
 use crate::launch;
@@ -29,6 +31,9 @@ use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
 use crate::workspace::{self, Change, ColumnId, SettingsFile, SiteId, Workspace, WorkspaceCommand};
+
+/// ページの答えを待つ時間。重いページは、すぐには答えない
+const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn notify(app: &AppHandle, message: String) {
     let _ = app.emit(
@@ -392,6 +397,23 @@ pub fn set_autostart(app: AppHandle, on: bool) -> bool {
     autostart::is_on()
 }
 
+/// いま開いているページのファビコン。候補の `skip` 番目から探し、なければ `None`（知らせは UI が出す）
+#[tauri::command]
+pub async fn fetch_favicon(app: AppHandle, column: ColumnId, skip: u32) -> Option<Favicon> {
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            site_host::page_icons(&column, move |icons, user_agent| {
+                let _ = tx.send((icons, user_agent));
+            });
+        })
+        .ok()?;
+        let (icons, user_agent) = rx.recv_timeout(PAGE_ANSWER_TIMEOUT).ok()?;
+        favicon::fetch(icons, skip, &user_agent)
+    });
+    found.await.ok().flatten()
+}
+
 /// 保存先フォルダを選ぶ。選ばなかったら `None`
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Option<String> {
@@ -442,8 +464,8 @@ pub async fn pick_settings_file(app: AppHandle) -> Option<PickedSettings> {
     }
 }
 
-/// 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする
-const MAX_SETTINGS_FILE_BYTES: u64 = 1024 * 1024;
+/// 設定ファイルは、カラムのアイコンを入れても 1 MB ほど。違うファイルを選んでも、丸ごと読み込まないようにする
+const MAX_SETTINGS_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings, String> {
     let mut bytes = Vec::new();

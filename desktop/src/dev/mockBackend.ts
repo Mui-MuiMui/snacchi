@@ -130,6 +130,7 @@ export function createMockBackend(): Backend {
       case "set_notify": return { ...ws, columns: cols((c) => ({ ...c, notify: cmd.on }), cmd.id) };
       case "set_save_liked": return { ...ws, columns: cols((c) => ({ ...c, save_liked: cmd.on }), cmd.id) };
       case "set_start_page": return { ...ws, columns: cols(({ start_url: _, ...c }) => (cmd.url === null ? c : { ...c, start_url: cmd.url }), cmd.id) };
+      case "set_column_icon": return { ...ws, columns: cols(({ icon: _, ...c }) => (cmd.icon === null ? c : { ...c, icon: cmd.icon }), cmd.id) };
       case "move_column_to_set": return { ...ws, columns: cols((c) => ({ ...c, set: cmd.set }), cmd.id) };
       case "copy_column_to_set": return { ...ws, columns: [...ws.columns, ...ws.columns.filter((c) => c.id === cmd.id).map((c) => ({ ...c, id: `c${++seq}`, set: cmd.set }))] };
       case "add_set": {
@@ -241,6 +242,8 @@ export function createMockBackend(): Backend {
       const url = new URL(text.includes("://") ? text : `https://${text}`);
       return { type: "web", url: url.href, host: url.host };
     },
+    // 1 つ目は開けない画像。次の候補に進む
+    fetchFavicon: async (_, skip) => (skip > 1 ? null : { image: skip === 0 ? "data:image/png;base64,AAAA" : sampleThumb("#7aa7d9", "#dfe9f5"), index: skip }),
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     exportSettings: async () => emit("notice", { column: null, message: tr("書き出しました：", "Exported: ") + "C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
     pickSettingsFile: async () => ({ file: settingsFile as SettingsFile, opens: settingsFile.columns.length, closes: ws.columns.length, closes_hidden: 0 }),

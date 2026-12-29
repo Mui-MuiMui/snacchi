@@ -30,6 +30,8 @@ import androidx.webkit.ProfileStore
 import app.snacchi.media.PostAction
 import app.snacchi.media.Saver
 import app.snacchi.media.actionsFor
+import app.snacchi.media.iconFromImage
+import app.snacchi.media.iconFromSite
 import app.snacchi.site.Announcements
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.FailReason
@@ -67,8 +69,8 @@ import java.io.InputStream
 import java.time.LocalTime
 import java.util.concurrent.Executors
 
-/** 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする */
-private const val MAX_SETTINGS_FILE_BYTES = 1024 * 1024
+/** 設定ファイルは、カラムのアイコンを入れても 1 MB ほど。違うファイルを選んでも、丸ごと読み込まないようにする */
+private const val MAX_SETTINGS_FILE_BYTES = 8 * 1024 * 1024
 
 private fun InputStream.readAtMost(max: Int): ByteArray {
     val out = ByteArrayOutputStream()
@@ -133,6 +135,11 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     private val files = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val saver = Saver(app)
+    /** アイコンの取得と画像の処理。遅いサイトを待つ間も、ほかのカラムのアイコンを変えられるように、並べて動かす */
+    private val iconWork = Executors.newCachedThreadPool()
+    /** カラムごとの、アイコンを変える最後の操作の番号。時間のかかった前の操作が、あとから上書きしないように */
+    private val iconRequests = mutableMapOf<String, Int>()
+    private var iconRequest = 0
     private val hosts = mutableMapOf<String, ColumnHost>()
     val updater = Updater(app, ::anyDraft, saver::whenDone)
 
@@ -577,6 +584,45 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         }
     }
 
+    fun pickIcon(column: Column) = screen?.pickIcon(column.id)
+
+    fun setIconFromImage(columnId: String, image: Uri) =
+        makeColumnIcon(columnId, startIconRequest(columnId), { tr("この画像は、アイコンにできません", "This image can’t be used as an icon") }) { iconFromImage(app.contentResolver, image) }
+
+    /** いまのページのアイコンにする。押されたときだけ取りに行く */
+    fun setIconFromSite(column: Column) {
+        val host = host(column)
+        val userAgent = host.userAgent ?: return
+        val request = startIconRequest(column.id)
+        host.findIcons { urls ->
+            makeColumnIcon(column.id, request, { tr("ファビコンを取得できませんでした", "Couldn’t get the site’s favicon") }) { iconFromSite(urls, userAgent) }
+        }
+    }
+
+    fun resetIcon(column: Column) {
+        startIconRequest(column.id)
+        dispatch(Command.SetColumnIcon(column.id, null))
+    }
+
+    private fun startIconRequest(columnId: String): Int = (++iconRequest).also { iconRequests[columnId] = it }
+
+    private fun makeColumnIcon(columnId: String, request: Int, failure: () -> String, make: () -> String?) = iconWork.execute {
+        val icon = try {
+            make()
+        } catch (e: Exception) {
+            Log.w("snacchi", "column icon", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            Log.w("snacchi", "column icon", e)
+            null
+        }
+        main.post {
+            // 待っている間に閉じたカラムには、何もしない
+            if (iconRequests[columnId] != request || workspace.columns.none { it.id == columnId }) return@post
+            if (icon == null) message = failure() else dispatch(Command.SetColumnIcon(columnId, icon))
+        }
+    }
+
     fun closeFullscreen() {
         fullscreen?.second?.onCustomViewHidden()
         fullscreen = null
@@ -742,6 +788,8 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         workspace = next
         val ids = next.columns.map { it.id }.toSet()
         (hosts.keys - ids).forEach { hosts.remove(it)?.destroy() }
+        // 閉じたカラムの番号は、あとで足すカラムが使うことがある
+        iconRequests.keys.retainAll(ids)
         next.columns.forEach { hosts[it.id]?.update(it) }
         val shown = next.shown.map { it.id }
         if (currentId !in shown) currentId = lastShown[next.currentSet]?.takeIf { it in shown } ?: shown.firstOrNull()
