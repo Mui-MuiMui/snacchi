@@ -60,7 +60,7 @@ internal fun tagsIn(items: List<JsonElement>): List<LaterTag> {
 }
 
 /** タグの名前として使える形。空なら null */
-fun tagName(name: String): String? = oneLine(name, MAX_TAG)
+fun tagName(name: String): String? = oneLine(name, MAX_TAG)?.trimEnd()
 
 internal fun tagId(seed: String) = PREFIX + MessageDigest.getInstance("SHA-256").digest(seed.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 
@@ -95,11 +95,12 @@ fun ReadLater.createTag(name: String, now: Long): Pair<ReadLater, String?> {
     tags.find { it.name == clean }?.let { return this to it.id }
     val taken = items.mapNotNull(ReadLater::urlOf).toSet()
     val id = generateSequence(1) { it + 1 }.map { tagId(if (it == 1) clean else "$clean\n$it") }.first { it !in taken }
-    // 削除したタグを作り直すときは、削除より後にする
-    val floor = deleted.find { it.url == id }?.let { it.at + 1 } ?: 0
-    val item = JsonObject(mapOf("site" to JsonPrimitive(TAG_SITE), "url" to JsonPrimitive(id)))
-        .stamped("name", JsonPrimitive(clean), now, floor).stamped("used", JsonPrimitive(true), now, floor).dated()
-    return copy(items = items + item, deleted = deleted.filter { it.url != id }) to id
+    // 削除したタグを作り直すときは、削除より後にする。まだ削除を知らない端末の色が戻らないように、色なしにする
+    val floor = deleted.find { it.url == id }?.let { it.at + 1 }
+    var item = JsonObject(mapOf("site" to JsonPrimitive(TAG_SITE), "url" to JsonPrimitive(id)))
+        .stamped("name", JsonPrimitive(clean), now, floor ?: 0).stamped("used", JsonPrimitive(true), now, floor ?: 0)
+    if (floor != null) item = item.stamped("color", JsonNull, now, floor)
+    return copy(items = items + item.dated(), deleted = deleted.filter { it.url != id }) to id
 }
 
 /** 同じ名前のタグがほかにあれば null */

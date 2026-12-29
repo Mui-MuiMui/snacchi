@@ -68,6 +68,8 @@ class LaterTagsTest {
         assertEquals(list to id, list.create("イベント", 200))
         assertNull(list.createTag(" \n", 200).second)
         assertEquals("😀".repeat(30), list.create("😀".repeat(40), 100).first.tags.first { it.id != id }.name)
+        // 30 文字で切ったあとの空白は落とす
+        assertEquals("あ".repeat(29), tagName("あ".repeat(29) + " いい"))
         // 名前を変えたタグが残っていれば、次の番号にする
         val renamed = list.renameTag(id, "催し", 200)!!
         val (second, other) = renamed.create("イベント", 300)
@@ -114,6 +116,11 @@ class LaterTagsTest {
         // 削除の記録を持つ相手と合わせても、作り直したほうが残る
         val merged = attached.merge(removed.shared, removed.deleted)
         assertEquals(listOf("見本"), merged.tagged(1))
+        // 削除を知らない端末の色は戻らない。はじめて作るタグには色を書かない
+        val coloured = made.colorTag(id, "red", 500)
+        val remade = coloured.removeTag(id, 600, record = true).create("見本", 600).first
+        assertNull(remade.merge(coloured.shared, emptyList()).tags.single().color)
+        assertEquals(false, "color" in made.toJson())
     }
 
     @Test fun addingAPostAgainKeepsItsTagsAndName() {
