@@ -2,6 +2,7 @@
 //! 小さな画像は `read-later-thumbs/` に、1 件 1 ファイルで置く。設定の書き出しには入れない。Android 版の `ReadLater.kt` と同じ形で、`adapters/fixtures/read-later.json` で突き合わせる。
 
 mod list;
+mod tags;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -9,40 +10,40 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use tauri::http::Response;
 use tauri::{AppHandle, Manager};
-use ts_rs::TS;
 
-use crate::adapter_bridge::PostRef;
+use crate::adapter_bridge::{one_line, PostRef, Preview};
 use crate::lang::tr;
 use crate::state::set_aside;
 use crate::workspace::{self, SiteId};
 
 use list::{url_of, List};
 pub use list::{Gone, Shared};
+pub use tags::{LaterList, TagEdit, TagError};
 
-/// 一覧の 1 件
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct LaterPost {
+/// `read-later.json` の投稿のうち、この版で読む項目
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Saved {
     pub site: SiteId,
     pub url: String,
     /// アカウント名（ID）。分からないときと、くるっぷでは `None`
     pub account: Option<String>,
+    /// 投稿者の表示名。分からないときと、前の版で入れたものは `None`
+    pub name: Option<String>,
     /// 本文の書き出し。ない投稿と、前の版で入れたものは `None`
     pub text: Option<String>,
     /// 小さな画像のファイル名（`read-later-thumbs/` の中）
     pub thumb: Option<String>,
     /// 入れた時刻（UNIX 時間の秒）
-    #[ts(type = "number")]
     pub saved_at: u64,
 }
 
-impl LaterPost {
+impl Saved {
     /// 投稿の URL が分からなければ `None`
-    pub fn of(post: &PostRef, text: Option<&str>) -> Option<Self> {
+    pub fn of(post: &PostRef, preview: &Preview) -> Option<Self> {
         // Chiact で投稿者が分からないときは、サイトの名前が入っている
         let known = post.site != SiteId::Crepu
             && !post.account.is_empty()
@@ -51,7 +52,8 @@ impl LaterPost {
             site: post.site,
             url: post.url.as_ref()?.to_string(),
             account: known.then(|| post.account.clone()),
-            text: text.and_then(excerpt),
+            name: preview.name.clone(),
+            text: preview.text.as_deref().and_then(|t| one_line(t, MAX_TEXT)),
             thumb: None,
             saved_at: now(),
         })
@@ -65,14 +67,8 @@ pub fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// 一覧に出すのは 2 行まで。改行と続く空白は 1 つの空白にする
+/// 一覧に出すのは 2 行まで
 const MAX_TEXT: usize = 200;
-
-fn excerpt(text: &str) -> Option<String> {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let short: String = line.chars().take(MAX_TEXT).collect();
-    (!short.is_empty()).then_some(short)
-}
 
 pub struct ReadLater {
     path: PathBuf,
@@ -109,16 +105,17 @@ impl ReadLater {
         lock(&self.notice).take()
     }
 
-    pub fn posts(&self) -> Vec<LaterPost> {
-        posts_in(&lock(&self.list).posts)
+    /// 枠の UI に渡す形
+    pub fn view(&self) -> LaterList {
+        lock(&self.list).view()
     }
 
-    pub fn add(&self, post: LaterPost) -> std::io::Result<Vec<LaterPost>> {
+    pub fn add(&self, post: Saved) -> std::io::Result<LaterList> {
         self.change(|list| list.add(json!(post)))
     }
 
     /// 画像を置く。取っている間に一覧から削除されていれば、何もせず `None`
-    pub fn set_thumb(&self, url: &str, jpeg: &[u8]) -> std::io::Result<Option<Vec<LaterPost>>> {
+    pub fn set_thumb(&self, url: &str, jpeg: &[u8]) -> std::io::Result<Option<LaterList>> {
         let mut list = lock(&self.list);
         let Some(at) = list.posts.iter().position(|p| url_of(p) == Some(url)) else {
             return Ok(None);
@@ -130,7 +127,23 @@ impl ReadLater {
         next.posts[at]["thumb"] = json!(name);
         self.save(&next)?;
         *list = next;
-        Ok(Some(posts_in(&list.posts)))
+        Ok(Some(list.view()))
+    }
+
+    /// タグを変える。`waiting` は、タグの削除を伝える端末の ID
+    pub fn edit_tags(
+        &self,
+        edit: &TagEdit,
+        waiting: BTreeSet<String>,
+    ) -> Result<LaterList, TagError> {
+        let mut list = lock(&self.list);
+        let mut next = list.clone();
+        next.edit_tags(edit, now(), waiting)?;
+        if next != *list {
+            self.save(&next)?;
+            *list = next;
+        }
+        Ok(list.view())
     }
 
     /// 画像の中身。`name` は `LaterPost::thumb`
@@ -141,10 +154,10 @@ impl ReadLater {
     }
 
     /// `waiting` は、削除を伝える端末の ID
-    pub fn remove(&self, url: &str, waiting: BTreeSet<String>) -> std::io::Result<Vec<LaterPost>> {
-        let posts = self.change(|list| list.remove(url, now(), waiting))?;
+    pub fn remove(&self, url: &str, waiting: BTreeSet<String>) -> std::io::Result<LaterList> {
+        let view = self.change(|list| list.remove(url, now(), waiting))?;
         self.remove_thumb(url)?;
-        Ok(posts)
+        Ok(view)
     }
 
     fn remove_thumb(&self, url: &str) -> std::io::Result<()> {
@@ -184,7 +197,7 @@ impl ReadLater {
         Ok(Merged {
             want: want.collect(),
             reply: list.shared(from),
-            posts: posts_in(&list.posts),
+            view: list.view(),
         })
     }
 
@@ -208,7 +221,7 @@ impl ReadLater {
     }
 
     /// 書けたときだけ変える。変えたあとの一覧を返す
-    fn change(&self, edit: impl FnOnce(&mut List)) -> std::io::Result<Vec<LaterPost>> {
+    fn change(&self, edit: impl FnOnce(&mut List)) -> std::io::Result<LaterList> {
         let mut list = lock(&self.list);
         let mut next = list.clone();
         edit(&mut next);
@@ -216,7 +229,7 @@ impl ReadLater {
             self.save(&next)?;
             *list = next;
         }
-        Ok(posts_in(&list.posts))
+        Ok(list.view())
     }
 
     fn save(&self, list: &List) -> std::io::Result<()> {
@@ -226,7 +239,7 @@ impl ReadLater {
 
 /// ほかの端末の一覧と合わせた結果
 pub struct Merged {
-    pub posts: Vec<LaterPost>,
+    pub view: LaterList,
     /// 相手に返す一覧
     pub reply: Shared,
     /// 相手から画像をもらう投稿の URL
@@ -265,18 +278,11 @@ fn read(path: &Path) -> std::io::Result<List> {
     }
 }
 
-/// この版で読めるものだけ
-fn posts_in(items: &[Value]) -> Vec<LaterPost> {
-    items
-        .iter()
-        .filter_map(|i| LaterPost::deserialize(i).ok())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::adapter_bridge::{parse_resolve, Resolved};
+    use serde_json::Value;
 
     const SAMPLE: &str = include_str!("../../../adapters/fixtures/read-later.json");
 
@@ -294,15 +300,16 @@ mod tests {
         dir
     }
 
-    fn urls(posts: &[LaterPost]) -> Vec<&str> {
-        posts.iter().map(|p| p.url.as_str()).collect()
+    fn urls(list: &LaterList) -> Vec<&str> {
+        list.posts.iter().map(|p| p.url.as_str()).collect()
     }
 
-    fn post(n: u32) -> LaterPost {
-        LaterPost {
+    fn post(n: u32) -> Saved {
+        Saved {
             site: SiteId::X,
             url: format!("https://x.com/sample/status/{n}"),
             account: Some("sample".into()),
+            name: None,
             text: None,
             thumb: None,
             saved_at: 0,
@@ -316,10 +323,10 @@ mod tests {
         for n in [1, 2, 1] {
             list.add(post(n)).unwrap();
         }
-        let saved = ReadLater::load(&dir).posts();
-        assert_eq!(saved, [post(1), post(2)]);
+        let saved = ReadLater::load(&dir).view();
+        assert_eq!(urls(&saved), [post(1).url, post(2).url]);
         list.remove(&post(1).url, BTreeSet::new()).unwrap();
-        assert_eq!(ReadLater::load(&dir).posts(), [post(2)]);
+        assert_eq!(urls(&ReadLater::load(&dir).view()), [post(2).url]);
     }
 
     #[test]
@@ -327,13 +334,19 @@ mod tests {
         let dir = root("newer", Some(SAMPLE));
         let list = ReadLater::load(&dir);
         assert_eq!(
-            urls(&list.posts()),
+            urls(&list.view()),
             [
                 "https://x.com/sample/status/100",
                 "https://crepu.net/post/100"
             ]
         );
-        let texts: Vec<_> = list.posts().into_iter().map(|p| p.text).collect();
+        let view = list.view();
+        assert!(view.tags.is_empty() && !view.manual);
+        assert!(view
+            .posts
+            .iter()
+            .all(|p| p.name.is_none() && p.tags.is_empty()));
+        let texts: Vec<_> = view.posts.into_iter().map(|p| p.text).collect();
         assert_eq!(texts, [Some("本文の書き出し".into()), None]);
         list.remove("https://x.com/sample/status/100", BTreeSet::new())
             .unwrap();
@@ -354,10 +367,13 @@ mod tests {
         assert_eq!(list.set_thumb(&url, b"late").unwrap(), None);
         list.add(post(1)).unwrap();
         let shown = list.set_thumb(&url, b"jpeg").unwrap().unwrap();
-        let name = shown[0].thumb.clone().unwrap();
+        let name = shown.posts[0].thumb.clone().unwrap();
         assert_eq!(list.thumb(&name).unwrap(), b"jpeg");
         // もう一度入れて、今度は画像を取れなくても、前の画像が残る
-        assert_eq!(list.add(post(1)).unwrap()[0].thumb, Some(name.clone()));
+        assert_eq!(
+            list.add(post(1)).unwrap().posts[0].thumb,
+            Some(name.clone())
+        );
         assert_eq!(list.thumb("../read-later.json"), None);
         list.remove(&url, BTreeSet::new()).unwrap();
         assert_eq!(list.thumb(&name), None);
@@ -365,10 +381,24 @@ mod tests {
     }
 
     #[test]
-    fn the_text_is_one_short_line() {
-        assert_eq!(excerpt(" 一行目\n\n二行目 "), Some("一行目 二行目".into()));
-        assert_eq!(excerpt(&"あ".repeat(300)).unwrap().chars().count(), 200);
-        assert_eq!(excerpt(" \n"), None);
+    fn the_text_and_name_of_a_post_are_stored() {
+        let resolved = parse_resolve(
+            SiteId::Crepu,
+            include_str!("../../../adapters/fixtures/resolve/crepu-post.json"),
+        );
+        let Ok(Resolved::Found { post, .. }) = resolved else {
+            panic!("投稿がある");
+        };
+        let preview = Preview {
+            text: Some(format!(" 一行目\n\n{}", "あ".repeat(300))),
+            name: Some("見本サークル".into()),
+            thumb: None,
+        };
+        let saved = Saved::of(&post, &preview).unwrap();
+        assert_eq!(saved.name.as_deref(), Some("見本サークル"));
+        let text = saved.text.unwrap();
+        assert!(text.starts_with("一行目 あ"));
+        assert_eq!(text.chars().count(), 200);
     }
 
     #[test]
@@ -384,7 +414,7 @@ mod tests {
     #[test]
     fn crepu_keeps_no_account() {
         let of = |site, json| match parse_resolve(site, json).unwrap() {
-            Resolved::Found { post, .. } => LaterPost::of(&post, None),
+            Resolved::Found { post, .. } => Saved::of(&post, &Preview::default()),
             r => panic!("{r:?}"),
         };
         let x = of(

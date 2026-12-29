@@ -14,7 +14,7 @@ use tokio::time::{sleep, timeout};
 use super::wire::GREETING;
 use super::{computer_name, Sync};
 use crate::ipc::event;
-use crate::read_later::{now, LaterPost, ReadLater, Shared};
+use crate::read_later::{now, LaterList, ReadLater, Shared};
 
 /// これより時計がずれていると、追加と削除のどちらが新しいか決められない
 const MAX_CLOCK_GAP_SECS: u64 = 5 * 60;
@@ -58,7 +58,7 @@ struct Done {
 
 /// 同期の途中で、枠の UI に知らせること
 enum Told {
-    Posts(Vec<LaterPost>),
+    List(LaterList),
     Devices,
 }
 
@@ -100,8 +100,8 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
             let app = app.clone();
             spawn(async move {
                 let tell = |told| match told {
-                    Told::Posts(posts) => {
-                        let _ = app.emit(event::READ_LATER, posts);
+                    Told::List(view) => {
+                        let _ = app.emit(event::READ_LATER, view);
                     }
                     Told::Devices => super::emit(&app),
                 };
@@ -142,7 +142,7 @@ async fn session(
     let mut others = sync.devices();
     others.remove(&id);
     let merged = list.merge(&id, &others, &request.list)?;
-    tell(Told::Posts(merged.posts));
+    tell(Told::List(merged.view));
     let sent = merged.reply.deleted.clone();
     let reply = Reply::Merged {
         name: computer_name(),
@@ -166,8 +166,8 @@ async fn session(
             shown = list.set_thumb(url, &jpeg)?.or(shown);
         }
     }
-    if let Some(posts) = shown {
-        tell(Told::Posts(posts));
+    if let Some(view) = shown {
+        tell(Told::List(view));
     }
     for url in &done.want {
         let jpeg = list.thumb_of(url).unwrap_or_default();
@@ -187,7 +187,7 @@ mod tests {
     use super::super::wire::{phone, Channel, Key};
     use super::super::Pending;
     use super::*;
-    use crate::read_later::Gone;
+    use crate::read_later::{Gone, TagEdit};
 
     const KEY: Key = [7; 32];
     const URL: &str = "https://x.com/a/status/1";
@@ -256,7 +256,7 @@ mod tests {
         let (mine, theirs) = tokio::io::duplex(1 << 20);
         let changed = Cell::new(false);
         let tell = |told| {
-            if matches!(told, Told::Posts(_)) {
+            if matches!(told, Told::List(_)) {
                 changed.set(true);
             }
         };
@@ -313,6 +313,40 @@ mod tests {
     }
 
     #[test]
+    fn tags_cross_in_both_directions() {
+        let (sync, posts, _) = pc("tags");
+        posts
+            .merge(
+                "d1",
+                &Default::default(),
+                &list(vec![post(URL, 100, None)], &[]),
+            )
+            .unwrap();
+        let create = TagEdit::Create {
+            name: "PC のタグ".into(),
+            post: Some(URL.into()),
+        };
+        posts.edit_tags(&create, Default::default()).unwrap();
+        let mut tagged = post(URL, 100, None);
+        tagged["edits"] = json!({ "tag:01": { "v": true, "at": 150 } });
+        let tag = json!({ "site": "tag", "url": "tag:01", "saved_at": 150,
+            "edits": { "name": { "v": "スマホのタグ", "at": 150 }, "used": { "v": true, "at": 150 } } });
+        let theirs = list(vec![tagged, tag], &[]);
+        run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            let Reply::Merged { list, .. } = ask(&mut end, &mut c, now(), theirs).await else {
+                panic!("時計は合っている");
+            };
+            let back = list.posts.iter().find(|p| p["url"] == URL).unwrap();
+            assert_eq!(back["edits"].as_object().unwrap().len(), 2);
+            assert_eq!(list.posts.iter().filter(|p| p["site"] == "tag").count(), 2);
+        });
+        let view = posts.view();
+        assert_eq!(view.tags.len(), 2);
+        assert_eq!(view.posts[0].tags.len(), 2);
+    }
+
+    #[test]
     fn a_stranger_and_a_wrong_clock_change_nothing() {
         let (sync, posts, _) = pc("refuse");
         run(&sync, &posts, |mut end| async move {
@@ -326,7 +360,7 @@ mod tests {
             assert!(matches!(reply, Reply::ClockGap { .. }));
         });
         assert!(!changed);
-        assert!(posts.posts().is_empty());
+        assert!(posts.view().posts.is_empty());
         assert!(sync.state().devices.is_empty());
         assert!(sync.state().qr.is_some());
     }

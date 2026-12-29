@@ -21,7 +21,7 @@ use crate::lang::{self, tr, Lang};
 use crate::launch;
 use crate::media;
 use crate::post_link;
-use crate::read_later::{LaterPost, ReadLater};
+use crate::read_later::{LaterList, ReadLater, TagEdit, TagError};
 use crate::site_host;
 use crate::state::AppState;
 use crate::sync::{self, Sync};
@@ -273,11 +273,11 @@ pub fn search(columns: Vec<ColumnId>, query: String) {
 
 /// 起動時に「あとで見る」の一覧を取る。変わったら `read_later` が届く
 #[tauri::command]
-pub fn get_read_later(app: AppHandle, list: State<ReadLater>) -> Vec<LaterPost> {
+pub fn get_read_later(app: AppHandle, list: State<ReadLater>) -> LaterList {
     if let Some(message) = list.take_notice() {
         notify(&app, message);
     }
-    list.posts()
+    list.view()
 }
 
 /// 一覧の投稿を、そのサイトのカラムで開く。流れは `open_copied_url` と同じ
@@ -296,14 +296,35 @@ pub fn open_read_later(app: AppHandle, url: String) -> CopiedUrl {
 #[tauri::command]
 pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, sync: State<Sync>, url: String) {
     match list.remove(&url, sync.devices()) {
-        Ok(posts) => {
-            let _ = app.emit(event::READ_LATER, posts);
+        Ok(view) => {
+            let _ = app.emit(event::READ_LATER, view);
         }
         Err(e) => notify(
             &app,
             tr!("削除できませんでした：{e}", "Couldn’t remove it: {e}"),
         ),
     }
+}
+
+/// 「あとで見る」のタグを変える。変わったら `read_later` が届く
+#[tauri::command]
+pub fn edit_later_tags(app: AppHandle, list: State<ReadLater>, sync: State<Sync>, edit: TagEdit) {
+    let message = match list.edit_tags(&edit, sync.devices()) {
+        Ok(view) => {
+            let _ = app.emit(event::READ_LATER, view);
+            return;
+        }
+        Err(TagError::Duplicate) => tr(
+            "同じ名前のタグがあります",
+            "A tag with this name already exists",
+        )
+        .into(),
+        Err(TagError::Io(e)) => tr!(
+            "タグを変えられませんでした：{e}",
+            "Couldn’t change the tag: {e}"
+        ),
+    };
+    notify(&app, message);
 }
 
 /// 「あとで見る」の同期。変わったら `sync` が届く
