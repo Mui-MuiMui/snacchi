@@ -276,6 +276,40 @@ pub fn parse_status(json: &str) -> PageStatus {
     }
 }
 
+/// ページが指定しているアイコンの URL をもらうスクリプト
+pub const ICONS_SCRIPT: &str = "(() => { try { return window.__snacchi?.icons() ?? []; } \
+    catch (e) { return []; } })()";
+
+const MAX_ICONS: usize = 5;
+/// ページに書き込まれた画像の長さの上限
+const MAX_INLINE_ICON: usize = 200_000;
+
+/// ファビコンの候補
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageIcon {
+    Remote(Url),
+    /// `data:image/…`
+    Inline(String),
+}
+
+/// `ICONS_SCRIPT` の結果。検査に通らないものは捨てる。画像は CDN にあることが多いので、ホストは限らない
+pub fn parse_icons(json: &str) -> Vec<PageIcon> {
+    let icons: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    icons
+        .iter()
+        .take(MAX_ICONS)
+        .filter_map(|v| v.as_str().filter(|s| s.len() <= MAX_INLINE_ICON))
+        .filter_map(|s| {
+            if s.starts_with("data:image/") {
+                return Some(PageIcon::Inline(s.to_string()));
+            }
+            let url = Url::parse(s).ok()?;
+            let plain = url.username().is_empty() && url.password().is_none();
+            (url.scheme() == "https" && plain).then_some(PageIcon::Remote(url))
+        })
+        .collect()
+}
+
 /// いいねした投稿を受け取るスクリプト。呼んでいる間だけ、アダプタがいいねを見張る
 pub const TAKE_LIKED_SCRIPT: &str = "(() => { try { const a = window.__snacchi; \
     return JSON.stringify(a && a.protocol === 1 && a.takeLiked ? a.takeLiked() : []); } \
@@ -411,6 +445,28 @@ mod tests {
             },
             "hit": 1
         })
+    }
+
+    #[test]
+    fn only_https_and_inline_images_are_icon_candidates() {
+        let icons = json!([
+            "https://cdn.example/i.png",
+            "http://site.example/i.png",
+            "https://user:pass@site.example/i.png",
+            7,
+            "data:image/svg+xml,%3Csvg/%3E",
+            "https://site.example/sixth.png"
+        ]);
+        let url = Url::parse("https://cdn.example/i.png").unwrap();
+        assert_eq!(
+            parse_icons(&icons.to_string()),
+            [
+                PageIcon::Remote(url),
+                PageIcon::Inline("data:image/svg+xml,%3Csvg/%3E".into())
+            ]
+        );
+        assert!(parse_icons(&json!(["data:text/html,x"]).to_string()).is_empty());
+        assert!(parse_icons("null").is_empty());
     }
 
     fn parse(v: &Value) -> Result<Resolved, BridgeError> {

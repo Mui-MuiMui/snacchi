@@ -5,6 +5,7 @@
 
 use std::io::Read;
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
@@ -13,6 +14,7 @@ use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 
 use crate::autostart;
+use crate::favicon;
 use crate::ipc::{
     event, ColumnRect, CopiedUrl, Cutout, LayoutReport, NavigateAction, Notice, PickedSettings,
     Rect, SyncState, UpdateState,
@@ -29,6 +31,9 @@ use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
 use crate::workspace::{self, Change, ColumnId, SettingsFile, SiteId, Workspace, WorkspaceCommand};
+
+/// ページの答えを待つ時間。重いページは、すぐには答えない
+const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn notify(app: &AppHandle, message: String) {
     let _ = app.emit(
@@ -390,6 +395,41 @@ pub fn set_autostart(app: AppHandle, on: bool) -> bool {
         );
     }
     autostart::is_on()
+}
+
+/// いま開いているページのファビコンを、元の大きさのまま data URL で返す。取れなければ、知らせを出して `None`
+#[tauri::command]
+pub async fn fetch_favicon(app: AppHandle, column: ColumnId) -> Option<String> {
+    let (host, id) = (app.clone(), column.clone());
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        let (tx, rx) = std::sync::mpsc::channel();
+        host.run_on_main_thread(move || {
+            site_host::page_icons(&id, move |icons, user_agent| {
+                let _ = tx.send((icons, user_agent));
+            });
+        })
+        .ok()?;
+        let (icons, user_agent) = rx.recv_timeout(PAGE_ANSWER_TIMEOUT).ok()?;
+        favicon::fetch(icons, &user_agent)
+    })
+    .await
+    .ok()
+    .flatten();
+    if found.is_none() {
+        let message = tr(
+            "ファビコンを取得できませんでした",
+            "Couldn’t get the site’s favicon",
+        );
+        let _ = app.emit(
+            event::NOTICE,
+            Notice {
+                column: Some(column),
+                message: message.into(),
+                failed: true,
+            },
+        );
+    }
+    found
 }
 
 /// 保存先フォルダを選ぶ。選ばなかったら `None`

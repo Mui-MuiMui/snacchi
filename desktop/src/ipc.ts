@@ -74,6 +74,8 @@ export interface Backend {
   removeSyncDevice(id: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
   parseWebAddress(text: string): Promise<WebAddress>;
+  /** いま開いているページのファビコン。元の大きさの data URL。取れなければ null（`notice` が届く） */
+  fetchFavicon(column: ColumnId): Promise<string | null>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
   /** カラムと設定を、選んだ場所に書き出す。結果は `notice` で届く */
@@ -121,6 +123,7 @@ async function tauriBackend(): Promise<Backend> {
     showSyncQr: (show) => invoke("show_sync_qr", { show }),
     removeSyncDevice: (id) => invoke("remove_sync_device", { id }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
+    fetchFavicon: (column) => invoke<string | null>("fetch_favicon", { column }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),
     pickSettingsFile: () => invoke<PickedSettings | null>("pick_settings_file"),

@@ -8,7 +8,7 @@ import { columnCount, columnPage, freeName } from "../columnView";
 import { plural, tr } from "../lang";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { IconClose, IconCopy, IconDown, IconUp } from "./Icons";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark } from "./SiteMark";
 
 type Props = { workspace: Workspace; statuses: Record<string, ColumnStatus>; onApply: (cmd: WorkspaceCommand) => void; onAddTo: (set: string) => void };
 
@@ -109,7 +109,7 @@ function SetColumns({ workspace, statuses, set, onApply, onAdd, onRename, onDele
           return (
             <li key={c.id}>
               <span className="setting-column-name">
-                <SiteMark site={c.site} home={c.home} size={18} />
+                <ColumnMark column={c} size={18} />
                 <span className="column-choice-text"><span>{name}</span><small>{columnPage(c, statuses)}</small></span>
               </span>
               <ColumnIdButton id={c.id} name={name} />

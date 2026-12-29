@@ -1,3 +1,4 @@
+import type { Column } from "../bindings/Column";
 import type { SiteId } from "../bindings/SiteId";
 import { SITE_MONO } from "../theme";
 
@@ -14,4 +15,10 @@ export function SiteMark({ site, home, size }: { site: SiteId; home?: string; si
       {mono(site, home)}
     </span>
   );
+}
+
+/** カラムのアイコン。利用者が選んだ画像があればそれを、なければサイトのマークを出す */
+export function ColumnMark({ column, size }: { column: Column; size: number }) {
+  if (column.icon) return <img className="column-icon" src={column.icon} alt="" width={size} height={size} draggable={false} />;
+  return <SiteMark site={column.site} home={column.home} size={size} />;
 }

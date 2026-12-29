@@ -69,6 +69,7 @@ pub use keys::TRACK_COMPOSING_SCRIPT;
 use layout::{Placement, PxCutout, PxRect};
 pub(crate) use notify::site_name;
 pub(crate) use page_fetch::{run_in_page, PageFetchError, PageJob};
+pub use polling::page_icons;
 
 /// 休止と破棄の時計を進める間隔、保存していない URL を書き出す間隔
 const TICK: Duration = Duration::from_secs(5);
