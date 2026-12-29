@@ -4,13 +4,14 @@ import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
 import type { Lang } from "./bindings/Lang";
-import type { LaterPost } from "./bindings/LaterPost";
+import type { LaterList } from "./bindings/LaterList";
 import type { LayoutReport } from "./bindings/LayoutReport";
 import type { NavigateAction } from "./bindings/NavigateAction";
 import type { Notice } from "./bindings/Notice";
 import type { PickedSettings } from "./bindings/PickedSettings";
 import type { Shortcut } from "./bindings/Shortcut";
 import type { SyncState } from "./bindings/SyncState";
+import type { TagEdit } from "./bindings/TagEdit";
 import type { UpdateState } from "./bindings/UpdateState";
 import type { WebAddress } from "./bindings/WebAddress";
 import type { Workspace } from "./bindings/Workspace";
@@ -22,7 +23,7 @@ export type ShellEvents = {
   column_status: ColumnStatus;
   notice: Notice;
   /** 変わったあとの「あとで見る」の一覧 */
-  read_later: LaterPost[];
+  read_later: LaterList;
   /** `snacchi.exe <URL>` で URL を渡された。`takeLaunchUrl` で取りに行く */
   launch_url: null;
   focus_column: ColumnId;
@@ -61,11 +62,13 @@ export interface Backend {
   openUrl(column: ColumnId, url: string): Promise<void>;
   /** 選んだカラムで、それぞれのサイトの検索のページを開く。書きかけの文があるカラムは、`confirm_open` が届く */
   search(columns: ColumnId[], query: string): Promise<void>;
-  /** 「あとで見る」の一覧。新しい順 */
-  getReadLater(): Promise<LaterPost[]>;
+  /** 「あとで見る」の一覧とタグ */
+  getReadLater(): Promise<LaterList>;
   /** 一覧の投稿を、そのサイトのカラムで開く */
   openReadLater(url: string): Promise<CopiedUrl>;
   removeReadLater(url: string): Promise<void>;
+  /** 「あとで見る」のタグを変える。変わったら `read_later` が届く */
+  editLaterTags(edit: TagEdit): Promise<void>;
   /** 「あとで見る」の同期。変わったら `sync` が届く */
   getSync(): Promise<SyncState>;
   setSync(on: boolean): Promise<void>;
@@ -113,9 +116,10 @@ async function tauriBackend(): Promise<Backend> {
     takeLaunchUrl: () => invoke<CopiedUrl | null>("take_launch_url"),
     openUrl: (column, url) => invoke("open_url", { column, url }),
     search: (columns, query) => invoke("search", { columns, query }),
-    getReadLater: () => invoke<LaterPost[]>("get_read_later"),
+    getReadLater: () => invoke<LaterList>("get_read_later"),
     openReadLater: (url) => invoke<CopiedUrl>("open_read_later", { url }),
     removeReadLater: (url) => invoke("remove_read_later", { url }),
+    editLaterTags: (edit) => invoke("edit_later_tags", { edit }),
     getSync: () => invoke<SyncState>("get_sync"),
     setSync: (on) => invoke("set_sync", { on }),
     showSyncQr: (show) => invoke("show_sync_qr", { show }),

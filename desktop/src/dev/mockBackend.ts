@@ -3,7 +3,6 @@ import "./mock.css";
 import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
-import type { LaterPost } from "../bindings/LaterPost";
 import type { SyncState } from "../bindings/SyncState";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
@@ -12,6 +11,7 @@ import settingsFile from "../../../adapters/fixtures/settings-file/windows.json"
 import type { SettingsFile } from "../bindings/SettingsFile";
 import type { Backend, ShellEvents } from "../ipc";
 import { tr } from "../lang";
+import { mockReadLater } from "./mockReadLater";
 
 type Handler = (p: never) => void;
 
@@ -157,15 +157,7 @@ export function createMockBackend(): Backend {
     }
   }
 
-  let later: LaterPost[] = [
-    { site: "x", url: "https://x.com/sample/status/100", account: "sample", text: tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました。入場は 10 時からで、午前中は整理券を配ります", "Next month’s event: here are the venue map and the schedule for the day. Doors open at 10, and you’ll need a numbered ticket in the morning"), thumb: sampleThumb("#7aa7d9", "#dfe9f5"), saved_at: 1798340000 },
-    { site: "bluesky", url: "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", account: "sample.example.com", text: tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), thumb: null, saved_at: 1798250000 },
-    { site: "pommu", url: "https://ch.dlsite.com/pommu/posts/abc", account: "sample_art", text: null, thumb: sampleThumb("#d99a7a", "#f7e6dc"), saved_at: 1798160000 },
-    { site: "crepu", url: "https://crepu.net/post/100", account: null, text: tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), thumb: null, saved_at: 1798000000 },
-  ];
-  // 多く入れたときの見本（?later=1000）
-  const extra = Number(params.get("later") ?? 0);
-  for (let i = 0; i < extra; i++) later.push({ ...later[i % 4]!, url: `${later[i % 4]!.url}${i}`, saved_at: 1797900000 - i * 3600 });
+  const later = mockReadLater(params, sampleThumb, (list) => emit("read_later", list));
 
   // `?sync=on`、`?sync=error`
   const syncParam = params.get("sync");
@@ -220,16 +212,14 @@ export function createMockBackend(): Backend {
     openUrl: async (column, url) => emit("confirm_open", { column, action: { type: "open", url } }),
     // `?drafts` で、どのカラムにも書きかけの文があるところを見せる
     search: async (columns, query) => { if (params.has("drafts")) columns.forEach((column) => emit("confirm_open", { column, action: { type: "search", query } })); },
-    getReadLater: async () => later,
+    getReadLater: async () => later.list(),
     openReadLater: async (url) => {
       const mine = ws.columns.find((c) => url.includes(new URL(c.url).hostname));
       if (mine) emit("focus_column", mine.id);
       return { type: mine ? "opening" : "none" };
     },
-    removeReadLater: async (url) => {
-      later = later.filter((p) => p.url !== url);
-      emit("read_later", later);
-    },
+    removeReadLater: async (url) => later.remove(url),
+    editLaterTags: async (edit) => later.edit(edit),
     getSync: async () => sync,
     setSync: async (on) => setSync({ on, qr: null }),
     showSyncQr: async (show) => setSync({ qr: show ? SAMPLE_QR : null }),

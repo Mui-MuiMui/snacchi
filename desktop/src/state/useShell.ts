@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
-import type { LaterPost } from "../bindings/LaterPost";
+import type { LaterList } from "../bindings/LaterList";
 import type { Notice } from "../bindings/Notice";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
@@ -24,7 +24,7 @@ export type Shell = {
   progress: Record<ColumnId, DownloadProgress>;
   update: UpdateState;
   /** 「あとで見る」の一覧。新しい順 */
-  readLater: LaterPost[];
+  readLater: LaterList;
   apply: (cmd: WorkspaceCommand) => Promise<void>;
   /** 次の `workspace_changed` のうち条件に合うものを待つ（新しいプロファイルの ID を知るのに使う） */
   nextWorkspace: (pred: (w: Workspace) => boolean) => Promise<Workspace>;
@@ -38,7 +38,7 @@ export function useShell(): Shell {
   const [globalNotice, setGlobalNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<Shell["progress"]>({});
   const [update, setUpdate] = useState<UpdateState>({ type: "none" });
-  const [readLater, setReadLater] = useState<LaterPost[]>([]);
+  const [readLater, setReadLater] = useState<LaterList>({ posts: [], tags: [], manual: false });
   const waiters = useRef<Array<{ pred: (w: Workspace) => boolean; resolve: (w: Workspace) => void }>>([]);
   const timers = useRef<Record<string, number>>({});
 
@@ -90,8 +90,8 @@ export function useShell(): Shell {
       else unlisten.push(...subs);
       const w = await b.getWorkspace();
       if (!disposed) onWorkspace(w);
-      const posts = await b.getReadLater();
-      if (!disposed) setReadLater(posts);
+      const saved = await b.getReadLater();
+      if (!disposed) setReadLater(saved);
       const u = await b.getUpdate();
       if (!disposed) setUpdate(u);
     })();
