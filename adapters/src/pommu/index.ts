@@ -11,7 +11,7 @@ import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { hookNetwork } from "./hooks";
 import { likeRule } from "./likes";
-import { HOST, resolveAt, textAt, thumbAt } from "./resolve";
+import { HOST, nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 import { Timeline } from "./timeline";
 
@@ -56,6 +56,7 @@ export function install(win: Window & typeof globalThis): void {
       return resolveAt(win.document, store, x, y);
     },
     textAt: (x, y) => textAt(win.document, x, y),
+    nameAt: (x, y) => nameAt(win.document, x, y),
     thumbAt: (x, y) => thumbAt(win.document, x, y),
     newItems: () => {
       readNuxt();

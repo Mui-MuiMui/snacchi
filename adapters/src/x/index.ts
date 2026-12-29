@@ -14,7 +14,7 @@ import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { likeRule } from "./likes";
 import { refresh } from "./new-items";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "x";
@@ -45,6 +45,7 @@ export function install(win: Window & typeof globalThis): void {
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     textAt: (x, y) => textAt(win.document, store, x, y),
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, store, x, y),
     newItems: () => bell.count(),
     refresh: () => refresh(win.document, opened(), lists.shown() !== null),

@@ -33,6 +33,7 @@ await Promise.all([
   run("pnpm --filter @snacchi/adapters test"),
   run("pnpm --filter @snacchi/adapters typecheck"),
   run("pnpm --filter @snacchi/desktop build"),
+  run("pnpm --filter @snacchi/desktop test"),
   run("cargo fmt --check", rust),
 ]);
 if (!failed) {

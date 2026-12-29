@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { layout } from "../common/layout-stub";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 
 // 投稿のページの構造をまねた合成データ
 const A = "00000000-0000-4000-8000-00000000000a";
@@ -131,4 +131,13 @@ describe("install", () => {
     expect(api.hasDraft()).toBe(true);
     expect(api.refresh()).toBe("busy");
   });
+});
+
+it("表示名は、投稿者へのリンクのうち、ID だけではない文字", () => {
+  const link = (inner: string) => `<a href="/@alice">${inner}</a>`;
+  document.body.innerHTML = `<main>${post(A, "alice")}${post(B, "bob")}</main>`;
+  at("text-alice");
+  expect(nameAt(document, 0, 0)).toBe("名前");
+  document.getElementById("name-alice")!.parentElement!.outerHTML = link("@alice") + link("ありす <span>@alice</span>");
+  expect(nameAt(document, 0, 0)).toBe("ありす");
 });

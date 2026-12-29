@@ -12,7 +12,7 @@ import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
 import { likeRule } from "./likes";
-import { HOST, resolveAt, textAt, thumbAt } from "./resolve";
+import { HOST, nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "bluesky";
@@ -39,6 +39,7 @@ export function install(win: Window & typeof globalThis): void {
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     textAt: (x, y) => textAt(win.document, store, x, y),
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, store, x, y),
     newItems: () => bell.count(),
     refresh: () => refreshPage(win.document, opened()),

@@ -7,7 +7,7 @@ import type { ResolveResult } from "../protocol";
 import { hookNetwork } from "./hooks";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore, reviveNuxtData } from "./store";
 import { Timeline } from "./timeline";
 
@@ -239,4 +239,11 @@ describe("いいね", () => {
     target!.innerHTML = `<svg data-testid="like-icon-active"></svg>`;
     expect(rule.isLiked(target!)).toBe(true);
   });
+});
+
+it("表示名は、リンクの中の番号を除いたもの。引用された投稿の名前は使わない", () => {
+  const link = (name: string, id: number) => `<a data-testid="post-username-link" href="/pommu/profile/${id}"><p><span>${name}<span>ID:${id}</span></span></p></a>`;
+  document.body.innerHTML = `<div data-testid="post-timeline-item"><div data-testid="post-quote-item">${link("引用の人", 2)}</div>${link("さんぷる＠東A01", 1)}<p id="t">t</p></div>`;
+  at(q("#t"));
+  expect(nameAt(document, 1, 1)).toBe("さんぷる＠東A01");
 });

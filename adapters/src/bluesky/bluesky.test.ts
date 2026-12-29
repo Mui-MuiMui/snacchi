@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 // Bluesky の応答と画面の構造をまねた合成データ
@@ -230,4 +230,16 @@ describe("いいね", () => {
     document.getElementById("heart")!.setAttribute("d", filled);
     expect(rule.isLiked(target!)).toBe(true);
   });
+});
+
+it("表示名。付けていない人は null", () => {
+  document.body.innerHTML = item("a", "");
+  at("text");
+  const name = (displayName: unknown) => {
+    const v = view("a");
+    return nameAt(document, store({ ...v, author: { ...v.author, displayName } }), 0, 0);
+  };
+  expect(name("さんぷる")).toBe("さんぷる");
+  expect(name("")).toBeNull();
+  expect(name(undefined)).toBeNull();
 });

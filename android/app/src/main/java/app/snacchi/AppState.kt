@@ -36,6 +36,7 @@ import app.snacchi.site.Announcements
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.FailReason
 import app.snacchi.site.HostEvents
+import app.snacchi.site.NOTICE_MS
 import app.snacchi.site.Notice
 import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
@@ -106,7 +107,7 @@ class SnacchiApp : Application() {
 val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 
 /** 長押しで開いたシート */
-data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?)
+data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?, val name: String? = null)
 
 /** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
@@ -145,6 +146,8 @@ class AppState(private val app: Application) : HostEvents, LaterList {
 
     /** カラムに結び付かない知らせ。`load` が使うので先に置く */
     var message by mutableStateOf<String?>(null)
+    private var doneMessage: String? = null
+    private val clearDone = Runnable { if (message == doneMessage) message = null }
     var workspace by mutableStateOf(load())
         private set
     var currentId by mutableStateOf(workspace.shown.firstOrNull()?.id)
@@ -359,6 +362,29 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         syncer.changed()
     }
 
+    /** 利用者がタグを変えた。`record` は、削除を PC に伝えるか。変わらなければ何もしない */
+    fun editLater(change: (list: ReadLater, now: Long, record: Boolean) -> ReadLater) {
+        val next = change(readLater, System.currentTimeMillis() / 1000, syncer.connected)
+        if (next == readLater) return
+        keepLater(next)
+        syncer.changed()
+    }
+
+    /** タグの絞り込みを「どれかを含む」にするか */
+    var laterAnyTag by mutableStateOf(laterFile.anyTag)
+        private set
+
+    fun chooseAnyTag(any: Boolean) {
+        laterAnyTag = any
+        writer.execute {
+            try {
+                laterFile.anyTag = any
+            } catch (e: IOException) {
+                Log.w("snacchi", "read-later-any-tag", e)
+            }
+        }
+    }
+
     override fun replaceLater(next: ReadLater, saved: (Boolean) -> Unit) {
         val gone = readLater.posts.map { it.url } - next.posts.map { it.url }.toSet()
         keepLater(next, saved)
@@ -369,6 +395,14 @@ class AppState(private val app: Application) : HostEvents, LaterList {
 
     override fun tell(message: String) {
         this.message = message
+    }
+
+    /** できたことの知らせ。カラムの知らせと同じで、自動で消える */
+    override fun tellDone(message: String) {
+        this.message = message
+        doneMessage = message
+        main.removeCallbacks(clearDone)
+        main.postDelayed(clearDone, NOTICE_MS)
     }
 
     override fun laterThumb(name: String): File = laterFile.thumb(name)
@@ -480,7 +514,7 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         val host = hosts[s.columnId] ?: return
         when (action) {
             is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
-            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000)?.let {
+            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000, s.name)?.let {
                 keepLater(readLater.with(it))
                 if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg, syncer::changed) }
                 syncer.changed()
@@ -525,11 +559,11 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     override fun inCurrentSet(column: Column): Boolean = column.set == workspace.currentSet
 
     fun moveToSet(column: Column, set: ColumnSet) {
-        if (dispatch(Command.MoveColumnToSet(column.id, set.id))) message = tr("「${set.name}」に移動しました", "Moved to “${set.name}”")
+        if (dispatch(Command.MoveColumnToSet(column.id, set.id))) tellDone(tr("「${set.name}」に移動しました", "Moved to “${set.name}”"))
     }
 
     fun copyToSet(column: Column, set: ColumnSet) {
-        if (dispatch(Command.CopyColumnToSet(column.id, set.id))) message = tr("「${set.name}」にコピーしました", "Copied to “${set.name}”")
+        if (dispatch(Command.CopyColumnToSet(column.id, set.id))) tellDone(tr("「${set.name}」にコピーしました", "Copied to “${set.name}”"))
     }
 
     /** 作り直しのときは、新しい画面がもう使っているので触らない */
@@ -565,7 +599,7 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         val json = SettingsFile.of(workspace).toJson()
         files.execute {
             val saved = runCatching { (app.contentResolver.openOutputStream(to, "wt") ?: throw IOException()).use { it.write(json.toByteArray()) } }
-            main.post { message = if (saved.isSuccess) tr("書き出しました", "Exported") else tr("書き出せませんでした", "Couldn’t export") }
+            main.post { if (saved.isSuccess) tellDone(tr("書き出しました", "Exported")) else message = tr("書き出せませんでした", "Couldn’t export") }
         }
     }
 
@@ -661,7 +695,7 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb)
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb, r.name)
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }

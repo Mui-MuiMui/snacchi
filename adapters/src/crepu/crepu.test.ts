@@ -4,7 +4,7 @@ import { resolve as pathResolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdapterApi, ResolveResult } from "../protocol";
 import { install } from "./index";
-import { resolveAt, textAt } from "./resolve";
+import { nameAt, resolveAt, textAt } from "./resolve";
 
 // 届いた要素の構造をまねた合成データ
 const file = (n: string, ext = "png") => `https://cdn.crepu.net/files/419/00000000-0000-4000-8000-0000000000${n}.${ext}`;
@@ -122,4 +122,12 @@ it("投稿のページでは、番号をページの URL から取り、題名�
   at("#comment");
   expect(resolve()).toMatchObject({ ok: true, post: { url: "https://crepu.net/post/100" } });
   expect(textAt(document, 0, 0)).toBeNull();
+});
+
+it("表示名は、ID のすぐ上の文字", () => {
+  document.body.innerHTML = item(0, "本文");
+  at('[data-body="0"]');
+  expect(nameAt(document, 0, 0)).toBe("名前");
+  document.querySelector("p")!.remove();
+  expect(nameAt(document, 0, 0)).toBeNull();
 });

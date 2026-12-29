@@ -282,7 +282,7 @@ export function App() {
       <div className="main">
         {pane === null && workspace.sets.length > 1 && <SetTabs sets={workspace.sets} current={workspace.current_set} columns={workspace.columns} statuses={statuses} onSwitch={switchSet} />}
         {pane === "settings" && <SettingsView workspace={workspace} statuses={statuses} update={update} onAddTo={(set) => (reuse(set) ?? (() => setDialog({ kind: "add", set })))()} onApply={(c) => void apply(c)} onUpdate={() => startUpdate(false)} onImport={() => void pickImport()} onClose={() => setPane(null)} />}
-        {pane === "read_later" && <ReadLaterView posts={readLater} onOpen={(url) => void openLater(url)} onRemove={(url) => void getBackend().then((b) => b.removeReadLater(url))} onClose={() => setPane(null)} />}
+        {pane === "read_later" && <ReadLaterView list={readLater} onOpen={(url) => void openLater(url)} onRemove={(url) => void getBackend().then((b) => b.removeReadLater(url))} onEdit={(edit) => void getBackend().then((b) => b.editLaterTags(edit))} onClose={() => setPane(null)} />}
         <Columns shell={shell} columns={columns} scroller={scroller} visible={pane === null && columns.length > 0} active={active} onActivate={activate} />
         {pane === null && columns.length === 0 && <EmptyState onPick={(site) => setDialog({ kind: "add", site })} onReuse={reuse()} />}
         {(pane !== null || columns.length === 0) && shell.globalNotice && (

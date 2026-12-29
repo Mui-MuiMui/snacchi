@@ -73,8 +73,16 @@ const shots = (tr) => {
       marks: (p) => [button(p, "まとめて検索", "Search sites"), p.locator(".dialog input[type=search]"), p.locator(".dialog .radio-list"), p.locator(".dialog-actions .primary")],
     },
     "read-later": {
-      query: "scenario=guide", size: [1240, 470], go: (p) => button(p, "あとで見る", "Saved for later").click(),
+      query: "scenario=guide", size: [1240, 560], go: (p) => button(p, "あとで見る", "Saved for later").click(),
       marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-card").first(), p.locator(".later-list .icon-button").first()],
+    },
+    "later-tag": {
+      query: "scenario=guide", size: [1240, 620], crop: (p) => p.locator(".later-item").nth(1),
+      go: async (p) => {
+        await button(p, "あとで見る", "Saved for later").click();
+        await p.locator(".later-add").nth(1).click();
+      },
+      marks: (p) => [p.locator(".later-add").nth(1), p.locator(".later-picker-tags"), p.locator(".later-picker input")],
     },
     sync: {
       query: "scenario=guide&sync=on", size: [1240, 1300], crop: section("s-sync"),

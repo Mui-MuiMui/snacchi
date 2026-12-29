@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ResolveResult } from "../protocol";
 import { install } from "./index";
 import { likeRule } from "./likes";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 const UUID = "7da4604e-c43d-4c62-8e09-03736dd3e88c";
@@ -239,4 +239,17 @@ describe("リアクション（いいね）", () => {
     const r = rule.post(document.querySelector("article")!);
     expect(r.ok && r.post.media.map((m) => m.url.includes("/original/"))).toEqual([false, true, false]);
   });
+});
+
+it("表示名は、ページが受け取ったデータから読む", () => {
+  document.body.innerHTML = article(UUID, `<p id="t">t</p>`);
+  at(document.getElementById("t"));
+  const name = (data: unknown) => {
+    const s = new PostStore();
+    s.ingest(JSON.stringify(data));
+    return nameAt(document, s, 0, 0);
+  };
+  expect(name({ uuid: UUID, user: { user_name: "sample_01", user_display_name: "さん\nぷる " } })).toBe("さん ぷる");
+  expect(name({ postUuid: UUID, author: { userName: "sample_01", displayName: "さんぷる" } })).toBe("さんぷる");
+  expect(name({ uuid: UUID, user: { user_name: "sample_01", user_display_name: 5 } })).toBeNull();
 });

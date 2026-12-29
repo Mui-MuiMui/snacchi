@@ -33,6 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.HomeList
+import app.snacchi.site.NOTICE_MS
 import app.snacchi.site.PostLink
 import app.snacchi.site.isLoginPage
 import app.snacchi.site.outsideHost
@@ -97,7 +98,7 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
     val progress = host.state.progress
     LaunchedEffect(notice) {
         if (notice != null && !notice.failed) {
-            delay(3000)
+            delay(NOTICE_MS)
             host.state.notice = null
         }
     }

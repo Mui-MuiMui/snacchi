@@ -48,6 +48,48 @@ On Crepu, “Save for later” may be missing from the menu if snacchi can’t r
 
 The newest additions come first. When the list has posts from more than one site, use the buttons above it to filter by site. If you have more than one column for the site, snacchi asks which one to use. Posts stay in the list after you open them, until you remove them.
 
+## Tags
+
+Add tags to sort your saved posts by topic.
+
+### Add or remove a tag
+
+1. Select “+ Tag” on a post (1 in the screenshot).
+2. Select a tag to add it, or select it again to remove it (2). To make a new tag, type a name and select “Add” (3). The new tag is added to the post right away.
+
+<Tabs syncKey="os">
+  <TabItem label="Windows">
+    <Shot name="windows-later-tag" alt="Choosing tags for a post. 1 is “+ Tag”, 2 is a tag, 3 is the box for a new tag" />
+  </TabItem>
+  <TabItem label="Android">
+    <Phones>
+      <Shot name="android-later-tag-add" alt="The “Saved for later” list. 1 is “+ Tag”" />
+      <Shot name="android-later-tag" alt="Choosing tags for a post. 1 is a tag, 2 is the box for a new tag" />
+    </Phones>
+  </TabItem>
+</Tabs>
+
+### Filter by tag
+
+Select a tag above the list to see only the posts with that tag. Select it again to clear it. If the tags don’t fit on one line, select “…” to see them all.
+
+When you select two or more tags, you can switch between “All of these” and “Any of these”. “All of these” shows only posts that have every tag you selected.
+
+### Edit tags
+
+Select the pencil button to the right of the tags to rename, color, delete, or reorder them.
+
+- **Recently used**: the tags you added to posts most recently come first. The order updates when you open the list
+- **Manual**: drag the left edge of a tag to put them in any order
+
+Deleting a tag doesn’t remove its posts from the list.
+
+## Search
+
+Type in the search box to search names, account names (IDs), post text, and tags. You can combine it with the tag and site filters.
+
+Only the saved part of the text, the start of each post, is searched.
+
 ## Sync your PC and phone
 
 snacchi can keep the list the same on a PC and phone that are on the same Wi-Fi. It’s off by default. It doesn’t use any online service, and you don’t need to create an account.
@@ -74,6 +116,7 @@ You can connect more than one phone. Select “Connect a phone” again to get a
 - When you open snacchi on your phone
 - When you open the “Saved for later” list on your phone
 - When you save a post for later or remove one on your phone
+- When you add, remove, or edit tags on your phone
 - When you tap “Sync now” on your phone, in the “Saved for later” list or in Settings
 
 Changes you make on your PC reach your phone the next time you open snacchi or the “Saved for later” list there. snacchi must be running on your PC. If you [keep it in the system tray](../refresh-and-notifications/), it can sync even with the window closed.
@@ -94,14 +137,16 @@ Tap “Stop syncing” in the settings on your phone, then remove the phone in t
 
 ### What is synced
 
-- Only the “Saved for later” list and its small images. Logins, columns, and settings aren’t sent
+- Only the “Saved for later” list, its tags, and its small images. Tag colors and order sync too. Logins, columns, and settings aren’t sent
 - Everything sent is encrypted, and only phones that scanned the QR code can sync. Don’t show the QR code to anyone else
-- If a post was added on one device and removed on another, the most recent action wins
+- If a post was added on one device and removed on another, the most recent action wins. The same goes for tags
+- To sync tags, both your PC and phone need snacchi 1.3.0 or later. No posts or tags are lost while one of them is on an older version. Once both are updated, the next sync brings them in line
 - snacchi forgets that a post was removed once every connected device knows about it, or after 90 days. Removed posts can come back if a device hasn’t synced for 90 days, or if you removed them while syncing was off
 
 ## What is saved
 
-- The post’s URL, the account name, the start of the text, a small image, and when you added it. On Crepu, the account name and image aren’t saved
+- The post’s URL, the author’s name, the account name (ID), the start of the text, a small image, when you added it, and its tags. On Crepu, the account name and image aren’t saved
+- The author’s name is saved for posts you add in snacchi 1.3.0 or later. It’s the name at that time, so it doesn’t change if the author changes it later
 - The small image is the post’s first image or the video’s cover. If snacchi can’t read it, no image is shown
 - The full text and original images aren’t saved. If the original post is deleted, you can’t view it anymore
 - Removing a post from the list also deletes its text and small image

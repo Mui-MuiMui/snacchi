@@ -46,8 +46,8 @@ enum class FailReason {
 }
 
 sealed interface Resolved {
-    /** text：投稿の本文。thumb：画面に出ている 1 枚目の画像か、動画の表紙の URL。どちらも、取れなければ null */
-    data class Found(val post: PostRef, val hit: Int?, val text: String? = null, val thumb: String? = null) : Resolved
+    /** name：投稿者の表示名。text：投稿の本文。thumb：画面に出ている 1 枚目の画像か、動画の表紙の URL。どちらも、取れなければ null */
+    data class Found(val post: PostRef, val hit: Int?, val text: String? = null, val thumb: String? = null, val name: String? = null) : Resolved
     data class NotFound(val reason: FailReason) : Resolved
 }
 
@@ -73,7 +73,8 @@ object Adapter {
 
     /** 座標は CSS ピクセル。アダプタがなくても必ず JSON が返る */
     fun pressScript(x: Float, y: Float) = "(() => { $HAVE let text = null, thumb = null; try { if (ok) { text = a.textAt($x, $y); thumb = a.thumbAt($x, $y); } } catch (e) {} " +
-        "return JSON.stringify({ resolved: ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }, text, thumb }); })()"
+        "let name = null; try { if (ok) name = a.nameAt($x, $y); } catch (e) {} " +
+        "return JSON.stringify({ resolved: ok ? a.resolveAt($x, $y) : { ok: false, reason: 'adapter_missing' }, text, thumb, name }); })()"
 
     /** その場所の横の動きを、サイトが使わないか。分からなければサイトに任せる */
     fun swipeFreeScript(x: Float, y: Float) = "(() => { $HAVE try { return ok && a.swipeFree($x, $y) === true; } catch (e) { return false; } })()"
@@ -131,7 +132,8 @@ object Adapter {
         fun string(key: String) = (o[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
         val text = string("text")?.takeIf { it.isNotBlank() && it.length <= MAX_TEXT }
         val thumb = string("thumb")?.takeIf { runCatching { checkUrl(it, expected.mediaHosts) }.isSuccess }
-        return if (resolved is Resolved.Found) resolved.copy(text = text, thumb = thumb) else resolved
+        val name = string("name")?.takeIf { it.length <= MAX_TEXT }
+        return if (resolved is Resolved.Found) resolved.copy(text = text, thumb = thumb, name = name) else resolved
     }
 
     fun parseResolve(expected: SiteId, text: String): Resolved {

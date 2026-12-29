@@ -62,6 +62,11 @@ export function textAt(doc: Document, store: PostStore, x: number, y: number): s
   return at && (store.caption(at.uuid.toLowerCase()) ?? textOf(at.article?.querySelector("section p")));
 }
 
+export function nameAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const at = postOf(doc, doc.elementFromPoint(x, y));
+  return (at && store.name(at.uuid.toLowerCase())) ?? null;
+}
+
 export function thumbAt(doc: Document, x: number, y: number): string | null {
   const at = postOf(doc, doc.elementFromPoint(x, y));
   return (at && imagesIn(at.article ?? doc.body)[0]?.getAttribute("src")) ?? null;

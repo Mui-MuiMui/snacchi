@@ -1,5 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
-import { textOf } from "../common/post-text";
+import { nameOf, textOf } from "../common/post-text";
 import { ACCOUNT, photoFromUrl, type PostId, type PostStore, type StoredMedia } from "./store";
 
 function parseStatusHref(href: string | null): PostId | null {
@@ -74,11 +74,18 @@ function postOf(store: PostStore, el: Element | null): { el: Element; article: E
   return el && article && link ? { el, article, link: store.original(link.postId) ?? link } : null;
 }
 
+const ownOf = (article: Element, selector: string): Element | undefined =>
+  Array.from(article.querySelectorAll(selector)).find((e) => isOwn(article, e));
+
 // ログイン前の画面には data-testid がない
-function shownText(article: Element): string | null {
-  const own = (selector: string): Element | undefined =>
-    Array.from(article.querySelectorAll(selector)).find((e) => isOwn(article, e));
-  return textOf(own('[data-testid="tweetText"]') ?? own('div[dir="auto"][lang]'));
+const shownText = (article: Element): string | null =>
+  textOf(ownOf(article, '[data-testid="tweetText"]') ?? ownOf(article, 'div[dir="auto"][lang]'));
+
+// 名前、@ID、日時のリンクが、この順に並ぶ
+export function nameAt(doc: Document, store: PostStore, x: number, y: number): string | null {
+  const at = postOf(store, doc.elementFromPoint(x, y));
+  const name = nameOf(textOf(at && ownOf(at.article, '[data-testid="User-Name"]')?.querySelector("a")));
+  return name === `@${at?.link.account}` ? null : name;
 }
 
 export function textAt(doc: Document, store: PostStore, x: number, y: number): string | null {
