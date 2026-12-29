@@ -27,6 +27,8 @@ fieldset { border: 0; min-width: 0; }
 .site-mark[data-site="chiact"] { background: var(--site-chiact); }
 .site-mark[data-site="mixi2"] { background: var(--site-mixi2); }
 .site-mark[data-site="crepu"] { background: var(--site-crepu); }
+.site-mark[data-site="misskey_io"] { background: var(--site-misskey_io); }
+.site-mark[data-site="threads"] { background: var(--site-threads); }
 .site-mark[data-site="web"] { background: var(--site-web); }
 
 /* 白い下地：黒い絵だけのファビコンが、暗い画面でも見えるように */

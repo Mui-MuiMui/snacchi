@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/crepu/  src/web/
+│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/crepu/  src/misskey_io/  src/threads/  src/web/（src/misskey/ は Misskey のサーバーに共通の中身）
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / crepu.js / web.js
+│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / crepu.js / misskey_io.js / threads.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "misskey_io" | "threads" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string }
@@ -192,7 +192,7 @@ export interface AdapterApi {
 - **転送**：`getBlob` は、アカウントの置き場所（`*.host.bsky.network`）、その保管場所（`*.r2.cloudflarestorage.com`）へと転送する。ついていくのはこの 2 つだけで、Cookie と Referer は渡さない（`media_redirect_hosts`）
 - **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う（`adapters/src/common/bell.ts`、`counts_own_unread`）。ページが隠れていると数を取りに行かないのも X と同じ（§4.6）
 - **投稿の中のリンク**：`go.bsky.app` の転送を通って外へ出る。サブドメインだが、既定のブラウザで開く（`outside_hosts`）
-- アカウント名はドメインの形なので、Bluesky だけ `.` を許す。空の部分（`..` など）は通さない
+- アカウント名はドメインの形なので、`.` を許す（ほかに許すのは Threads だけ）。空の部分（`..` など）は通さない
 
 ### mixi2
 
@@ -211,13 +211,35 @@ export interface AdapterApi {
 - **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う。ボタンは下のナビと左のメニューにあり、名前もリンクもないので、アイコンの形（`path` の頭）で見分ける。アイコンが変わると数えられなくなる
 - 本文は `#main_text` の、画面に出ている分。題名があれば、その前に付ける
 
+### Misskey（`misskey_io`）
+
+- 中身は `adapters/src/misskey/` にあり、サーバーごとに違うもの（サイトの ID、ホスト、画像を配るホスト）だけを `src/misskey_io/index.ts` が渡す。**ほかのサーバーを足すとき**は、同じ形の `index.ts` と、ほかのサイトと同じ決まりごと（`site.rs`、`Model.kt`、`sites.json` など）を足す
+- 本文とファイルは、ノートの入った応答だけから読む（`install.ts` の `NOTES`。ログインや設定の応答は読まない）。ノートのページの主役は、ページに書き込まれたデータ（`#misskey_clientCtx`）から読む。クラス名はビルドのたびに変わるので、アイコンのクラス（`ti-*`）と要素の並びで見分ける
+- **画像と動画**：サイトが大きく開いたときと同じ `url`。ほかのサーバーから届いたものは `proxy.misskeyusercontent.jp` から配られる。動画は mp4 だけ
+- 「センシティブ」で隠れているファイルは、画面に出るまで `media` に入れない（Misskey は、ログインしていないときや、本人が表示を断ったときに出さない）
+- **いいね**：リアクションがその代わり。「＋」のアイコンが「－」に変わったら、付いたとみなす
+- **新着の数**：サイトがベルのボタンに付ける数字
+- **検索**：`/search?q=` は言葉が欄に入るだけ。ボタンは自動では押さない
+- ホームのタブは端末ごとに 1 つだけ記憶されるので、同じログインのカラムを読み込み直すと、最後に選んだタブになる。リストとアンテナは URL がある
+- ログインの画面は URL を変えずに出るので、ログインを終えたかは見分けない（Bluesky と同じ）
+
+### Threads
+
+- 本文とファイルは、ページに書き込まれたデータ（`<script type="application/json">`）と、GraphQL の応答から読む。読めていなければ、画面に出ている画像を使う
+- ホームはログインが要るので、作りを確かめていない。プロフィールと投稿のページ（ログインなし）で確かめた `data-pressable-container` の箱が、同じように使われているとみなす
+- **画像**：同じ画像でも、大きさと配る場所で URL が変わる。変わらないファイル名を `mediaId` にする。配るホストは場所ごとに違うので、`media_hosts` に `*.cdninstagram.com` と `*.fbcdn.net` を置く
+- **いいね**：ハートの形（塗りつぶしは線が 1 本、輪郭だけは 2 本）で見分ける
+- **新着の数**：サイト自身が、開いている間ときどき取りに行く未読の数（`xdt_text_app_notification_badge`）を使う。アプリからは取りに行かない
+- **ログイン**：Instagram のログインの画面（`instagram.com` の `/threads/sso/`、`/oauth/`、`/accounts/login/`）だけを入口にする。プロフィールなど、ほかの Instagram のページは既定のブラウザで開く
+- いいねの保存は、X と同じく 3 秒ずつあける
+
 ### アプリ側での検査（境界）
 
 アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取得できませんでした」と表示する。
 
 - JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
 - 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）
-- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため（Bluesky の `account` だけは、`.` で区切った形も通す）
+- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため（Bluesky と Threads の `account` は、`.` で区切った形も通す）
 
 ## 4. Windows 版（`desktop/src-tauri`）
 
@@ -542,7 +564,7 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
 - Chiact の投稿者の ID は画面に出ないので、ページが受け取ったデータ（一覧の API の応答、投稿ページの埋め込み）から読む。分からないときは `chiact` にする。元のサイズの画像の URL は投稿ページのデータにだけあり、一覧から保存すると幅 960 px の縮小版になる
 - Chiact の画像は AVIF でしか取れない。AVIF を読む Rust の部品は C のライブラリが要るので、取得した中身をカラムのページに渡し、`createImageBitmap` と `OffscreenCanvas` で PNG にさせる（`site_host::run_in_page`）
-- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X、Bluesky、くるっぷは、サイトの「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/common/bell.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。X と Bluesky は、ページが隠れていると数を取りに行かず、隠れたまま読み込み直しても数字が付かないので、アダプタが「見えている」と伝える（`adapters/src/common/look-visible.ts`）。取りに行く間隔はサイトが決め、画面に出しているときと変わらない。くるっぷは確かめていない。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、サイトで読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
+- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X、Bluesky、くるっぷ、Misskey は、サイトの「通知」のリンクに付く数字を（Threads は、サイトが取りに行った数を）そのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/common/bell.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。X と Bluesky は、ページが隠れていると数を取りに行かず、隠れたまま読み込み直しても数字が付かないので、アダプタが「見えている」と伝える（`adapters/src/common/look-visible.ts`）。取りに行く間隔はサイトが決め、画面に出しているときと変わらない。くるっぷは確かめていない。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、サイトで読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
 - 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
@@ -702,7 +724,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - 通知がオンのカラムのページには、裏でも「見えている」と伝える（`onWindowVisibilityChanged`）。隠れたと知ったページは、タイマーが間引かれ、描画も止まる
 - 通信の失敗でページを読み込めなかったら、1・2・4・8 秒おいて読み込み直し、それでもだめなときだけ失敗の画面を出す（`Reconnect`）。裏から戻った直後は、通信がまだ使えないことがある。裏で失敗したカラムは、見えたときにはじめから試し直す。裏で動き続けるカラムは、あきらめたあとも 1 分おきに試す。証明書の誤りなど、待っても直らない失敗はすぐに知らせる
 - 裏に回ったあとの電池の減り方と、メーカー独自の省電力の影響は、実機で確かめる
-- ログインを終えてサイトの画面に移ったら、WebView の履歴を消す（`LoginHistory`）。「戻る」でログイン画面に戻らないように。終えたかどうかは、履歴の URL で見分ける。途中で開く規約などのページでは消さないので、ログインの途中は前の段階に戻れる。Bluesky（ログインの画面で URL が変わらない）と、URL を指定したカラム（どんなサイトか分からない）では何もしない。くるっぷの URL は確かめておらず、よくある形で見分けている
+- ログインを終えてサイトの画面に移ったら、WebView の履歴を消す（`LoginHistory`）。「戻る」でログイン画面に戻らないように。終えたかどうかは、履歴の URL で見分ける。途中で開く規約などのページでは消さないので、ログインの途中は前の段階に戻れる。Bluesky と Misskey（ログインの画面で URL が変わらない）と、URL を指定したカラム（どんなサイトか分からない）では何もしない。くるっぷの URL は確かめておらず、よくある形で見分けている
 - ほかのアプリで押したリンク：`AndroidManifest.xml` の `ACTION_VIEW` で受け取り、「共有」と同じ流れで開く（`openPressed`）。ただし、そのサイトのカラムがなければ、追加を勧めずに既定のブラウザで開く（押した人は読みたいだけなので）。相手のサイトに確認ファイルを置けないので、利用者が端末の「デフォルトで開く」でドメインを選んだときだけ届く。同じドメインを確認済みの公式アプリがあれば、先にそちらで外してもらう
   - 受け取るのは、投稿、プロフィール、検索などの URL だけ。OAuth やメールの確認のリンクを横取りすると、始めたブラウザに戻れず、ログインが終わらない。Chiact とくるっぷのプロフィールは URL の形を確かめていないので、投稿だけにする
   - パスだけでは分けきれないログインの URL（`x.com/login`）は、既定のブラウザを名指しして渡す。ふつうの `ACTION_VIEW` で渡すと、また snacchi に届いて繰り返す

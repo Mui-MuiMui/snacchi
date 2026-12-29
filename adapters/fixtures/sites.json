@@ -72,6 +72,30 @@
     "media_redirect_hosts": []
   },
   {
+    "site": "misskey_io",
+    "home": "https://misskey.io/",
+    "search": "https://misskey.io/search?q=",
+    "search_suffix": "",
+    "navigation_hosts": ["misskey.io"],
+    "outside_hosts": ["go.misskey.io"],
+    "login_entrances": [],
+    "post_hosts": ["misskey.io"],
+    "media_hosts": ["media.misskeyusercontent.jp", "media.misskeyusercontent.com", "proxy.misskeyusercontent.jp"],
+    "media_redirect_hosts": []
+  },
+  {
+    "site": "threads",
+    "home": "https://www.threads.com/",
+    "search": "https://www.threads.com/search?q=",
+    "search_suffix": "",
+    "navigation_hosts": ["threads.com", "threads.net"],
+    "outside_hosts": ["l.threads.com"],
+    "login_entrances": ["instagram.com/threads/sso/", "instagram.com/oauth/", "instagram.com/accounts/login/"],
+    "post_hosts": ["www.threads.com"],
+    "media_hosts": ["*.cdninstagram.com", "*.fbcdn.net"],
+    "media_redirect_hosts": []
+  },
+  {
     "site": "web",
     "home": null,
     "search": null,

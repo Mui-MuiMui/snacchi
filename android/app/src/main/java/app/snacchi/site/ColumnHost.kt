@@ -48,7 +48,7 @@ interface HostEvents {
     fun liked(column: Column, post: PostRef)
     fun newItems(column: Column, count: Int)
 
-    /** 未読がないと分かった（X、Bluesky、くるっぷ）。数えられなかったときは呼ばない */
+    /** 未読がないと分かった（`countsOwnUnread` のサイト）。数えられなかったときは呼ばない */
     fun allRead(column: Column)
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean
     fun fullscreen(view: View?, close: WebChromeClient.CustomViewCallback?)
@@ -322,8 +322,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             allowContentAccess = false
         }
         // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
-        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。mixi2、くるっぷと、URL を指定したサイトも、同じ作りかもしれない
-        if (column.site in setOf(SiteId.Chiact, SiteId.Mixi2, SiteId.Crepu, SiteId.Web)) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
+        // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。ほかのサイトと、URL を指定したサイトも、同じ作りかもしれない
+        if (column.site in setOf(SiteId.Chiact, SiteId.Mixi2, SiteId.Crepu, SiteId.MisskeyIo, SiteId.Threads, SiteId.Web)) WebViewCompat.getProfile(w).cookieManager.setAcceptThirdPartyCookies(w, true)
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))

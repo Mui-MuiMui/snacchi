@@ -56,14 +56,15 @@ fn page(site: SiteId, uri: &str) -> Page {
             "crepu.net",
             ["login" | "signin" | "sign_in" | "signup" | "sign_up", ..],
         ) => Page::Login,
+        (SiteId::Threads, "threads.com", ["login", ..]) => Page::Login,
         (SiteId::Mixi2 | SiteId::Crepu, _, ["terms" | "privacy", ..]) => Page::Aside,
         _ => Page::Site,
     }
 }
 
-/// URL でログインの画面を見分けられるサイトか。Bluesky は URL を変えずにログインの画面を出し、`Web` はどんなサイトか分からない
+/// URL でログインの画面を見分けられるサイトか。Bluesky と Misskey は URL を変えずにログインの画面を出し、`Web` はどんなサイトか分からない
 fn has_login_pages(site: SiteId) -> bool {
-    !matches!(site, SiteId::Bluesky | SiteId::Web)
+    !matches!(site, SiteId::Bluesky | SiteId::MisskeyIo | SiteId::Web)
 }
 
 /// ログインを終えて、サイトの画面に移ったところか。`visited` は、いまのページまでの履歴の URL。

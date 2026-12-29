@@ -8,7 +8,8 @@ import java.net.URISyntaxException
 data class PostLink(val site: SiteId, val url: String) {
     companion object {
         private val TRACKING = setOf("fbclid", "gclid", "ref_src", "ref_url")
-        private val X_TRACKING = setOf("s", "t")
+        /** サイトの共有で付くもの */
+        private val SHARE_TRACKING = mapOf(SiteId.X to setOf("s", "t"), SiteId.Threads to setOf("xmt", "slof", "igshid", "hwta"))
         private val STOP = Regex("[\\s<>\"「」『』（）【】、。]+")
         private const val TRAILING = ".,!?)]}';:"
 
@@ -38,12 +39,14 @@ data class PostLink(val site: SiteId, val url: String) {
                 "chiact.net", "www.chiact.net" -> SiteId.Chiact to "https://chiact.net"
                 "mixi.social", "www.mixi.social" -> SiteId.Mixi2 to "https://mixi.social"
                 "crepu.net", "www.crepu.net" -> SiteId.Crepu to "https://crepu.net"
+                "misskey.io", "www.misskey.io" -> SiteId.MisskeyIo to "https://misskey.io"
+                "threads.com", "www.threads.com", "threads.net", "www.threads.net" -> SiteId.Threads to "https://www.threads.com"
                 "ch.dlsite.com" -> if (path == "/pommu" || path.startsWith("/pommu/")) SiteId.Pommu to "https://ch.dlsite.com" else return null
                 else -> return null
             }
             val query = url.rawQuery.orEmpty().split('&').filter {
                 val key = it.substringBefore('=')
-                it.isNotEmpty() && !key.startsWith("utm_") && key !in TRACKING && !(site == SiteId.X && key in X_TRACKING)
+                it.isNotEmpty() && !key.startsWith("utm_") && key !in TRACKING && key !in SHARE_TRACKING[site].orEmpty()
             }
             return PostLink(site, base + path + if (query.isEmpty()) "" else "?" + query.joinToString("&"))
         }
