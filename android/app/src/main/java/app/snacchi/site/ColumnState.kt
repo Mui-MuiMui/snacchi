@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/** できたことの知らせを出しておく時間 */
+const val NOTICE_MS = 3000L
+
 /** カラムのヘッダーに出す知らせ。失敗は閉じるまで出す */
 data class Notice(val message: String, val failed: Boolean = false)
 

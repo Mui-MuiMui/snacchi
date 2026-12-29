@@ -90,6 +90,7 @@ node scripts/shots-android.mjs ja download install update dialog add app
 | `update` | `OLD_APK` から最新のリリースへの更新 |
 | `dialog` | 更新のダイアログ |
 | `add`、`app` | カラムの追加、メニュー、リンクの設定 |
+| `icon` | カラムのアイコンの変更 |
 | `search` | まとめて検索 |
 | `later` | 「あとで見る」の一覧 |
 | `sync` | 「あとで見る」の同期の設定 |

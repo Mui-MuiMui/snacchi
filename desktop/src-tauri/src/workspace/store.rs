@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use super::icon::is_icon;
 use super::kept::{put_back, take_unknown_sites};
 use super::{
     clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, Workspace,
@@ -62,6 +63,7 @@ pub(super) fn from_json(mut value: serde_json::Value) -> Result<Workspace, LoadE
     for c in &mut ws.columns {
         c.width_px = clamp_column_width(c.width_px);
         c.zoom_percent = clamp_zoom(c.zoom_percent);
+        c.icon = c.icon.take().filter(|i| is_icon(i));
         // 知らないサイトだった版で読み込んだカラムは、最初の URL が分からないので空にしてある
         if c.url.is_empty() {
             c.url = c.home_url().unwrap_or_default().to_string();
@@ -381,6 +383,13 @@ mod tests {
             load(&path).unwrap().columns[0].width_px,
             crate::workspace::COLUMN_WIDTH_MIN
         );
+    }
+
+    #[test]
+    fn an_unusable_icon_is_dropped_on_load() {
+        let mut saved = to_json(&sample()).unwrap();
+        saved["columns"][0]["icon"] = "https://example.com/icon.webp".into();
+        assert_eq!(from_json(saved).unwrap().columns[0].icon, None);
     }
 
     #[test]

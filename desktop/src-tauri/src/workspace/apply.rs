@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use ts_rs::TS;
 
+use super::icon::is_icon;
 use super::model::default_set_name;
 use super::transfer::{FileSet, FileSite};
 use super::{
@@ -84,6 +85,14 @@ pub enum WorkspaceError {
         )
     )]
     InvalidStartPage,
+    #[error(
+        "{}",
+        tr(
+            "この画像は、アイコンにできません",
+            "This image can’t be used as an icon"
+        )
+    )]
+    InvalidIcon,
     #[error(
         "{}",
         tr(
@@ -202,6 +211,12 @@ impl Workspace {
                 let site = self.columns[self.column_index(&id)?].site;
                 let url = url.map(|u| start_page(site, &u)).transpose()?;
                 self.update_column(&id, |c| set(&mut c.start_url, url))
+            }
+            WorkspaceCommand::SetColumnIcon { id, icon } => {
+                if icon.as_deref().is_some_and(|i| !is_icon(i)) {
+                    return Err(WorkspaceError::InvalidIcon);
+                }
+                self.update_column(&id, |c| set(&mut c.icon, icon))
             }
             WorkspaceCommand::MoveColumnToSet { id, set } => {
                 let from = self.column_index(&id)?;
@@ -375,6 +390,7 @@ impl Workspace {
             url,
             home,
             start_url: None,
+            icon: None,
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
@@ -487,6 +503,8 @@ impl Workspace {
             let ColumnId(id) = next.next_column_id();
             let width_px = clamp_column_width(c.width_px);
             let zoom_percent = clamp_zoom(c.zoom_percent);
+            // アイコンだけのために、設定全体を断らない
+            let icon = c.icon.filter(|i| is_icon(i));
             let set = c.set.and_then(|s| set_of.get(&s).cloned());
             let set = set.unwrap_or_else(|| next.current_set.clone());
             match owner {
@@ -501,6 +519,7 @@ impl Workspace {
                         url: start_url.clone().unwrap_or(first),
                         home,
                         start_url,
+                        icon,
                         width_px,
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
@@ -535,6 +554,9 @@ impl Workspace {
                     }
                     if let Some(start_url) = c.start_url {
                         json.insert("start_url".into(), start_url.into());
+                    }
+                    if let Some(icon) = icon {
+                        json.insert("icon".into(), icon.into());
                     }
                     if !next.has_only_the_default_set() {
                         json.insert("set".into(), set.0.into());
@@ -1346,6 +1368,32 @@ mod tests {
             ws.apply(to(&a, &SetId("s9".into()))),
             Err(WorkspaceError::SetNotFound)
         );
+    }
+
+    #[test]
+    fn an_icon_is_kept_with_the_column_until_it_is_cleared() {
+        let (mut ws, p) = ws_with_profile();
+        let id = add(&mut ws, &p);
+        let set = |icon: Option<&str>| WorkspaceCommand::SetColumnIcon {
+            id: id.clone(),
+            icon: icon.map(str::to_owned),
+        };
+        let icon =
+            "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+        ws.apply(set(Some(icon))).unwrap();
+        assert_eq!(
+            ws.apply(set(Some("C:\\icon.png"))),
+            Err(WorkspaceError::InvalidIcon)
+        );
+        let second = add_set(&mut ws, "交流用");
+        ws.apply(WorkspaceCommand::CopyColumnToSet {
+            id: id.clone(),
+            set: second,
+        })
+        .unwrap();
+        ws.apply(set(None)).unwrap();
+        let icons: Vec<_> = ws.columns.iter().map(|c| c.icon.as_deref()).collect();
+        assert_eq!(icons, [None, Some(icon)]);
     }
 
     #[test]

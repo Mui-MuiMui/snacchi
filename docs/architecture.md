@@ -146,6 +146,7 @@ export interface AdapterApi {
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   takeLiked?(): PostRef[];                        // 前に呼ばれてから、利用者がいいねを付けた投稿（§4.6）
+  icons(): string[];                              // ページが指定しているアイコンの URL。先頭から順に試す
   drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
@@ -286,6 +287,7 @@ pub struct Column {
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
     pub home: Option<String>,   // 追加するときに指定した URL。`web` だけが持つ
     pub start_url: Option<String>, // 起動したときと「ホーム」で開くページ。選んだときだけ持つ
+    pub icon: Option<String>,   // 利用者が選んだアイコン。小さな WebP の data URL
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
@@ -317,6 +319,7 @@ pub enum WorkspaceCommand {
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
     SetStartPage { id: ColumnId, url: Option<String> },   // `None` で指定をやめる
+    SetColumnIcon { id: ColumnId, icon: Option<String> },   // `None` でサイトのマークに戻す
     MoveColumnToSet { id: ColumnId, set: SetId },
     CopyColumnToSet { id: ColumnId, set: SetId },
     AddSet { name: String, copy_current: bool },   // 足して切り替える
@@ -350,6 +353,15 @@ impl Workspace {
 - **`home` を使い回さない理由**：0.3.0 は、`web` でないカラムに `home` があると設定全体を読めない。新しい項目なら、知らない項目として残す
 - **ホーム上部のタブ**（X のおすすめ、固定したリストなど）：切り替えても URL が変わらないので、タブそのものは覚えられない。X のリストは、代わりに専用のページ（`x.com/i/lists/…`）を覚える。ページ自身がリストを読み込んだ通信からアダプタの `homeList()` が番号を知り、メニューに「表示中のリストを最初に開く」を出す。選んでも今の画面は動かさず、次に起動したときから専用のページを開く。アプリから X へ余分な通信はしない。応答を待つ間にタブを変えたときなど、番号が確かでなければ覚えず、選べないことをメニューで知らせる。読み込むたびにタブを自動で押す方法は採らない。サイトから見て人の操作と違う動きになり、画面の作りが変わると壊れる
 - URL の決まりは `adapters/fixtures/start-pages.json` で突き合わせる
+
+#### カラムのアイコン
+
+`icon` に、128 px の正方形の WebP を data URL で持つ。決まりは `icon.rs`（Android は `ColumnIcon.kt`）で、`adapters/fixtures/column-icons.json` で突き合わせる。
+
+- **ファイルの場所を持たない理由**：元の画像を消したり、書き出した設定を別の端末で読んだりすると、出せなくなる。画像そのものを小さくして持てば、保存、書き出し、セットへのコピーがそのまま通る
+- **ファビコン**：メニューで選んだときに 1 回だけ取る。アダプタの `icons()` が、読み込み済みのページから候補を答える。ページは読み込み直さず、自動でも取らない（X に余分な通信をしないため）。取りに行くのはアプリで、https だけ、2 MB まで、Cookie と Referer は付けない。候補はページが決めるので、画像でないものは飛ばして次を試す
+- 小さくするのは、Windows では枠の UI（`iconImage.ts`。SVG と ICO も読める）、Android では OS のデコーダー（SVG は読めないので次の候補にする）
+- 白い下地に載せて角丸で出す。背景が透明な黒い絵のファビコンが、暗い画面で見えなくなるため
 
 #### カラムのセット
 
@@ -406,14 +418,14 @@ impl Workspace {
 カラムと設定を 1 つの JSON（`snacchi-settings-<日付>.json`）に書き出し、Windows と Android のどちらでも読む。形は `transfer.rs` と `SettingsFile.kt` が持ち、`adapters/fixtures/settings-file/` で突き合わせる。
 
 - `workspace.json` とは別の形にする。知らない項目は読み飛ばすので、項目を足しても前の版で読める。前の版が読むと困る変え方をしたときだけ `version` を上げる。大きい `version` は「新しい版のファイル」として断る
-- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、最初に開くページ、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯、言語
+- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、最初に開くページ、アイコン、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯、言語
 - **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは、最初に開くページか、最初の URL から開く
 - **タスクトレイに残す設定**：`windows_close_to_tray` として Windows 版だけが書き、Windows 版だけが使う。PC の起動時に開く設定は、exe の場所と組なので書き出さない（§4.9）
 - **保存先フォルダ**：`windows_save_root` として Windows 版だけが書き、Windows 版だけが使う。そのフォルダがない PC では、今の保存先のまま。Android の保存先は OS の許可と組なので、書き出さない
 - **プロファイル**：サイトと名前が同じものは、この端末のものをそのまま使う（ログインも残る）。なければ作る。ファイルにないプロファイルも消さない
 - **カラム**：すべて入れ替える。ID は新しく振り、閉じたカラムのものを使い回さない。カラムがあるときは、入れ替える前に確かめる
 - **知らないサイト**：新しい版で書き出したファイルにあれば、`kept` に入れる。書き出すときは `kept` のものも含める。最初の URL は分からないので `url` を空にしておき、そのサイトを知る版が読むときに入れる
-- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率だけは範囲に丸める）
+- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率は範囲に丸め、使えないアイコンは外す）
 
 ### 4.3 枠の UI との境界（`commands.rs`）
 
@@ -433,6 +445,7 @@ impl Workspace {
 | UI → Rust | `search(columns, query)` | まとめて検索。選んだカラムで、サイトの検索のページ（`SiteId::search_url`）を 1 回ずつ開く。言葉の渡し方は `adapters/fixtures/searches.json` で Android 版と突き合わせる。開いたカラムは、検索から離れるまで自動更新を止める。WebView がなかったカラムには履歴がないので、前のページを覚えて「戻る」で開く |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
+| UI → Rust | `fetch_favicon(column, skip)` | 開いているページのファビコンを、元の大きさのまま data URL で返す。候補の `skip` 番目から探し、なければ `null`。UI が開けない画像なら、次の候補から頼み直す |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |
 | UI → Rust | `pick_settings_file()` | 書き出したファイルを選んで読み、適用できるかまで調べて返す。まだ何も変えない。UI が確かめてから `Import` を送る |

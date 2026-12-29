@@ -6,7 +6,7 @@ import type { UpdateState } from "../bindings/UpdateState";
 import { countsNew, newsLabel, profileMono } from "../columnView";
 import { tr } from "../lang";
 import { IconBookmark, IconPaste, IconPlus, IconSearch, IconSettings } from "./Icons";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark } from "./SiteMark";
 
 /** カラムの場所に全面で出す画面 */
 export type Pane = "settings" | "read_later" | null;
@@ -39,7 +39,7 @@ export function Sidebar({ columns, profiles, statuses, pane, update, onJump, onA
           return (
             <li key={c.id}>
               <button className="sidebar-column" type="button" onClick={() => onJump(c.id)} aria-label={countsNew(c.site) ? tr(`${name}（${newsLabel(c.site, unread)}）`, `${name} (${newsLabel(c.site, unread)})`) : name} title={name}>
-                <SiteMark site={c.site} home={c.home} size={28} />
+                <ColumnMark column={c} size={28} />
                 <span className="sidebar-profile" aria-hidden="true">{profileMono(name)}</span>
                 {unread && <span className="sidebar-dot" aria-hidden="true" />}
               </button>

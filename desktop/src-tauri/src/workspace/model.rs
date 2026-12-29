@@ -82,6 +82,10 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub start_url: Option<String>,
+    /// 利用者が選んだアイコン（`icon.rs`）。サイトのマークの代わりに出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
     /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
@@ -329,6 +333,11 @@ pub enum WorkspaceCommand {
     SetStartPage {
         id: ColumnId,
         url: Option<String>,
+    },
+    /// `icon` は小さな WebP の data URL（`icon.rs`）。`None` ならサイトのマークに戻す
+    SetColumnIcon {
+        id: ColumnId,
+        icon: Option<String>,
     },
     /// 別のセットの最後に移す
     MoveColumnToSet {

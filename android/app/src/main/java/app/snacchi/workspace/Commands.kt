@@ -52,6 +52,10 @@ sealed interface Command {
     @Serializable @SerialName("set_start_page")
     data class SetStartPage(val id: String, val url: String?) : Command
 
+    /** `icon` は小さな WebP の data URL（`ColumnIcon.kt`）。null ならサイトのマークに戻す */
+    @Serializable @SerialName("set_column_icon")
+    data class SetColumnIcon(val id: String, val icon: String?) : Command
+
     /** 別のセットの最後に移す */
     @Serializable @SerialName("move_column_to_set")
     data class MoveColumnToSet(val id: String, val set: String) : Command
@@ -128,6 +132,10 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
     is Command.SetStartPage -> {
         val url = cmd.url?.let { startPage(column(cmd.id).site, it) }
         update(cmd.id) { it.copy(startUrl = url) }
+    }
+    is Command.SetColumnIcon -> {
+        if (cmd.icon != null && !isIcon(cmd.icon)) fail(tr("この画像は、アイコンにできません", "This image can’t be used as an icon"))
+        update(cmd.id) { it.copy(icon = cmd.icon) }
     }
     is Command.MoveColumnToSet -> {
         val c = column(cmd.id)
@@ -217,10 +225,17 @@ private fun Workspace.import(file: SettingsFile): Workspace {
         val id = "c${first + i}"
         val (usable, name) = site
         val set = setOf[c.set] ?: next.currentSet
+        // アイコンだけのために、設定全体を断らない
+        val icon = c.icon?.takeIf(::isIcon)
         next = if (usable != null) {
             if ((home == null) == (usable.home == null)) fail(tr("カラムのサイトと最初の URL が一致しません", "A column’s site doesn’t match its first URL"))
             val start = c.startUrl?.let { startPage(usable, it) }
-            next.copy(columns = next.columns + Column(id, usable, profile, start ?: usable.home ?: home.orEmpty(), home, start, c.widthPx, c.zoomPercent, c.autoRefreshSecs, c.notify, c.saveLiked, set))
+            next.copy(
+                columns = next.columns + Column(
+                    id, usable, profile, start ?: usable.home ?: home.orEmpty(), home = home, startUrl = start, icon = icon,
+                    widthPx = c.widthPx, zoomPercent = c.zoomPercent, autoRefreshSecs = c.autoRefreshSecs, notify = c.notify, saveLiked = c.saveLiked, set = set,
+                ),
+            )
         } else {
             // 最初の URL は分からない。空にしておくと、このサイトを知る版が読むときに入れる
             val json = buildJsonObject {
@@ -230,6 +245,7 @@ private fun Workspace.import(file: SettingsFile): Workspace {
                 put("url", home.orEmpty())
                 if (home != null) put("home", home)
                 if (c.startUrl != null) put("start_url", c.startUrl)
+                if (icon != null) put("icon", icon)
                 put("width_px", c.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX))
                 put("zoom_percent", c.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX))
                 put("auto_refresh_secs", c.autoRefreshSecs)
@@ -303,6 +319,7 @@ fun Workspace.checked(): Workspace {
                 set = it.set.takeIf(setIds::contains) ?: current,
                 // 知らないサイトだった版で読み込んだカラムは、最初の URL が分からないので空にしてある
                 url = it.url.ifEmpty { it.homeUrl },
+                icon = it.icon?.takeIf(::isIcon),
                 widthPx = it.widthPx.coerceIn(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX),
                 zoomPercent = it.zoomPercent.coerceIn(ZOOM_MIN, ZOOM_MAX),
             )
@@ -336,7 +353,7 @@ private fun fail(message: String): Nothing = throw WorkspaceException(message)
 
 private fun Workspace.add(site: SiteId, profile: String, url: String, home: String?, set: String?): Workspace {
     if (profile(profile).site != site) fail(tr("プロファイルのサイトとカラムのサイトが違います", "The profile and the column are for different sites"))
-    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home, set = set?.let { set(it).id } ?: currentSet))
+    return copy(columns = columns + Column("c${nextNumber(columnIds, "c")}", site, profile, url, home = home, set = set?.let { set(it).id } ?: currentSet))
 }
 
 private fun Workspace.copyColumn(c: Column, set: String) = copy(columns = columns + c.copy(id = "c${nextNumber(columnIds, "c")}", set = set))

@@ -3,6 +3,7 @@ package app.snacchi.site
 import app.snacchi.workspace.SiteId
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.URL
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -89,6 +90,24 @@ object Adapter {
 
     /** X のホームのタブで出しているリスト */
     const val HOME_LIST = "(() => { $HAVE try { return ok && a.homeList ? a.homeList() : null; } catch (e) { return null; } })()"
+
+    /** ページが指定しているアイコンの URL */
+    const val ICONS = "(() => { $HAVE try { return ok ? a.icons() : []; } catch (e) { return []; } })()"
+    private const val MAX_ICONS = 5
+    private const val MAX_ICON_URL = 200_000
+
+    /** `https:`（ユーザー名の付いていないもの）と `data:image/` だけを受け取る */
+    fun parseIcons(raw: String?): List<String> {
+        val list = runCatching { json.parseToJsonElement(raw ?: "[]") as? JsonArray }.getOrNull() ?: return emptyList()
+        return list.asSequence()
+            .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            .filter { it.length <= MAX_ICON_URL && (it.startsWith("data:image/") || isPlainHttps(it)) }
+            .take(MAX_ICONS)
+            .toList()
+    }
+
+    private fun isPlainHttps(s: String): Boolean =
+        s.startsWith("https://") && runCatching { URL(s).let { it.userInfo == null && it.host.isNotEmpty() } }.getOrDefault(false)
 
     /** 決まりは `adapter_bridge.rs` と同じ */
     fun parseHomeList(raw: String?): HomeList? {

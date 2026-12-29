@@ -12,7 +12,7 @@
     "windows": [
       { "label": "main", "create": false, "title": "snacchi", "width": 1280, "height": 800, "minWidth": 640, "minHeight": 480 }
     ],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' http://later.localhost; connect-src ipc: http://ipc.localhost" }
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://later.localhost; connect-src ipc: http://ipc.localhost" }
   },
   "bundle": {
     "active": true,

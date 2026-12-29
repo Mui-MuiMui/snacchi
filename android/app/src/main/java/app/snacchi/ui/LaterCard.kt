@@ -59,7 +59,7 @@ internal fun LaterCard(app: AppState, post: LaterPost, tags: List<LaterTag>, dat
             SiteMark(post.site, 36.dp)
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(highlighted(title, query, mark), Modifier.weight(1f, fill = false).alignByBaseline(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(highlighted(title, query, mark), Modifier.alignByBaseline(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (post.name != null && id != null) Text(highlighted(id, query, mark), Modifier.weight(1f, fill = false).alignByBaseline(), color = p.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 // 本文の後ろのほうに当たったときも見えるように、そのときは全部出す

@@ -3,6 +3,7 @@ import type { Column } from "../bindings/Column";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { Shell } from "../state/useShell";
 import { useColumnScroll } from "../state/useColumnScroll";
+import { useColumnIcon } from "../state/useColumnIcon";
 import { useLayoutReport } from "../state/useLayoutReport";
 import { clampColumnWidth, refreshesOften } from "../columnView";
 import { getBackend } from "../ipc";
@@ -28,6 +29,7 @@ export function Columns({ shell, columns, scroller, visible, active, onActivate 
   const move = useRef<((ev: React.PointerEvent<HTMLElement>) => void) | null>(null);
   useLayoutReport(scroller, columns.map((c) => `${c.id}:${c.width_px}`).join(","), visible);
 
+  const pickIcon = useColumnIcon(apply, shell.showNotice);
   const scrollColumns = useColumnScroll(scroller);
   const onWheel = useCallback(
     (e: React.WheelEvent<HTMLElement>) => {
@@ -124,6 +126,7 @@ export function Columns({ shell, columns, scroller, visible, active, onActivate 
             titleProps={titleProps(c)}
             onApply={(cmd) => void apply(cmd)}
             onNavigate={(a) => navigate(c.id, a)}
+            onPickIcon={(from) => pickIcon(c.id, from)}
           />
           <div className="column-resizer" role="separator" aria-orientation="vertical" aria-label={tr("幅を変更", "Resize column")} data-active={live?.id === c.id ? "" : undefined} {...resizer(c)} />
         </Fragment>

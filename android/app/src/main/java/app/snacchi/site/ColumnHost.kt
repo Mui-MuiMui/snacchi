@@ -147,6 +147,14 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         w.evaluateJavascript(Adapter.HOME_LIST) { if (w === web) state.homeList = Adapter.parseHomeList(it) }
     }
 
+    /** ページを出している WebView の名乗り。アイコンの画像も同じ名乗りで取る。ページがなければ null */
+    val userAgent: String? get() = web?.settings?.userAgentString
+
+    /** ページが指定しているアイコンの URL を聞く */
+    fun findIcons(done: (List<String>) -> Unit) {
+        web?.evaluateJavascript(Adapter.ICONS) { done(Adapter.parseIcons(it)) } ?: done(emptyList())
+    }
+
     fun reload() {
         state.error = null
         stopReconnecting()

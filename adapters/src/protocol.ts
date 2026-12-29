@@ -52,4 +52,5 @@ export interface AdapterApi {
   homeList?(): HomeList | null; // ホーム上部のタブで出しているリスト。リストでなければ null。URL から分からないサイト（X）だけが持つ
   takeLiked?(): PostRef[]; // 前に呼ばれてから、利用者がいいねを付けた投稿（メディアのあるものだけ）。呼ばれている間だけ見張る。いいねの保存に対応するサイトだけが持つ
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
+  icons(): string[]; // ページが指定しているアイコンの URL（https か data:image/）。先頭から順に試す。多くても 5 つ
 }

@@ -8,8 +8,9 @@ import type { NavigateAction } from "../bindings/NavigateAction";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, refreshWarning, saveLikedLabel, startPageHint, type ColumnKind } from "../columnView";
 import { tr } from "../lang";
+import type { IconSource } from "../state/useColumnIcon";
 import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark } from "./SiteMark";
 
 type Props = {
   column: Column;
@@ -29,6 +30,7 @@ type Props = {
   failed?: boolean;
   onApply: (cmd: WorkspaceCommand) => void;
   onNavigate: (action: NavigateAction) => void;
+  onPickIcon: (from: IconSource) => void;
   /** 幅をドラッグしている間の幅（px）。離すまで保存はしない */
   widthPx?: number;
   /** 並べ替えのドラッグの様子。`state` は持ち上げているカラム、`drop` は落とす位置の線 */
@@ -50,7 +52,7 @@ function chipLabel(kind: ColumnKind): string | null {
   }
 }
 
-export function ColumnFrame({ column, profileName, active, onActivate, otherSets = [], refreshesOften = false, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, widthPx, drag, titleProps }: Props) {
+export function ColumnFrame({ column, profileName, active, onActivate, otherSets = [], refreshesOften = false, status, notice, onCloseNotice, progress, failed, onApply, onNavigate, onPickIcon, widthPx, drag, titleProps }: Props) {
   const kind = columnKind(column.site, status, failed);
   const [menuOpen, setMenuOpen] = useState(false);
   const url = status?.url || column.url;
@@ -65,7 +67,7 @@ export function ColumnFrame({ column, profileName, active, onActivate, otherSets
     >
       <header className="column-header">
         <div className="column-title" {...titleProps}>
-          <SiteMark site={column.site} home={column.home} size={22} />
+          <ColumnMark column={column} size={22} />
           <span className="column-name">{profileName}</span>
           {status?.account && <span className="column-account" title={tr("ページにログインしているアカウント", "Account logged in on this page")}>@{status.account}</span>}
           <span className="spacer" />
@@ -97,7 +99,7 @@ export function ColumnFrame({ column, profileName, active, onActivate, otherSets
           {kind === "loading" && !progress && <span className="load-bar" role="progressbar" aria-label={tr("読み込み中", "Loading")} />}
         </div>
         {menuOpen && (
-          <ColumnMenu column={column} url={url} homeList={status?.home_list ?? null} refreshesOften={refreshesOften} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onClose={() => setMenuOpen(false)} />
+          <ColumnMenu column={column} url={url} homeList={status?.home_list ?? null} refreshesOften={refreshesOften} canStartHere={kind !== "login" && kind !== "failed"} otherSets={otherSets} onApply={onApply} onNavigate={onNavigate} onPickIcon={onPickIcon} hasPage={kind === "live" || kind === "loading" || kind === "login"} onClose={() => setMenuOpen(false)} />
         )}
       </header>
       <div className="column-body" data-column-body={column.id}>
@@ -143,7 +145,7 @@ function Message({ icon, title, text, button, onClick }: { icon?: React.ReactNod
   );
 }
 
-function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, otherSets, onApply, onNavigate, onClose }: { column: Column; url: string; homeList: ColumnStatus["home_list"]; refreshesOften: boolean; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onClose: () => void }) {
+function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, otherSets, onApply, onNavigate, onPickIcon, hasPage, onClose }: { column: Column; url: string; homeList: ColumnStatus["home_list"]; refreshesOften: boolean; canStartHere: boolean; otherSets: ColumnSet[]; onApply: (c: WorkspaceCommand) => void; onNavigate: (a: NavigateAction) => void; onPickIcon: (from: IconSource) => void; hasPage: boolean; onClose: () => void }) {
   const { start_url: start } = column;
   const home = start ?? column.home;
   const startsHere = start !== undefined && displayUrl(start) === displayUrl(url);
@@ -206,6 +208,13 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
       {!list && !startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{startHint ? tr("ホームを最初に開く", "Set Home as start page") : tr("このページを最初に開く", "Set as start page")}</button>}
       {list?.url === null && <div className="menu-hint">{tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")}</div>}
       {startHint && !list && <div className="menu-hint">{startHint}</div>}
+      <hr />
+      <div className="menu-label">{tr("アイコン", "Icon")}</div>
+      <div className="menu-row wrap icon-row" role="group" aria-label={tr("アイコン", "Icon")}>
+        <button type="button" role="menuitem" onClick={() => { onClose(); onPickIcon("file"); }}>{tr("画像を選ぶ", "Choose image")}</button>
+        <button type="button" role="menuitem" disabled={!hasPage} onClick={() => { onClose(); onPickIcon("favicon"); }}>{tr("ファビコン", "Site favicon")}</button>
+        {column.icon && <button type="button" role="menuitem" onClick={() => onPickIcon("none")}>{tr("元に戻す", "Reset")}</button>}
+      </div>
       {otherSets.length > 0 && (
         <>
           <hr />

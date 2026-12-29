@@ -152,6 +152,8 @@ data class Column(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
     /** 起動したときと「ホーム」で開くページ。利用者が選んだときだけ持つ。`home` を使い回さない理由は `model.rs` */
     @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
+    /** 利用者が選んだアイコン（`ColumnIcon.kt`）。サイトのマークの代わりに出す */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: String? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
