@@ -49,7 +49,7 @@ export function LaterCard({ post, tags, query, date, picking, onPick, onOpen, on
             <span className="later-title"><Marked text={title} query={query} /></span>
             {post.name && account && <small className="later-id"><Marked text={account} query={query} /></small>}
           </span>
-          {detail && <small data-text={!!post.text}>{post.text ? <Marked text={post.text} query={query} /> : detail}</small>}
+          {detail && <small data-text={!!post.text} data-whole={(!!query && post.text?.toLowerCase().includes(query)) || undefined}>{post.text ? <Marked text={post.text} query={query} /> : detail}</small>}
           <span className="hint">{date.format(post.saved_at * 1000)}</span>
         </span>
         {post.thumb && <img src={thumbUrl(post.thumb)} alt="" loading="lazy" />}

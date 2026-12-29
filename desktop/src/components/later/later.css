@@ -13,6 +13,8 @@
 .later-id { min-width: 0; flex: 1 2 0; font-weight: 400; }
 .later-body small { color: var(--color-text-muted); }
 .later-body small[data-text="true"] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-size: inherit; color: var(--color-text); }
+/* 検索で一致したところが、省略されて見えなくならないように */
+.later-body small[data-whole] { -webkit-line-clamp: none; }
 .later-body .hint { margin-top: auto; }
 .later-card:not(:has(img)) .later-name { padding-right: 28px; }
 /* 画像の上でも見えるように、丸い下地を付ける */

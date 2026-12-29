@@ -230,12 +230,16 @@ const run = {
   },
   /** 「あとで見る」の一覧。見本の投稿だけを入れる */
   async later() {
-    const post = (site, url, account, day, text = null, thumb = null) => ({ site, url, account, text, thumb, saved_at: Date.UTC(2026, 11, day) / 1000 });
+    const at = Date.UTC(2026, 11, 27) / 1000;
+    const edit = (v) => ({ v, at });
+    const tag = (id, name, color) => ({ site: "tag", url: `tag:${id}`, saved_at: at, edits: { name: edit(name), color: edit(color), used: edit(true) } });
+    const post = (site, url, account, name, day, text = null, thumb = null, ...tags) => ({ site, url, account, name, text, thumb, saved_at: Date.UTC(2026, 11, day) / 1000, edits: Object.fromEntries(tags.map((id) => [`tag:${id}`, edit(true)])) });
     const posts = [
-      post("x", "https://x.com/sample/status/100", "sample", 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg"),
-      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps")),
-      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", 25, null, "orange.jpg"),
-      post("crepu", "https://crepu.net/post/100", null, 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up")),
+      post("x", "https://x.com/sample/status/100", "sample", tr("サンプル太郎", "Sample Taro"), 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg", "1"),
+      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", tr("見本の色えんぴつ", "Pencil Sample"), 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), null, "2"),
+      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", null, 25, null, "orange.jpg"),
+      post("crepu", "https://crepu.net/post/100", null, tr("見本サークル", "Sample Circle"), 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), null, "1"),
+      tag("1", tr("イベント", "Events"), "red"), tag("2", tr("お絵かき", "Drawing"), "blue"), tag("3", tr("あとで読む", "To read"), null),
     ];
     await launchWith({
       "workspace.json": workspace(), "read-later.json": { posts },
@@ -246,10 +250,19 @@ const run = {
     await sleep(800);
     await shot("read-later-menu", await around(open, 80, 30));
     await tap(open);
-    const [, top] = (await find("@sample")).box;
+    const [, top] = (await find(tr("サンプル太郎", "Sample Taro"))).box;
     const [, , , bottom] = (await find("2026")).box;
     const [l, t, r, b] = (await find(tr("一覧から削除", "from the list"))).box;
     await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
+    const add = tr("＋ タグ", "+ Tag");
+    await shot("later-tag-add", grow((await find(add)).box, 16));
+    await tap(add);
+    await sleep(800);
+    const sheet = nodes();
+    const last = (text) => sheet.filter((n) => n.text === text).at(-1).box;
+    const [x1, y1] = last(tr("イベント", "Events"));
+    const [, , x2, y2] = last(tr("あとで読む", "To read"));
+    await shot("later-tag", grow([x1, y1, x2, y2], 30), await around(tr("新しいタグ", "New tag"), 60, 40));
   },
   /** 「あとで見る」の同期。PC とつなぐ前の設定の画面 */
   async sync() {
