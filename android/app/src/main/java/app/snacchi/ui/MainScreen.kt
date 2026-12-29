@@ -289,13 +289,14 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
 @Composable
 private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
+    // 選んでいる印の枠を、アイコンの形に合わせる
+    val shape = if (c.icon != null) RoundedCornerShape(percent = 26) else CircleShape
     val name = app.workspace.profileOf(c)?.name ?: c.site.label
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(if (selected) p.accent else p.surface).clickable(onClick = onClick).semantics { contentDescription = "${c.site.label} $name" },
+        Modifier.size(44.dp).clip(shape).background(if (selected) p.accent else p.surface).clickable(onClick = onClick).semantics { contentDescription = "${c.site.label} $name" },
         Alignment.Center,
     ) {
-        // 切り抜くと、利用者が選んだ角丸のアイコンの角が欠ける
-        Box(Modifier.size(38.dp).background(p.surface, CircleShape), Alignment.Center) {
+        Box(Modifier.size(38.dp).background(p.surface, shape), Alignment.Center) {
             SiteMark(c, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
         }
     }

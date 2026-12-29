@@ -46,6 +46,9 @@ const tap = async (text, nth) => { const [l, t, r, b] = (await find(text, nth)).
 const shot = async (name, ...marks) => saveShot(lang, `android-${name}`, adb("exec-out", "screencap", "-p"), marks, 0.7);
 const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`); await sleep(700); };
 
+/** カラムのメニューの下のほうを出す */
+const menuEnd = () => swipe(1900, 700);
+
 function setUp() {
   sh(`cmd locale set-device-locale ${tr("ja-JP", "en-US")}`);
   sh("cmd uimode night no");
@@ -189,6 +192,7 @@ const run = {
     await tapAt(970, (await find(save)).box[1] + 20);
     const [, saveTop, , saveBottom] = (await find(save)).box;
     await shot("save-liked", [40, saveTop - 34, 1040, saveBottom + 34]);
+    await menuEnd();
     await tap(tr("設定", "Settings"));
     const links = tr("スマホの設定を開く", "Open phone settings");
     for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);
@@ -224,6 +228,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("まとめて検索", "Search sites");
     await sleep(800);
+    await menuEnd();
     const [l, t, r, b] = (await find(open)).box;
     await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
     // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
@@ -256,6 +261,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("あとで見る", "Saved for later");
     await sleep(800);
+    await menuEnd();
     await shot("read-later-menu", await around(open, 80, 30));
     await tap(open);
     const [, top] = (await find("@sample")).box;
@@ -268,6 +274,7 @@ const run = {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
+    await menuEnd();
     await tap(tr("設定", "Settings"));
     const scan = tr("QR コードを読み取る", "Scan QR code");
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
