@@ -104,7 +104,7 @@ class SnacchiApp : Application() {
 val Context.appState: AppState get() = (applicationContext as SnacchiApp).state
 
 /** 長押しで開いたシート */
-data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?)
+data class PostSheet(val columnId: String, val post: PostRef, val actions: List<PostAction>, val text: String?, val thumb: String?, val name: String? = null)
 
 /** コピーや共有、リンクで渡された URL を開く前に、利用者に決めてもらうこと */
 sealed interface PendingOpen {
@@ -352,6 +352,29 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         syncer.changed()
     }
 
+    /** 利用者がタグを変えた。`record` は、削除を PC に伝えるか。変わらなければ何もしない */
+    fun editLater(change: (list: ReadLater, now: Long, record: Boolean) -> ReadLater) {
+        val next = change(readLater, System.currentTimeMillis() / 1000, syncer.connected)
+        if (next == readLater) return
+        keepLater(next)
+        syncer.changed()
+    }
+
+    /** タグの絞り込みを「どれかを含む」にするか */
+    var laterAnyTag by mutableStateOf(laterFile.anyTag)
+        private set
+
+    fun chooseAnyTag(any: Boolean) {
+        laterAnyTag = any
+        writer.execute {
+            try {
+                laterFile.anyTag = any
+            } catch (e: IOException) {
+                Log.w("snacchi", "read-later-any-tag", e)
+            }
+        }
+    }
+
     override fun replaceLater(next: ReadLater, saved: (Boolean) -> Unit) {
         val gone = readLater.posts.map { it.url } - next.posts.map { it.url }.toSet()
         keepLater(next, saved)
@@ -473,7 +496,7 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         val host = hosts[s.columnId] ?: return
         when (action) {
             is PostAction.CopyUrl -> copy(host, action.url, tr("URL をコピーしました", "URL copied"))
-            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000)?.let {
+            is PostAction.ReadLater -> LaterPost.of(s.post, s.text, System.currentTimeMillis() / 1000, s.name)?.let {
                 keepLater(readLater.with(it))
                 if (s.thumb != null) saver.thumb(host, s.post, s.thumb) { jpeg -> keepThumb(it.url, jpeg, syncer::changed) }
                 syncer.changed()
@@ -615,7 +638,7 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     override fun resolved(column: Column, result: Result<Resolved>) {
         val host = hosts[column.id] ?: return
         when (val r = result.getOrNull()) {
-            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb)
+            is Resolved.Found -> sheet = PostSheet(column.id, r.post, actionsFor(r.post, r.hit, r.text), r.text, r.thumb, r.name)
             is Resolved.NotFound -> if (r.reason == FailReason.DataMissing || r.reason == FailReason.AdapterMissing) unreadable(host)
             null -> unreadable(host)
         }
