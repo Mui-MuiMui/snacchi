@@ -41,7 +41,12 @@ data class SettingsFile(
 
         fun of(ws: Workspace) = SettingsFile(
             ws.profiles.map { FileProfile(it.id, it.name, it.site.id) }.putBack(ws.kept.profiles) { FileProfile(it.text("id"), it.text("name").ifEmpty { it.text("id") }, it.text("site")) },
-            ws.columns.map { FileColumn(it.profile, it.home, it.startUrl, it.widthPx, it.zoomPercent, it.autoRefreshSecs, it.notify, it.saveLiked, if (ws.hasOnlyTheDefaultSet) null else it.set) }.putBack(ws.kept.columns, ::keptColumn),
+            ws.columns.map {
+                FileColumn(
+                    it.profile, home = it.home, startUrl = it.startUrl, icon = it.icon, widthPx = it.widthPx, zoomPercent = it.zoomPercent,
+                    autoRefreshSecs = it.autoRefreshSecs, notify = it.notify, saveLiked = it.saveLiked, set = if (ws.hasOnlyTheDefaultSet) null else it.set,
+                )
+            }.putBack(ws.kept.columns, ::keptColumn),
             ws.settings.run { FileSettings(null, filenameTemplate, suspendAfterSecs, discardAfterSecs, theme, quietHours, language) },
             if (ws.hasOnlyTheDefaultSet) emptyList() else ws.sets.map { FileSet(it.id, it.name) },
         )
@@ -70,8 +75,10 @@ data class FileProfile(val id: String, val name: String, val site: String)
 
 /** 新しい版が形を変えていても書き出せるように、読めない項目は既定の値にする */
 private fun keptColumn(k: KeptItem) = FileColumn(
-    k.text("profile"), k.text("home").ifEmpty { null }, k.text("start_url").ifEmpty { null }, k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, k.number("zoom_percent") ?: ZOOM_DEFAULT,
-    k.number("auto_refresh_secs"), k.json["notify"] == JsonPrimitive(true), k.json["save_liked"] == JsonPrimitive(true), k.text("set").ifEmpty { null },
+    k.text("profile"), home = k.text("home").ifEmpty { null }, startUrl = k.text("start_url").ifEmpty { null }, icon = k.text("icon").takeIf(::isIcon),
+    widthPx = k.number("width_px") ?: COLUMN_WIDTH_DEFAULT, zoomPercent = k.number("zoom_percent") ?: ZOOM_DEFAULT,
+    autoRefreshSecs = k.number("auto_refresh_secs"), notify = k.json["notify"] == JsonPrimitive(true), saveLiked = k.json["save_liked"] == JsonPrimitive(true),
+    set = k.text("set").ifEmpty { null },
 )
 
 /** サイトはプロファイルで決まる */
@@ -83,6 +90,8 @@ data class FileColumn(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
     /** 利用者が選んだ、最初に開くページ */
     @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
+    /** 利用者が選んだアイコン（`ColumnIcon.kt`） */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: String? = null,
     @SerialName("width_px") val widthPx: Int,
     @SerialName("zoom_percent") val zoomPercent: Int,
     @SerialName("auto_refresh_secs") val autoRefreshSecs: Int? = null,
