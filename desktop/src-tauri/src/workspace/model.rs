@@ -17,6 +17,9 @@ pub enum SiteId {
     Chiact,
     Mixi2,
     Crepu,
+    /// Misskey のサーバーは、1 つずつ別のサイトとして足す。アダプタの中身は共通（`adapters/src/misskey/`）
+    MisskeyIo,
+    Threads,
     /// 利用者が URL を指定したカラム。サイト専用の機能は使わない
     Web,
 }

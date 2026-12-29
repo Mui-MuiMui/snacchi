@@ -113,6 +113,28 @@
                 <data android:host="www.crepu.net" />
                 <data android:pathPrefix="/post/" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="misskey.io" />
+                <data android:pathPrefix="/notes/" />
+                <data android:pathPrefix="/@" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="threads.com" />
+                <data android:host="www.threads.com" />
+                <data android:host="threads.net" />
+                <data android:host="www.threads.net" />
+                <data android:pathPrefix="/@" />
+            </intent-filter>
         </activity>
         <!-- QR コードの読み取り。ライブラリの指定のままだと、縦に持っていても横向きになる -->
         <activity

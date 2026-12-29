@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>All your social feeds, side by side.</b><br>
-  snacchi is a browser for Windows that shows X, Bluesky, Pommu, Chiact, mixi2, and Crepu in columns.<br>
+  snacchi is a browser for Windows that shows X, Bluesky, Pommu, Chiact, mixi2, Crepu, Misskey.io, and Threads in columns.<br>
   It doesn’t use any social network’s API.
 </p>
 
@@ -30,8 +30,10 @@ Any other site can also be opened in a column by entering its URL. For those sit
 | Chiact | Social network for artists and their fans, from the maker of Clip Studio Paint | ✓ | ✓ | ✓ (as PNG) | – | ✓ |
 | mixi2 | Social network from the company behind mixi, a long-running Japanese social network | ✓ | ✓ | One at a time (as PNG) | One at a time | – |
 | Crepu (くるっぷ) | Japanese social network for sharing manga, art, and fiction | ✓ | ✓ | – | – | ✓ |
+| Misskey.io | The largest Japanese server on Misskey, an open-source social network | ✓ | ✓ | ✓ (WebP as PNG) | ✓ | ✓ |
+| Threads | | ✓ | ✓ | ✓ (WebP as PNG) | ✓ | ✓ |
 
-On Bluesky, posts from people who host their data outside Bluesky’s own servers are saved with display-size images, and their videos can’t be saved.
+On Bluesky, posts from people who host their data outside Bluesky’s own servers are saved with display-size images, and their videos can’t be saved. On Misskey.io, if an image or video is hidden as sensitive, reveal it before you save it.
 
 ## It’s just a browser
 
@@ -47,12 +49,12 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 
 - **Columns side by side**: drag to change their width and order, or set an exact width in Settings. Your layout is still there the next time you open snacchi
 - **Column icons**: use any image or the site’s favicon as a column’s icon. Change it from the column’s “…” menu
-- **Search sites**: type your search once to open each site’s search page in its own column. It works on X, Bluesky, Pommu, Chiact, mixi2, and Crepu
+- **Search sites**: type your search once to open each site’s search page in its own column. It works on X, Bluesky, Pommu, Chiact, mixi2, Crepu, Misskey.io, and Threads. On Misskey.io, press the search button on the page to see the results
 - **Start page**: open a list or another page, then choose “Set as start page” in the column’s “…” menu to start there every time. If you view a list in the tabs at the top of X’s Home, choose “Set this list as start page” to open that list’s own page from the next start
 - **Column sets**: group columns into named sets, such as “Art” and “Friends”. Add them under “Column sets” in Settings, and switch with the buttons above the columns. Choose “Edit” next to a set to add, reorder, or close columns. When adding, you can pick columns from your other sets or accounts whose columns you’ve closed. You can also move or copy a column to another set from its “…” menu. Logins are shared between sets, and notifications arrive even while another set is open
 - **Multiple accounts**: each profile has its own login, so you can keep two accounts on the same site next to each other
 - **Save with a right-click**: save one image, all images in a post, or a video. The table above shows what works on each site. File names include the account name and the image ID
-- **Save posts you like**: when you like a post, its images and videos are saved automatically. Turn this on in the column’s “…” menu. It works on X, Bluesky, Pommu, and Chiact. On Chiact, saving starts when you add a reaction
+- **Save posts you like**: when you like a post, its images and videos are saved automatically. Turn this on in the column’s “…” menu. It works on X, Bluesky, Pommu, Chiact, Misskey.io, and Threads. On Chiact and Misskey.io, saving starts when you add a reaction
 - **Save for later**: right-click a post (long-press on Android) to add it to one list for all your sites. Each entry shows the start of the text and a small image (no image for Crepu), and you can search the list or filter it by site and tag. The list stays on your own PC and phone. You can sync it between a PC and phone on the same Wi-Fi (off by default)
 - **Copy clean post URLs**: tracking parameters such as `?s=` are left out
 - **Copy post text** (Android): long-press a post to copy all of its text or just a part

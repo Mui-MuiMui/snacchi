@@ -40,7 +40,7 @@ pub fn pinned(c: &Column, in_open_set: bool) -> bool {
 /// カラムごとの記録。破棄してもカラムが残る間は持ち続ける
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Timer {
-    /// 数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数え、最初からある分も知らせる
+    /// 数えるのが、読むとサイトが 0 に戻す未読の数か（`counts_own_unread` のサイト）。自動更新も通知もオフでも数え、最初からある分も知らせる
     unread: bool,
     /// 更新のズレ（千分率）。`next_phase` で決め、カラムがある間は変えない
     phase: u32,

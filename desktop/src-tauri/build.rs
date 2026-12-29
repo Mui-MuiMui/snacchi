@@ -5,7 +5,17 @@ fn main() {
     // `adapters/dist/` は Rust のビルドより先に作っておく必要がある
     let dist = Path::new("../../adapters/dist");
     println!("cargo:rerun-if-changed={}", dist.display());
-    for site in ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"] {
+    for site in [
+        "x",
+        "bluesky",
+        "pommu",
+        "chiact",
+        "mixi2",
+        "crepu",
+        "misskey_io",
+        "threads",
+        "web",
+    ] {
         let file = dist.join(format!("{site}.js"));
         assert!(
             file.exists(),

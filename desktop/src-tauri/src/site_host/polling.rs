@@ -32,6 +32,18 @@ pub(super) fn check_draft(wv: &ICoreWebView2, done: impl FnOnce(bool) + 'static)
     }
 }
 
+/// サイトに名乗っているブラウザーの名前
+pub(super) fn user_agent(wv: &ICoreWebView2) -> Option<String> {
+    unsafe {
+        let mut p = PWSTR::null();
+        wv.Settings()
+            .and_then(|s| s.cast::<ICoreWebView2Settings2>())
+            .and_then(|s| s.UserAgent(&mut p))
+            .map(|()| take_pwstr(p))
+            .ok()
+    }
+}
+
 /// ページが指定しているアイコンと、取るときに名乗るブラウザの名前を `done` に渡す。ページが開いていなければ呼ばない
 pub fn page_icons(id: &ColumnId, done: impl FnOnce(Vec<PageIcon>, String) + 'static) {
     let wv = with(|h| {
@@ -40,14 +52,7 @@ pub fn page_icons(id: &ColumnId, done: impl FnOnce(Vec<PageIcon>, String) + 'sta
             .and_then(|e| e.view().map(|v| v.wv.clone()))
     });
     let Some(wv) = wv else { return };
-    let user_agent = unsafe {
-        let mut p = PWSTR::null();
-        wv.Settings()
-            .and_then(|s| s.cast::<ICoreWebView2Settings2>())
-            .and_then(|s| s.UserAgent(&mut p))
-            .map(|()| take_pwstr(p))
-            .unwrap_or_default()
-    };
+    let user_agent = user_agent(&wv).unwrap_or_default();
     let done = std::cell::RefCell::new(Some(done));
     unsafe {
         let _ = wv.ExecuteScript(

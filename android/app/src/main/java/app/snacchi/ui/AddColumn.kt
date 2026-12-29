@@ -58,7 +58,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, set: String? = null, o
                 Text(tr("カラムを追加", "Add column"), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 if (onReuse != null && found == null) TextButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 4) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
                 SiteId.entries.forEach { s ->
                     val on = s == site
                     Column(

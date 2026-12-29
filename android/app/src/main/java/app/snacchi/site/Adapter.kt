@@ -155,8 +155,8 @@ object Adapter {
     private fun check(expected: SiteId, p: PostRef) {
         if (p.site != expected) throw BridgeException("site_mismatch")
         checkId(p.postId)
-        // Bluesky のアカウント名はドメインの形（alice.bsky.social）
-        if (p.site == SiteId.Bluesky && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
+        // Bluesky のアカウント名はドメインの形（alice.bsky.social）で、Threads も . を使える
+        if (p.site in setOf(SiteId.Bluesky, SiteId.Threads) && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
         p.url?.let { checkUrl(it, listOf(expected.postHost)) }
         p.media.forEachIndexed { i, m ->
             if (m.index != i) throw BridgeException("bad_media_index")
@@ -180,6 +180,6 @@ object Adapter {
             throw BridgeException("bad_url")
         }
         if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1 || u.host == null) throw BridgeException("bad_url")
-        if (u.host !in hosts) throw BridgeException("host_not_allowed")
+        if (hosts.none { if (it.startsWith("*.")) u.host.endsWith(it.drop(1)) else u.host == it }) throw BridgeException("host_not_allowed")
     }
 }

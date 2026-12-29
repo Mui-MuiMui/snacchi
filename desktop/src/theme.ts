@@ -64,6 +64,6 @@ export function applyTheme(theme: "light" | "dark" | "system"): void {
 export const TAG_COLORS = Object.keys(tokens.tag) as TagColor[];
 
 /** 画面に並べる順 */
-export const SITES: SiteId[] = ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"];
+export const SITES = Object.keys(tokens.site) as SiteId[];
 
 export const siteName = (site: SiteId): string => tr(tokens.site[site].name, tokens.site[site].name_en);

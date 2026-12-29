@@ -1,5 +1,6 @@
 package app.snacchi.media
 
+import android.webkit.WebSettings
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -62,6 +63,7 @@ class Saver(private val app: Context) {
     /** いいねした投稿の保存。1 件ずつ、間をあける。手で頼んだ保存を待たせないように、別のスレッドにする */
     private val likedWorker = Executors.newSingleThreadExecutor()
     private var likedFetched = 0L
+    private val userAgent by lazy { WebSettings.getDefaultUserAgent(app) }
     private val main = Handler(Looper.getMainLooper())
 
     private companion object {
@@ -241,6 +243,8 @@ class Saver(private val app: Context) {
         connectTimeout = 15_000
         readTimeout = 30_000
         setRequestProperty("Accept-Encoding", "identity")
+        // Misskey.io の画像の中継は、ブラウザーでないと、もとのサーバーへ転送する
+        setRequestProperty("User-Agent", userAgent)
     }
 
     private fun download(profile: String, post: PostRef, m: MediaRef, out: OutputStream, onProgress: (Long, Long?) -> Unit) {
