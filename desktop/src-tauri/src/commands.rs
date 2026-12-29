@@ -442,8 +442,8 @@ pub async fn pick_settings_file(app: AppHandle) -> Option<PickedSettings> {
     }
 }
 
-/// 設定ファイルは数 KB。違うファイルを選んでも、丸ごと読み込まないようにする
-const MAX_SETTINGS_FILE_BYTES: u64 = 1024 * 1024;
+/// 設定ファイルは、カラムのアイコンを入れても 1 MB ほど。違うファイルを選んでも、丸ごと読み込まないようにする
+const MAX_SETTINGS_FILE_BYTES: u64 = 8 * 1024 * 1024;
 
 fn read_settings_file(path: &Path, mut now: Workspace) -> Result<PickedSettings, String> {
     let mut bytes = Vec::new();

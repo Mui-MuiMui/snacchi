@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::icon::is_icon;
 use super::kept::put_back;
 use super::{
     KeptItem, ProfileId, QuietHours, SetId, SiteId, Theme, Workspace, COLUMN_WIDTH_DEFAULT,
@@ -66,6 +67,10 @@ pub struct FileColumn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub start_url: Option<String>,
+    /// 利用者が選んだアイコン（`icon.rs`）。サイトのマークの代わりに出す
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<String>,
     pub width_px: u32,
     pub zoom_percent: u32,
     pub auto_refresh_secs: Option<u32>,
@@ -161,6 +166,7 @@ impl SettingsFile {
                 profile: c.profile.clone(),
                 home: c.home.clone(),
                 start_url: c.start_url.clone(),
+                icon: c.icon.clone(),
                 width_px: c.width_px,
                 zoom_percent: c.zoom_percent,
                 auto_refresh_secs: c.auto_refresh_secs,
@@ -241,6 +247,7 @@ fn kept_column(k: &KeptItem) -> FileColumn {
         profile: ProfileId(k.text("profile").into()),
         home: Some(k.text("home").to_string()).filter(|h| !h.is_empty()),
         start_url: Some(k.text("start_url").to_string()).filter(|u| !u.is_empty()),
+        icon: Some(k.text("icon").to_string()).filter(|i| is_icon(i)),
         width_px: number("width_px").unwrap_or(COLUMN_WIDTH_DEFAULT),
         zoom_percent: number("zoom_percent").unwrap_or(ZOOM_DEFAULT),
         auto_refresh_secs: number("auto_refresh_secs"),

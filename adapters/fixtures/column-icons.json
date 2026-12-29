@@ -1,0 +1,42 @@
+[
+  {
+    "name": "小さな WebP",
+    "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
+    "ok": true
+  },
+  {
+    "name": "空",
+    "icon": "",
+    "ok": false
+  },
+  {
+    "name": "ファイルの場所",
+    "icon": "C:\\Users\\sample\\Pictures\\icon.webp",
+    "ok": false
+  },
+  {
+    "name": "サイトの画像の URL",
+    "icon": "https://example.com/icon.webp",
+    "ok": false
+  },
+  {
+    "name": "別の形式の名前",
+    "icon": "data:image/svg+xml;base64,PHN2Zy8+",
+    "ok": false
+  },
+  {
+    "name": "中身が WebP でない",
+    "icon": "data:image/webp;base64,iVBORw0KGgoAAAANSUhEUg==",
+    "ok": false
+  },
+  {
+    "name": "base64 でない",
+    "icon": "data:image/webp;base64,UklGR%%",
+    "ok": false
+  },
+  {
+    "name": "後ろに別のものが続く",
+    "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA\"onerror=\"",
+    "ok": false
+  }
+]

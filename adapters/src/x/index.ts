@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { Likes } from "../common/likes";
 import { lookVisible } from "../common/look-visible";
 import { watchOpened } from "../common/opened";
@@ -51,6 +52,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
     homeList: () => lists.shown(),
     takeLiked: () => likes.take(),
   };

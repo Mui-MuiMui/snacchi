@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hookResponses } from "../common/hook-responses";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { Likes } from "../common/likes";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
@@ -58,6 +59,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, false), // 画像の表示はダイアログなので、触れた場所で分かる
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
     takeLiked: () => likes.take(),
   };
 }
