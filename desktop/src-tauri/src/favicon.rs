@@ -57,7 +57,7 @@ fn image_type(bytes: &[u8]) -> Option<&'static str> {
         _ => {
             let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_lowercase();
             let head = head.trim_start_matches('\u{feff}').trim_start();
-            let markup = ["<svg", "<?xml", "<!--", "<!doctype svg"];
+            let markup = ["<svg", "<?xml", "<!--", "<!doctype"];
             (markup.iter().any(|m| head.starts_with(m))
                 && head.contains("<svg")
                 && !head.contains("<html"))

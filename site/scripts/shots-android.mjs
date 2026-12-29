@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|later|sync> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -183,8 +183,8 @@ const run = {
     const [, refresh] = (await find(tr("自動更新", "Auto-refresh"))).box;
     const [, notify, , notifyEnd] = (await find(tr("新着を通知する", "Notify me"))).box;
     const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
-    const [, moves] = (await find(tr("左へ移動", "Move left"))).box;
-    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, moves - 70]);
+    const [, icon] = (await find(tr("アイコン", "Icon"))).box;
+    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, icon - 70]);
     const save = tr("いいねした画像・動画を保存", "Save liked images and videos");
     await tapAt(970, (await find(save)).box[1] + 20);
     const [, saveTop, , saveBottom] = (await find(save)).box;
@@ -205,6 +205,18 @@ const run = {
     sh("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://x.com/snacchi_example/status/1");
     await sleep(1500);
     console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
+  },
+  /** カラムのアイコン */
+  async icon() {
+    const ws = workspace();
+    const image = await sharp(await sampleThumb("#7aa7d9", "#dfe9f5")).resize(128).webp().toBuffer();
+    ws.columns[0].icon = `data:image/webp;base64,${image.toString("base64")}`;
+    await launchWith({ "workspace.json": ws });
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    const [, top] = (await find(tr("アイコン", "Icon"))).box;
+    const [, , , bottom] = (await find(tr("元に戻す", "Reset"))).box;
+    await shot("column-icon", [40, top - 20, 1040, bottom + 40]);
   },
   /** まとめて検索。言葉を入れるところまでで、検索はしない */
   async search() {

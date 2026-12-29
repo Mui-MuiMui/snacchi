@@ -210,7 +210,7 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
       {startHint && !list && <div className="menu-hint">{startHint}</div>}
       <hr />
       <div className="menu-label">{tr("アイコン", "Icon")}</div>
-      <div className="menu-row wrap" role="group" aria-label={tr("アイコン", "Icon")}>
+      <div className="menu-row wrap icon-row" role="group" aria-label={tr("アイコン", "Icon")}>
         <button type="button" role="menuitem" onClick={() => { onClose(); onPickIcon("file"); }}>{tr("画像を選ぶ", "Choose image")}</button>
         <button type="button" role="menuitem" disabled={!hasPage} onClick={() => { onClose(); onPickIcon("favicon"); }}>{tr("ファビコン", "Site favicon")}</button>
         {column.icon && <button type="button" role="menuitem" onClick={() => onApply({ type: "set_column_icon", id: column.id, icon: null })}>{tr("元に戻す", "Reset")}</button>}
