@@ -5,8 +5,12 @@ import app.snacchi.media.dataImage
 import app.snacchi.media.iconPlace
 import app.snacchi.media.iconRedirect
 import app.snacchi.media.isSvg
+import app.snacchi.media.readUntil
 import app.snacchi.site.Adapter
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.FileColumn
+import app.snacchi.workspace.FileProfile
+import app.snacchi.workspace.SettingsFile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
@@ -15,6 +19,7 @@ import app.snacchi.workspace.isIcon
 import app.snacchi.workspace.toFile
 import app.snacchi.workspace.workspaceFrom
 import java.io.File
+import java.io.InputStream
 import java.net.URL
 import kotlin.io.encoding.Base64
 import kotlinx.serialization.json.*
@@ -31,7 +36,7 @@ class ColumnIconTest {
     }
 
     @Test fun aLargeImageIsRefused() {
-        fun sized(bytes: Int) = "data:image/webp;base64," + Base64.Default.encode("RIFF0000WEBP".toByteArray().copyOf(bytes))
+        fun sized(bytes: Int) = "data:image/webp;base64," + Base64.Default.encode("RIFF0000WEBPVP8X".toByteArray().copyOf(bytes))
         assertTrue(isIcon(sized(40_000)))
         assertFalse(isIcon(sized(50_000)))
     }
@@ -51,6 +56,16 @@ class ColumnIconTest {
         val ws = Workspace().apply(Command.CreateProfile(SiteId.X, "a")).apply(Command.AddColumn(SiteId.X, "p1"))
         val edited = ws.copy(columns = ws.columns.map { it.copy(icon = "https://example.com/icon.webp") })
         assertNull(workspaceFrom(edited.toFile()).columns.single().icon)
+    }
+
+    /** この版の知らないサイトのカラムも、アイコンを付けたまま別の端末に移せる */
+    @Test fun iconsOfUnknownSitesAreCarriedThrough() {
+        val file = SettingsFile.of(Workspace()).copy(
+            profiles = listOf(FileProfile("p1", "a", "newsite")),
+            columns = listOf(FileColumn("p1", icon = icon, widthPx = 380, zoomPercent = 100, notify = false)),
+        )
+        val ws = workspaceFrom(Workspace().apply(Command.Import(file)).toFile())
+        assertEquals(icon, SettingsFile.of(ws).columns.single().icon)
     }
 
     @Test fun onlySafeIconAddressesAreTakenFromThePage() {
@@ -79,6 +94,15 @@ class ColumnIconTest {
         assertEquals("https://cdn.example.net/i.png", iconRedirect(from, "https://cdn.example.net/i.png")?.toString())
         assertEquals("https://example.com/i.png", iconRedirect(from, "/i.png")?.toString())
         for (to in listOf(null, "http://example.com/i.png", "https://user@example.com/i.png", "file:///data/x")) assertNull(iconRedirect(from, to))
+    }
+
+    @Test fun aServerThatNeverFinishesIsGivenUp() {
+        val endless = object : InputStream() {
+            override fun read() = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int = 1.also { Thread.sleep(5) }
+        }
+        assertNull(readUntil(endless, System.nanoTime() + 50_000_000))
+        assertArrayEquals(byteArrayOf(1, 2), readUntil(byteArrayOf(1, 2).inputStream(), System.nanoTime() + 5_000_000_000))
     }
 
     /** 選んだ画像は中央を切って埋め、ファビコンは切らずに全体を入れる */

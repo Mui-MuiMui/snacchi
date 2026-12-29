@@ -367,6 +367,20 @@ mod tests {
     }
 
     #[test]
+    fn icons_of_unknown_sites_are_carried_through() {
+        let icon = fixture("column-icons.json")[0]["icon"].clone();
+        let mut file = fixture("settings-file/windows.json");
+        file["profiles"][2]["site"] = "newsite".into();
+        file["columns"][2]["icon"] = icon.clone();
+        let mut ws = Workspace::default();
+        import(&mut ws, &file.to_string()).unwrap();
+        let ws = from_json(to_json(&ws).unwrap()).unwrap();
+        assert_eq!(ws.kept.columns.len(), 1);
+        let exported = serde_json::to_value(SettingsFile::of(&ws)).unwrap();
+        assert_eq!(exported["columns"][2]["icon"], icon);
+    }
+
+    #[test]
     fn replaced_columns_are_closed_before_the_new_ones_open_and_no_login_is_removed() {
         let mut ws = base();
         let json = String::from_utf8(SettingsFile::of(&base()).to_json().unwrap()).unwrap();

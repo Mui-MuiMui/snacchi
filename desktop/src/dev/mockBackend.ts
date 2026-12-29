@@ -242,7 +242,8 @@ export function createMockBackend(): Backend {
       const url = new URL(text.includes("://") ? text : `https://${text}`);
       return { type: "web", url: url.href, host: url.host };
     },
-    fetchFavicon: async () => sampleThumb("#7aa7d9", "#dfe9f5"),
+    // 1 つ目は開けない画像。次の候補に進む
+    fetchFavicon: async (_, skip) => (skip > 1 ? null : { image: skip === 0 ? "data:image/png;base64,AAAA" : sampleThumb("#7aa7d9", "#dfe9f5"), index: skip }),
     pickFolder: async () => "C:\\Users\\you\\Pictures\\snacchi",
     exportSettings: async () => emit("notice", { column: null, message: tr("書き出しました：", "Exported: ") + "C:\\Users\\you\\Documents\\snacchi-settings-20261226.json", failed: false }),
     pickSettingsFile: async () => ({ file: settingsFile as SettingsFile, opens: settingsFile.columns.length, closes: ws.columns.length, closes_hidden: 0 }),

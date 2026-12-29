@@ -386,6 +386,13 @@ mod tests {
     }
 
     #[test]
+    fn an_unusable_icon_is_dropped_on_load() {
+        let mut saved = to_json(&sample()).unwrap();
+        saved["columns"][0]["icon"] = "https://example.com/icon.webp".into();
+        assert_eq!(from_json(saved).unwrap().columns[0].icon, None);
+    }
+
+    #[test]
     fn width_limits_match_the_design_tokens() {
         let t: serde_json::Value =
             serde_json::from_str(include_str!("../../../../design/tokens.json")).unwrap();

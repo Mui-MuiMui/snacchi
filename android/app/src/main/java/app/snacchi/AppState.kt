@@ -72,7 +72,7 @@ import java.util.concurrent.Executors
 /** 設定ファイルは、カラムのアイコンを入れても 1 MB ほど。違うファイルを選んでも、丸ごと読み込まないようにする */
 private const val MAX_SETTINGS_FILE_BYTES = 8 * 1024 * 1024
 
-internal fun InputStream.readAtMost(max: Int): ByteArray {
+private fun InputStream.readAtMost(max: Int): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
     while (out.size() < max) {
@@ -135,8 +135,8 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     private val files = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val saver = Saver(app)
-    /** アイコンの取得と画像の処理 */
-    private val iconWork = Executors.newSingleThreadExecutor()
+    /** アイコンの取得と画像の処理。遅いサイトを待つ間も、ほかのカラムのアイコンを変えられるように、並べて動かす */
+    private val iconWork = Executors.newCachedThreadPool()
     /** カラムごとの、アイコンを変える最後の操作の番号。時間のかかった前の操作が、あとから上書きしないように */
     private val iconRequests = mutableMapOf<String, Int>()
     private var iconRequest = 0

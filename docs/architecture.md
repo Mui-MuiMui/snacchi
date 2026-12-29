@@ -444,7 +444,7 @@ impl Workspace {
 | UI → Rust | `search(columns, query)` | まとめて検索。選んだカラムで、サイトの検索のページ（`SiteId::search_url`）を 1 回ずつ開く。言葉の渡し方は `adapters/fixtures/searches.json` で Android 版と突き合わせる。開いたカラムは、検索から離れるまで自動更新を止める。WebView がなかったカラムには履歴がないので、前のページを覚えて「戻る」で開く |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
-| UI → Rust | `fetch_favicon(column)` | 開いているページのファビコンを、元の大きさのまま data URL で返す。取れなければ `null`（`notice` で知らせる） |
+| UI → Rust | `fetch_favicon(column, skip)` | 開いているページのファビコンを、元の大きさのまま data URL で返す。候補の `skip` 番目から探し、なければ `null`。UI が開けない画像なら、次の候補から頼み直す |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |
 | UI → Rust | `pick_settings_file()` | 書き出したファイルを選んで読み、適用できるかまで調べて返す。まだ何も変えない。UI が確かめてから `Import` を送る |

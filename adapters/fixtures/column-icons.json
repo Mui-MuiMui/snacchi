@@ -38,5 +38,40 @@
     "name": "後ろに別のものが続く",
     "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA\"onerror=\"",
     "ok": false
+  },
+  {
+    "name": "幅 512 px",
+    "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoAAgEADsD+JaQAA3AAAAAA",
+    "ok": true
+  },
+  {
+    "name": "大きすぎる",
+    "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAgEADsD+JaQAA3AAAAAA",
+    "ok": false
+  },
+  {
+    "name": "透明な部分のある WebP",
+    "icon": "data:image/webp;base64,UklGRgAAAABXRUJQVlA4WAoAAAAAAAAAfwAAfwAAAAAAAA==",
+    "ok": true
+  },
+  {
+    "name": "透明な部分があり、大きすぎる",
+    "icon": "data:image/webp;base64,UklGRgAAAABXRUJQVlA4WAoAAAAAAAAAfwAA/z8AAAAAAA==",
+    "ok": false
+  },
+  {
+    "name": "可逆の WebP",
+    "icon": "data:image/webp;base64,UklGRgAAAABXRUJQVlA4TAAAAAAvf8AfAAAAAAAA",
+    "ok": true
+  },
+  {
+    "name": "可逆で、大きすぎる",
+    "icon": "data:image/webp;base64,UklGRgAAAABXRUJQVlA4TAAAAAAv//8fAAAAAAAA",
+    "ok": false
+  },
+  {
+    "name": "途中で切れている",
+    "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAA=",
+    "ok": false
   }
 ]

@@ -56,12 +56,8 @@ fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Bo
     }
 }
 
-/** 読み込んだ設定には、小さなデータで大きな画像もありうるので、大きさを先に見る */
 private fun decodeIcon(icon: String): ImageBitmap? = runCatching {
     val bytes = Base64.Default.decode(icon.substringAfter(','))
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth !in 1..512 || bounds.outHeight !in 1..512) return null
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
 }.getOrNull()
 

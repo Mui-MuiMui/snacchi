@@ -3,6 +3,7 @@ import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { ConfirmOpen } from "./bindings/ConfirmOpen";
 import type { CopiedUrl } from "./bindings/CopiedUrl";
 import type { DownloadProgress } from "./bindings/DownloadProgress";
+import type { Favicon } from "./bindings/Favicon";
 import type { Lang } from "./bindings/Lang";
 import type { LaterPost } from "./bindings/LaterPost";
 import type { LayoutReport } from "./bindings/LayoutReport";
@@ -74,8 +75,8 @@ export interface Backend {
   removeSyncDevice(id: string): Promise<void>;
   /** カラムの追加で入れた URL を読み取る */
   parseWebAddress(text: string): Promise<WebAddress>;
-  /** いま開いているページのファビコン。元の大きさの data URL。取れなければ null（`notice` が届く） */
-  fetchFavicon(column: ColumnId): Promise<string | null>;
+  /** いま開いているページのファビコン。候補の `skip` 番目から探す。なければ null */
+  fetchFavicon(column: ColumnId, skip: number): Promise<Favicon | null>;
   /** 保存先フォルダを選ぶダイアログ。選ばなかったら null */
   pickFolder(): Promise<string | null>;
   /** カラムと設定を、選んだ場所に書き出す。結果は `notice` で届く */
@@ -123,7 +124,7 @@ async function tauriBackend(): Promise<Backend> {
     showSyncQr: (show) => invoke("show_sync_qr", { show }),
     removeSyncDevice: (id) => invoke("remove_sync_device", { id }),
     parseWebAddress: (text) => invoke<WebAddress>("parse_web_address", { text }),
-    fetchFavicon: (column) => invoke<string | null>("fetch_favicon", { column }),
+    fetchFavicon: (column, skip) => invoke<Favicon | null>("fetch_favicon", { column, skip }),
     pickFolder: () => invoke<string | null>("pick_folder"),
     exportSettings: () => invoke("export_settings"),
     pickSettingsFile: () => invoke<PickedSettings | null>("pick_settings_file"),

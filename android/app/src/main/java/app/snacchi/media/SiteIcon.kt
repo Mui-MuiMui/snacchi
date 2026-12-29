@@ -9,10 +9,10 @@ import android.graphics.RectF
 import android.net.Uri
 import android.util.Log
 import androidx.core.graphics.createBitmap
-import app.snacchi.readAtMost
 import app.snacchi.workspace.ICON_PREFIX
 import app.snacchi.workspace.isIcon
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
 private const val ICON_PX = 128
 private const val MAX_FETCH_BYTES = 2 * 1024 * 1024
 private const val MAX_REDIRECTS = 3
-private const val TIMEOUT_MS = 10_000
+private const val TIMEOUT_MS = 8_000
 
 /** 読み込むときに使う大きさの上限。とても細長い画像で、縮小したあとも大きくならないように */
 private const val MAX_DECODE_PX = 4096
@@ -70,8 +70,10 @@ internal fun iconRedirect(from: URL, location: String?): URL? {
 
 /** Cookie と参照元は送らない */
 private fun fetch(address: String, userAgent: String): ByteArray? {
+    val end = System.nanoTime() + TIMEOUT_MS * 1_000_000L
     var url = URL(address).takeIf { it.protocol == "https" && it.userInfo == null } ?: return null
     repeat(MAX_REDIRECTS + 1) {
+        if (System.nanoTime() > end) return null
         val c = url.openConnection() as HttpURLConnection
         try {
             c.instanceFollowRedirects = false
@@ -80,7 +82,7 @@ private fun fetch(address: String, userAgent: String): ByteArray? {
             c.setRequestProperty("User-Agent", userAgent)
             when (c.responseCode) {
                 HttpURLConnection.HTTP_OK ->
-                    return c.inputStream.use { it.readAtMost(MAX_FETCH_BYTES + 1) }.takeIf { it.size <= MAX_FETCH_BYTES }
+                    return c.inputStream.use { readUntil(it, end) }
                 301, 302, 303, 307, 308 -> url = iconRedirect(url, c.getHeaderField("Location")) ?: return null
                 else -> return null
             }
@@ -89,6 +91,18 @@ private fun fetch(address: String, userAgent: String): ByteArray? {
         }
     }
     return null
+}
+
+/** 少しずつ送り続けるサーバーを待ち続けないように、全体の時間も限る。間に合わないか、大きすぎれば null */
+internal fun readUntil(input: InputStream, endNanos: Long): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val n = input.read(buffer)
+        if (n < 0) return out.toByteArray()
+        out.write(buffer, 0, n)
+        if (out.size() > MAX_FETCH_BYTES || System.nanoTime() > endNanos) return null
+    }
 }
 
 /** アイコンの正方形（一辺 `ICON_PX`）の中で、画像を描く範囲。`crop` ならはみ出させて埋め、そうでなければ全体を入れる */
