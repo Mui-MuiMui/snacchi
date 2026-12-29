@@ -70,6 +70,9 @@ export function textAt(doc: Document, store: PostStore, x: number, y: number): s
   return found.root && textOf(own(found.root, '[data-testid="postText"], [data-word-wrap]')[0]);
 }
 
+export const nameAt = (doc: Document, store: PostStore, x: number, y: number): string | null =>
+  postOf(store, doc.elementFromPoint(x, y))?.post?.name ?? null;
+
 // 動画の表紙は、動画の後ろの箱の背景にある
 const VIDEO_THUMB = /https:\/\/video\.bsky\.app\/watch\/[^"')\s]+/;
 

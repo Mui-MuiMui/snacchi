@@ -3,6 +3,9 @@ export function textOf(root: Element | null | undefined): string | null {
   return (root && read(root).trim()) || null;
 }
 
+// 投稿者の表示名。改行や続く空白は 1 つの空白にする
+export const nameOf = (text: string | null | undefined): string | null => text?.replace(/\s+/g, " ").trim() || null;
+
 function read(node: Node): string {
   if (node.nodeType === 3) return node.nodeValue ?? "";
   if (node.nodeType !== 1) return "";

@@ -1,6 +1,6 @@
 import type { MediaRef, ResolveResult } from "../protocol";
 import { OVERLAY } from "../common/opened";
-import { textOf } from "../common/post-text";
+import { nameOf, textOf } from "../common/post-text";
 
 // 調べた mixi2 の画面（2026-12-26、ログインなしで見られる投稿のページで確認。一覧はログインが要るので見ていない）：
 // - 投稿の URL は /@<ID>/posts/<uuid>
@@ -132,6 +132,18 @@ export function textAt(doc: Document, x: number, y: number): string | null {
   if (typeof found === "string") return null;
   const root = wholeOf(found);
   return textOf(Array.from(root.querySelectorAll("p")).find((p) => !p.closest(`${LINKS}, ${OVERLAY}`)));
+}
+
+// 投稿者へのリンクは、アイコン、表示名、@ID に付く
+export function nameAt(doc: Document, x: number, y: number): string | null {
+  const found = find(touched(doc, x, y).el);
+  if (typeof found === "string") return null;
+  const links = Array.from(wholeOf(found).querySelectorAll(`a[href="/@${found.account}"]`));
+  for (const a of links) {
+    const name = nameOf(a.textContent?.trim().replace(new RegExp(`@${found.account}$`), ""));
+    if (name) return name;
+  }
+  return null;
 }
 
 export function thumbAt(doc: Document, x: number, y: number): string | null {

@@ -1,5 +1,5 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
-import { textOf } from "../common/post-text";
+import { nameOf, textOf } from "../common/post-text";
 import { imageFromUrl, type PostStore, type StoredImage } from "./store";
 
 export const HOST = "ch.dlsite.com";
@@ -43,6 +43,13 @@ function domImages(container: Element): StoredImage[] {
 export function textAt(doc: Document, x: number, y: number): string | null {
   const container = doc.elementFromPoint(x, y)?.closest(CONTAINER);
   return container ? textOf(own(container, '[data-testid="post-text-content"]')[0]) : null;
+}
+
+// リンクの中身は「<表示名>ID:<番号>」
+export function nameAt(doc: Document, x: number, y: number): string | null {
+  const container = doc.elementFromPoint(x, y)?.closest(CONTAINER);
+  const link = container && own(container, '[data-testid="post-username-link"]')[0];
+  return nameOf(link?.textContent?.replace(/\s*ID:\d+\s*$/, ""));
 }
 
 export function thumbAt(doc: Document, x: number, y: number): string | null {

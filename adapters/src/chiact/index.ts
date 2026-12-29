@@ -10,7 +10,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { likeRule } from "./likes";
-import { pagePostUuid, resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, pagePostUuid, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
@@ -47,6 +47,7 @@ export function install(win: Window & typeof globalThis): void {
       readEmbedded();
       return resolveAt(win.document, store, x, y);
     },
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, x, y),
     textAt: (x, y) => {
       readEmbedded();

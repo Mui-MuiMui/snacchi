@@ -1,6 +1,6 @@
 import type { ResolveResult } from "../protocol";
 import { OVERLAY } from "../common/opened";
-import { textOf } from "../common/post-text";
+import { nameOf, textOf } from "../common/post-text";
 
 // 利用者から届いた、くるっぷの画面の要素（2026-12-26、一覧と、投稿を開いた画面）：
 // - 一覧の 1 件は <div data-item-index item="[object Object]">。広告も同じ箱に入る
@@ -36,7 +36,7 @@ function boxOf(el: Element): Element | null {
   for (let box: Element | null = el; box; box = box.parentElement) {
     if (!box.querySelector(BODY)) continue;
     found ??= box;
-    if (accountOf(box)) return box;
+    if (authorOf(box)) return box;
   }
   return found;
 }
@@ -75,19 +75,26 @@ function postIdOf(box: Element): string | null {
   return shown.length === 0 && data.repost_id ? null : String(id);
 }
 
-const accountOf = (box: Element): string | null => {
+// 「@ID」の p と、すぐ前の、表示名の p
+function authorOf(box: Element): { account: string; name: string | null } | null {
   for (const p of Array.from(box.querySelectorAll("p"))) {
-    const id = ACCOUNT.exec(p.textContent?.trim() ?? "")?.[1];
-    if (id) return id;
+    const account = ACCOUNT.exec(p.textContent?.trim() ?? "")?.[1];
+    const before = p.previousElementSibling;
+    if (account) return { account, name: before?.tagName === "P" ? nameOf(textOf(before)) : null };
   }
   return null;
-};
+}
 
 // 触れた投稿の箱。上に開いたもの（大きく開いた画像など）の上では、投稿なし
 function touched(doc: Document, x: number, y: number): { el: Element; box: Element } | null {
   const el = doc.elementFromPoint(x, y);
   const box = el && !el.closest(OVERLAY) ? boxOf(el) : null;
   return el && box && { el, box };
+}
+
+export function nameAt(doc: Document, x: number, y: number): string | null {
+  const box = touched(doc, x, y)?.box;
+  return (box && authorOf(box)?.name) ?? null;
 }
 
 export function textAt(doc: Document, x: number, y: number): string | null {
@@ -108,7 +115,7 @@ export function resolveAt(doc: Document, x: number, y: number): ResolveResult {
   return {
     ok: true,
     // 番号が分からなくても、本文は使える
-    post: { site: "crepu", postId: id ?? "unknown", account: accountOf(box) ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media: [] },
+    post: { site: "crepu", postId: id ?? "unknown", account: authorOf(box)?.account ?? "crepu", url: id ? `https://${HOST}/post/${id}` : null, media: [] },
     hit: null,
   };
 }

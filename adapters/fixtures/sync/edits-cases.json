@@ -1,0 +1,50 @@
+[
+  {
+    "name": "1.2.0 が持っている、タグも名前もない同じ投稿と合わせても、消えない",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100 }], "deleted": [] },
+    "after": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }]
+  },
+  {
+    "name": "1.2.0 で入れ直した投稿は、本文と日時が新しくなり、タグと名前は残る",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "text": "前", "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 200, "text": "後" }], "deleted": [] },
+    "after": [{ "url": "https://x.com/a/status/1", "saved_at": 200, "text": "後", "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }]
+  },
+  {
+    "name": "こちらのほうが新しくても、相手にだけあるタグと名前は受け取る",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 200, "text": "後", "name": null }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "text": "前", "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }], "deleted": [] },
+    "after": [{ "url": "https://x.com/a/status/1", "saved_at": 200, "text": "後", "name": "さんぷる", "edits": { "tag:01": { "v": true, "at": 150 } } }]
+  },
+  {
+    "name": "両方の端末で別のタグを付けたら、両方付く。同じタグは、後から付け外ししたほうになる",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "edits": { "tag:01": { "v": true, "at": 150 }, "tag:03": { "v": true, "at": 150 }, "tag:04": { "v": false, "at": 170 } } }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "edits": { "tag:02": { "v": true, "at": 140 }, "tag:03": { "v": false, "at": 160 }, "tag:04": { "v": true, "at": 160 } } }], "deleted": [] },
+    "after": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "edits": { "tag:01": { "v": true, "at": 150 }, "tag:02": { "v": true, "at": 140 }, "tag:03": { "v": false, "at": 160 }, "tag:04": { "v": false, "at": 170 } } }]
+  },
+  {
+    "name": "片方で名前、もう片方で色を変えたタグは、両方が変わる",
+    "mine": { "posts": [{ "site": "tag", "url": "tag:01", "saved_at": 200, "edits": { "name": { "v": "新しい名前", "at": 200 }, "used": { "v": true, "at": 100 } } }], "deleted": [] },
+    "theirs": { "posts": [{ "site": "tag", "url": "tag:01", "saved_at": 300, "edits": { "name": { "v": "前の名前", "at": 100 }, "color": { "v": "red", "at": 300 }, "used": { "v": true, "at": 250 } } }], "deleted": [] },
+    "after": [{ "site": "tag", "url": "tag:01", "saved_at": 300, "edits": { "name": { "v": "新しい名前", "at": 200 }, "color": { "v": "red", "at": 300 }, "used": { "v": true, "at": 250 } } }]
+  },
+  {
+    "name": "タグの削除は、それより前の変更に勝つ",
+    "mine": { "posts": [{ "site": "tag", "url": "tag:01", "saved_at": 200, "edits": { "name": { "v": "イベント", "at": 200 } } }], "deleted": [] },
+    "theirs": { "posts": [], "deleted": [{ "url": "tag:01", "at": 250 }] },
+    "after": []
+  },
+  {
+    "name": "削除より後に使ったタグは残る",
+    "mine": { "posts": [{ "site": "tag", "url": "tag:01", "saved_at": 300, "edits": { "name": { "v": "イベント", "at": 200 }, "used": { "v": true, "at": 300 } } }], "deleted": [] },
+    "theirs": { "posts": [], "deleted": [{ "url": "tag:01", "at": 250 }] },
+    "after": [{ "site": "tag", "url": "tag:01", "saved_at": 300, "edits": { "name": { "v": "イベント", "at": 200 }, "used": { "v": true, "at": 300 } } }]
+  },
+  {
+    "name": "この版の知らない変更も運ぶ。形のおかしいものは受け取らない",
+    "mine": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100 }], "deleted": [] },
+    "theirs": { "posts": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "edits": { "future": { "v": { "a": 1 }, "at": 5 }, "bad": 1, "tag:01": { "v": true } } }], "deleted": [] },
+    "after": [{ "url": "https://x.com/a/status/1", "saved_at": 100, "edits": { "future": { "v": { "a": 1 }, "at": 5 } } }]
+  }
+]
