@@ -129,7 +129,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 // 読めない言語になっていても選び直せるように、言語の名前は訳さない
                 Choices(listOf(Language.System to tr("OS に合わせる", "System"), Language.Ja to "日本語", Language.En to "English"), s.language) { update(s.copy(language = it)) }
             }
-            Section(tr("「あとで見る」の同期", "Sync saved posts")) { SyncItems(app) }
+            Section(tr("PC との同期", "Sync with your PC")) { SyncItems(app) }
             Section(tr("ほかのアプリのリンク", "Links from other apps")) {
                 Text(tr("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", "Pick sites in your phone’s settings to open their links, such as posts, in snacchi."), color = p.textMuted, fontSize = 13.sp)
                 Text(tr("X などの公式アプリをインストールしている場合は、先にスマホの設定で、公式アプリの「デフォルトで開く」をリンクを開かない設定に変更してください。変更しないと、リンクは公式アプリで開きます。サイトを選ぶ一覧に、そのサイトが表示されないこともあります。", "If you have a site’s official app, such as X, first go to your phone’s settings and turn off links on that app’s “Open by default” screen. Otherwise, links keep opening in that app, and the site may not appear in the list for snacchi."), color = p.textMuted, fontSize = 13.sp)
@@ -153,7 +153,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     val sync = app.syncer
     val pairing = sync.pairing
     if (pairing == null) {
-        Text(tr("同じ Wi-Fi にいる PC の snacchi と、一覧をそろえます。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Keeps this list the same as in snacchi on a PC on the same Wi-Fi. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
+        Text(tr("「あとで見る」と、プロファイルの名前とアイコンが、同じ Wi-Fi にいる PC と同じになります。ログインは、PC とスマホのそれぞれで必要です。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Keeps your saved posts and the names and icons of your profiles the same as on a PC on the same Wi-Fi. You still log in on each device. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
         OutlinedButton({ app.scanSyncCode() }, enabled = !sync.running) { Text(if (sync.running) tr("つないでいます…", "Connecting…") else tr("QR コードを読み取る", "Scan QR code")) }
         return
     }
@@ -168,7 +168,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     }
     if (stopping) AlertDialog(
         { stopping = false }, title = { Text(tr("同期をやめますか？", "Stop syncing?")) },
-        text = { Text(tr("スマホと PC の一覧は、どちらもそのまま残ります。また同期するには、QR コードを読み取り直します。", "The lists on your phone and PC both stay as they are. To sync again, scan the QR code again.")) },
+        text = { Text(tr("スマホと PC の「あとで見る」とプロファイルは、どちらもそのまま残ります。また同期するには、QR コードを読み取り直します。", "The saved posts and profiles on your phone and PC both stay as they are. To sync again, scan the QR code again.")) },
         confirmButton = { TextButton({ stopping = false; sync.disconnect() }) { Text(tr("同期をやめる", "Stop syncing")) } },
         dismissButton = { TextButton({ stopping = false }) { Text(tr("キャンセル", "Cancel")) } },
     )

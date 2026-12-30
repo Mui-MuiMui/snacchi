@@ -164,6 +164,8 @@ data class Column(
     @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
     /** 利用者が選んだアイコン（`ColumnIcon.kt`）。サイトのマークの代わりに出す */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: String? = null,
+    /** アイコンを変えた時刻（UNIX 時間の秒）。同期で、どちらがあとから変えたかを比べる。`icon` がなければ、サイトのマークに戻した時刻 */
+    @SerialName("icon_at") @EncodeDefault(EncodeDefault.Mode.NEVER) val iconAt: Long? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,

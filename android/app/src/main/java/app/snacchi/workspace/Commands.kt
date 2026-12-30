@@ -84,6 +84,10 @@ sealed interface Command {
     @Serializable @SerialName("create_profile")
     data class CreateProfile(val site: SiteId, val name: String) : Command
 
+    /** 同期した PC のプロファイルを、この端末にも作り、カラムを足す */
+    @Serializable @SerialName("add_shared_profile")
+    data class AddSharedProfile(val profile: SharedProfile, val set: String) : Command
+
     @Serializable @SerialName("rename_profile")
     data class RenameProfile(val id: String, val name: String) : Command
 
@@ -135,7 +139,9 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
     }
     is Command.SetColumnIcon -> {
         if (cmd.icon != null && !isIcon(cmd.icon)) fail(tr("この画像は、アイコンにできません", "This image can’t be used as an icon"))
-        update(cmd.id) { it.copy(icon = cmd.icon) }
+        val now = System.currentTimeMillis() / 1000
+        // 時計を戻しても、前の変更より後にする
+        update(cmd.id) { if (it.icon == cmd.icon) it else it.copy(icon = cmd.icon, iconAt = maxOf(now, (it.iconAt ?: -1) + 1)) }
     }
     is Command.MoveColumnToSet -> {
         val c = column(cmd.id)
@@ -171,6 +177,13 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         val name = checkedName(cmd.site, cmd.name, null)
         val seq = lastProfileNumber + 1 // 消した番号は使い回さない
         copy(profiles = profiles + Profile("p$seq", name, cmd.site), profileSeq = seq)
+    }
+    is Command.AddSharedProfile -> {
+        val (site, name, icon, iconAt) = cmd.profile
+        if (icon != null && !isIcon(icon)) fail(tr("この画像は、アイコンにできません", "This image can’t be used as an icon"))
+        val made = apply(Command.CreateProfile(site, name))
+        val added = made.apply(Command.AddColumn(site, made.profiles.last().id, cmd.set))
+        added.copy(columns = added.columns.dropLast(1) + added.columns.last().copy(icon = icon, iconAt = iconAt))
     }
     is Command.RenameProfile -> {
         val p = profile(cmd.id)
@@ -372,7 +385,7 @@ private fun Workspace.update(id: String, f: (Column) -> Column): Workspace {
 private val BAD_PROFILE_NAME get() = tr("プロファイル名が空か長すぎます", "The profile name is empty or too long")
 
 /** 前後の空白を落とした名前。空か長すぎれば null */
-private fun trimmedName(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_NAME }
+internal fun trimmedName(raw: String): String? = raw.trim().takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_NAME }
 
 private fun Workspace.checkedSetName(raw: String, except: String?): String {
     val name = trimmedName(raw) ?: fail(tr("セット名が空か長すぎます", "The set name is empty or too long"))
