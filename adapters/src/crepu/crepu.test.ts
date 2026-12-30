@@ -11,7 +11,7 @@ const file = (n: string, ext = "png") => `https://cdn.crepu.net/files/419/000000
 const icon = `<img class="inline-block rounded-full h-12 w-12" src="${file("ff")}">`;
 const picture = (n: string, ext?: string) => `<div class="aspect-[16/9] rounded-md" id="frame-${n}"><img class="object-cover rounded-md" src="${file(n, ext)}"></div>`;
 const item = (index: number, body: string, media = "") => `<div data-index="${index}" data-item-index="${index}" item="[object Object]"><div>
-  <div>${icon}<div><p>名前</p><p>
+  <div>${icon}<div><div><p>名前</p></div><p>
     @
     sample_user
   </p></div><button>…</button></div>
@@ -114,11 +114,12 @@ it("「通知」のボタンの数字を数える。下のナビと左のメニ�
 
 it("投稿のページでは、番号をページの URL から取り、題名も本文に入れる。コメントの上では本文を出さない", () => {
   window.history.pushState({}, "", "/post/100");
-  document.body.innerHTML = `<div id="page"><div><div>${icon}<p>名前</p><p>@ sample_user</p></div><div><p>題名</p><div id="main_text"><div>本文</div></div><div>${picture("01")}</div></div></div>
+  document.body.innerHTML = `<div id="page"><div><div>${icon}<div><div><p>名前</p></div><p>@ sample_user</p></div></div><div><p>題名</p><div id="main_text"><div>本文</div></div><div>${picture("01")}</div></div></div>
     <div id="comment-block"><p id="comment">コメント</p></div></div>`;
   at("#frame-01");
   expect(resolve()).toMatchObject({ ok: true, hit: null, post: { account: "sample_user", url: "https://crepu.net/post/100", media: [] } });
   expect(textAt(document, 0, 0)).toBe("題名\n本文");
+  expect(nameAt(document, 0, 0)).toBe("名前");
   at("#comment");
   expect(resolve()).toMatchObject({ ok: true, post: { url: "https://crepu.net/post/100" } });
   expect(textAt(document, 0, 0)).toBeNull();

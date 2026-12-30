@@ -4,7 +4,7 @@ import { nameOf, textOf } from "../common/post-text";
 
 // 利用者から届いた、くるっぷの画面の要素（2026-12-26、一覧と、投稿を開いた画面）：
 // - 一覧の 1 件は <div data-item-index item="[object Object]">。広告も同じ箱に入る
-// - 本文は #main_text（同じ id が投稿ごとにある）。題名があれば、すぐ前の p。名前の下の p に「@ID」
+// - 本文は #main_text（同じ id が投稿ごとにある）。題名があれば、すぐ前の p。名前の下の p に「@ID」。名前の p だけ、div に包まれている
 // - 投稿を開いた画面のコメントは #comment-block
 // - 一覧の画面には、投稿へのリンクも番号も書かれていない（dataOf）。投稿のページは https://crepu.net/post/<数字>
 // - 「通知」のボタンは、下のナビと左のメニューの 2 つ。どちらもいつもページにあり、幅で片方が隠れる。
@@ -75,12 +75,12 @@ function postIdOf(box: Element): string | null {
   return shown.length === 0 && data.repost_id ? null : String(id);
 }
 
-// 「@ID」の p と、すぐ前の、表示名の p
+// 「@ID」の p と、すぐ前の箱に入った、表示名の p
 function authorOf(box: Element): { account: string; name: string | null } | null {
   for (const p of Array.from(box.querySelectorAll("p"))) {
     const account = ACCOUNT.exec(p.textContent?.trim() ?? "")?.[1];
     const before = p.previousElementSibling;
-    if (account) return { account, name: before?.tagName === "P" ? nameOf(textOf(before)) : null };
+    if (account) return { account, name: nameOf(textOf(before?.matches("p") ? before : before?.querySelector("p"))) };
   }
   return null;
 }
