@@ -92,6 +92,14 @@ const shots = (tr) => {
       },
       marks: (p) => [section("s-sync")(p).locator(".check"), p.locator(".sync-qr svg")],
     },
+    "profile-sync": {
+      query: "scenario=guide&sync=on&phone", size: [900, 620], crop: dialog,
+      go: async (p) => {
+        await button(p, "カラムを追加", "Add column").click();
+        await button(p, "登録済みから選ぶ", "Choose existing").click();
+      },
+      marks: (p) => [p.locator(".reuse-groups .radio-list").last()],
+    },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {
       query: "scenario=guide&sets=2", size: [1240, 900], go: editSet, crop: section("s-sets"),
