@@ -1,9 +1,5 @@
 package app.snacchi.site
 
-import android.webkit.WebSettings
-import androidx.webkit.UserAgentMetadata
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 import app.snacchi.workspace.SiteId
 
 /**
@@ -18,16 +14,24 @@ val SiteId.phoneWidth: Int?
     }
 
 /**
- * スマホとして名乗る。WebView は、大きい画面（開いた Fold など）で起動すると User-Agent から `Mobile` を外し、
- * アプリを終えるまで変えない。X はそれを見て、幅が狭くても左側にメニューを出す
+ * `screen` の大きさとして、端末の画面ではなくカラムの大きさを答える。X は、画面の幅と高さがどちらも 500 以上だと、
+ * カラムがどんなに狭くても左側にメニューを出す。閉じた画面のように、もともと当てはまらないときは変えない。
+ * ページのスクリプトより先に入れる
  */
-fun WebSettings.identifyAsPhone() {
-    val phone = phoneUserAgent(userAgentString)
-    if (phone == userAgentString) return
-    // 文字列だけを変えると、Client Hints（`Sec-CH-UA-Mobile` など）が送られなくなるか、食い違う
-    val hints = if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) WebSettingsCompat.getUserAgentMetadata(this) else null
-    userAgentString = phone
-    hints?.let { WebSettingsCompat.setUserAgentMetadata(this, UserAgentMetadata.Builder(it).setMobile(true).build()) }
-}
-
-fun phoneUserAgent(default: String): String = if (" Mobile" in default) default else default.replace(" Safari/", " Mobile Safari/")
+val COLUMN_AS_SCREEN = """
+(() => {
+  if (window.top !== window) return;
+  const max = ${SiteId.X.phoneWidth};
+  const real = (name) => Object.getOwnPropertyDescriptor(Screen.prototype, name).get;
+  const width = real('width'), height = real('height');
+  const answer = (name, column) => {
+    const own = real(name);
+    Object.defineProperty(Screen.prototype, name, {
+      configurable: true, enumerable: true,
+      get() { return Math.min(width.call(this), height.call(this)) > max ? column(own.call(this)) : own.call(this); },
+    });
+  };
+  for (const name of ['width', 'availWidth']) answer(name, (own) => Math.min(window.outerWidth || own, max));
+  for (const name of ['height', 'availHeight']) answer(name, (own) => Math.min(window.outerHeight || own, own));
+})()
+""".trimIndent()
