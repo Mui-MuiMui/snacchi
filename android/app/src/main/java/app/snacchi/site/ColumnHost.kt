@@ -320,6 +320,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             javaScriptCanOpenWindowsAutomatically = false
             allowFileAccess = false
             allowContentAccess = false
+            if (column.site == SiteId.X) identifyAsPhone()
         }
         // Service Worker の通信は、自分のサイトの Cookie でも「よそのサイト」として捨てられる。
         // Chiact はログインの照合に使う Cookie をそこで受け取るので、受け入れないとログインできない。ほかのサイトと、URL を指定したサイトも、同じ作りかもしれない
@@ -327,7 +328,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))
-        zoom = PageZoom(w).also { it.set(column.zoomPercent) }
+        zoom = PageZoom(w, column.site.phoneWidth).also { it.set(column.zoomPercent) }
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
         w.setOnLongClickListener { longPressed(w) }
