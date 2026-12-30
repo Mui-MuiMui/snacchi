@@ -39,7 +39,6 @@ body:
         - mixi2
         - くるっぷ
         - Misskey.io
-        - Threads
         - Web（URL を指定したカラム）
         - サイトに関係ない
     validations:

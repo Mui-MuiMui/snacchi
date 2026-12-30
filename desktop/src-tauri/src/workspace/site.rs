@@ -26,22 +26,6 @@ const CHIACT_LOGIN_ENTRANCES: &[LoginEntrance] = &[
 /// MIXI ID のログイン
 const MIXI2_LOGIN_ENTRANCES: &[LoginEntrance] = &[LoginEntrance::host("mixi.com")];
 
-/// Instagram のアカウントでのログイン。投稿の中の Instagram へのリンクは外で開くので、ログインのページだけに絞る
-const THREADS_LOGIN_ENTRANCES: &[LoginEntrance] = &[
-    LoginEntrance {
-        host: "instagram.com",
-        path_prefix: "/threads/sso/",
-    },
-    LoginEntrance {
-        host: "instagram.com",
-        path_prefix: "/oauth/",
-    },
-    LoginEntrance {
-        host: "instagram.com",
-        path_prefix: "/accounts/login/",
-    },
-];
-
 impl LoginEntrance {
     const fn host(host: &'static str) -> Self {
         Self {
@@ -61,7 +45,6 @@ impl SiteId {
             SiteId::Mixi2 => "mixi2",
             SiteId::Crepu => "crepu",
             SiteId::MisskeyIo => "misskey_io",
-            SiteId::Threads => "threads",
             SiteId::Web => "web",
         }
     }
@@ -76,7 +59,6 @@ impl SiteId {
             SiteId::Mixi2 => "https://mixi.social/home",
             SiteId::Crepu => "https://crepu.net/",
             SiteId::MisskeyIo => "https://misskey.io/",
-            SiteId::Threads => "https://www.threads.com/",
             SiteId::Web => return None,
         })
     }
@@ -92,7 +74,6 @@ impl SiteId {
             SiteId::Mixi2 => Some("https://mixi.social/search/posts?q="),
             SiteId::Crepu => Some("https://crepu.net/search?text="),
             SiteId::MisskeyIo => Some("https://misskey.io/search?q="),
-            SiteId::Threads => Some("https://www.threads.com/search?q="),
             SiteId::Web => None,
         }
     }
@@ -133,7 +114,6 @@ impl SiteId {
             SiteId::Mixi2 => &["mixi.social"],
             SiteId::Crepu => &["crepu.net"],
             SiteId::MisskeyIo => &["misskey.io"],
-            SiteId::Threads => &["threads.com", "threads.net"], // threads.net は前のドメイン
             SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
@@ -145,7 +125,6 @@ impl SiteId {
             SiteId::Mixi2 => &["support.mixi.social"], // ヘルプ
             SiteId::Crepu => &["terms.crepu.net"], // 規約
             SiteId::MisskeyIo => &["go.misskey.io"], // 規約など
-            SiteId::Threads => &["l.threads.com"], // 投稿の中のリンクの転送
             SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
         }
     }
@@ -154,7 +133,7 @@ impl SiteId {
     pub fn counts_own_unread(&self) -> bool {
         matches!(
             self,
-            SiteId::X | SiteId::Bluesky | SiteId::Crepu | SiteId::MisskeyIo | SiteId::Threads
+            SiteId::X | SiteId::Bluesky | SiteId::Crepu | SiteId::MisskeyIo
         )
     }
 
@@ -162,19 +141,14 @@ impl SiteId {
     pub fn saves_liked(&self) -> bool {
         matches!(
             self,
-            SiteId::X
-                | SiteId::Bluesky
-                | SiteId::Pommu
-                | SiteId::Chiact
-                | SiteId::MisskeyIo
-                | SiteId::Threads
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact | SiteId::MisskeyIo
         )
     }
 
-    /// いいねした投稿を続けて保存するときの、ファイルごとの間隔。X と Threads に Bot と判断されないように
+    /// いいねした投稿を続けて保存するときの、ファイルごとの間隔。X に Bot と判断されないように
     pub fn liked_save_interval(&self) -> Duration {
         match self {
-            SiteId::X | SiteId::Threads => Duration::from_secs(3),
+            SiteId::X => Duration::from_secs(3),
             _ => Duration::ZERO,
         }
     }
@@ -199,7 +173,6 @@ impl SiteId {
             | SiteId::Chiact
             | SiteId::Crepu
             | SiteId::MisskeyIo
-            | SiteId::Threads
             | SiteId::Web => None,
         }
     }
@@ -217,7 +190,6 @@ impl SiteId {
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
             SiteId::Mixi2 => MIXI2_LOGIN_ENTRANCES,
-            SiteId::Threads => THREADS_LOGIN_ENTRANCES,
         }
     }
 
@@ -231,7 +203,6 @@ impl SiteId {
             SiteId::Mixi2 => &["mixi.social"],
             SiteId::Crepu => &["crepu.net"],
             SiteId::MisskeyIo => &["misskey.io"],
-            SiteId::Threads => &["www.threads.com"],
             SiteId::Web => &[],
         }
     }
@@ -254,7 +225,6 @@ impl SiteId {
                 "media.misskeyusercontent.com",
                 "proxy.misskeyusercontent.jp",
             ],
-            SiteId::Threads => &["*.cdninstagram.com", "*.fbcdn.net"],
             SiteId::Crepu | SiteId::Web => &[],
         }
     }
@@ -275,7 +245,6 @@ impl SiteId {
             | SiteId::Mixi2
             | SiteId::Crepu
             | SiteId::MisskeyIo
-            | SiteId::Threads
             | SiteId::Web => &[],
         }
     }

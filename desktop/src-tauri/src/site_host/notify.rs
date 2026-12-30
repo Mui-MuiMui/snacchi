@@ -26,7 +26,6 @@ pub(crate) fn site_name(site: SiteId) -> &'static str {
         SiteId::Mixi2 => "mixi2",
         SiteId::Crepu => tr("くるっぷ", "Crepu"),
         SiteId::MisskeyIo => "Misskey.io",
-        SiteId::Threads => "Threads",
         SiteId::Web => "Web",
     }
 }

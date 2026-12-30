@@ -133,7 +133,6 @@ pub fn is_post_page(url: &str) -> bool {
         | ("mixi.social", [_, "posts", _, ..])
         | ("crepu.net", ["post", _, ..])
         | ("misskey.io", ["notes", _, ..])
-        | ("www.threads.com", [_, "post", _, ..])
         | ("ch.dlsite.com", ["pommu", "posts", _, ..])
         | ("chiact.net", ["posts", _, ..]) => true,
         ("chiact.net", _) => url.query_pairs().any(|(k, v)| k == "post" && !v.is_empty()),
@@ -160,7 +159,6 @@ mod tests {
             "https://mixi.social/@a/posts/1",
             "https://crepu.net/post/1",
             "https://misskey.io/notes/a1",
-            "https://www.threads.com/@a/post/a1",
         ] {
             let (site, url) = crate::post_link::normalize(uri).unwrap();
             for opens in [Opens::Here, Opens::NewWindow] {
@@ -194,7 +192,6 @@ mod tests {
             "https://x.com/a/status/1",
             "https://bsky.app/profile/a.bsky.social/post/3n5j",
             "https://misskey.io/notes/a1",
-            "https://www.threads.com/@a.b/post/a1",
             "https://ch.dlsite.com/pommu/posts/12",
             "https://chiact.net/posts/12",
             "https://chiact.net/home?tab=a&post=12",
@@ -206,7 +203,6 @@ mod tests {
             "https://ch.dlsite.com/pommu/",
             "https://ch.dlsite.com/pommu/posts",
             "https://misskey.io/@a",
-            "https://www.threads.com/@a.b",
             "https://chiact.net/home",
         ] {
             assert!(!is_post_page(feed), "{feed}");
@@ -267,32 +263,6 @@ mod tests {
                 classify(SiteId::Bluesky, at, "https://bsky.app/profile/a", opens),
                 LinkTarget::InColumn
             );
-        }
-    }
-
-    #[test]
-    fn threads_opens_only_the_instagram_login_in_the_column() {
-        let go = |to: &str| {
-            classify(
-                SiteId::Threads,
-                Some("https://www.threads.com/"),
-                to,
-                Opens::Here,
-            )
-        };
-        for u in [
-            "https://www.instagram.com/threads/sso/?waterfall_id=a",
-            "https://www.instagram.com/accounts/login/?next=a",
-            "https://www.threads.com/@a/post/a1",
-        ] {
-            assert_eq!(go(u), LinkTarget::InColumn, "{u}");
-        }
-        for u in [
-            "https://www.instagram.com/sample/",
-            "https://www.instagram.com/threads/",
-            "https://l.threads.com/?u=https%3A%2F%2Fexample.com%2F",
-        ] {
-            assert_eq!(go(u), ext(u));
         }
     }
 

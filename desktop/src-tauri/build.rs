@@ -13,7 +13,6 @@ fn main() {
         "mixi2",
         "crepu",
         "misskey_io",
-        "threads",
         "web",
     ] {
         let file = dist.join(format!("{site}.js"));

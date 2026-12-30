@@ -402,12 +402,9 @@ fn check_post(expected: SiteId, raw: RawPost) -> Result<PostRef, BridgeError> {
     })
 }
 
-/// Bluesky のアカウント名はドメインの形（`alice.bsky.social`）で、Threads も `.` を使える。それ以外は `check_id` と同じ
+/// Bluesky のアカウント名はドメインの形（`alice.bsky.social`）。それ以外は `check_id` と同じ
 fn check_account(site: SiteId, s: &str) -> Result<(), BridgeError> {
-    if matches!(site, SiteId::Bluesky | SiteId::Threads)
-        && s.len() <= MAX_HANDLE_LEN
-        && s.contains('.')
-    {
+    if site == SiteId::Bluesky && s.len() <= MAX_HANDLE_LEN && s.contains('.') {
         return s.split('.').try_for_each(|part| check_id("account", part));
     }
     check_id("account", s)

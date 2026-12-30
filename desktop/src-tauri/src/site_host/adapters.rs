@@ -10,7 +10,6 @@ const CHIACT: &str = include_str!("../../../../adapters/dist/chiact.js");
 const MIXI2: &str = include_str!("../../../../adapters/dist/mixi2.js");
 const CREPU: &str = include_str!("../../../../adapters/dist/crepu.js");
 const MISSKEY_IO: &str = include_str!("../../../../adapters/dist/misskey_io.js");
-const THREADS: &str = include_str!("../../../../adapters/dist/threads.js");
 const WEB: &str = include_str!("../../../../adapters/dist/web.js");
 
 pub fn script(site: SiteId) -> &'static str {
@@ -22,7 +21,6 @@ pub fn script(site: SiteId) -> &'static str {
         SiteId::Mixi2 => MIXI2,
         SiteId::Crepu => CREPU,
         SiteId::MisskeyIo => MISSKEY_IO,
-        SiteId::Threads => THREADS,
         SiteId::Web => WEB,
     }
 }

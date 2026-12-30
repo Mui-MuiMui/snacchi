@@ -78,7 +78,7 @@ tasks.withType<Test>().configureEach {
 tasks.named("preBuild") {
     val dir = adapters
     doFirst {
-        for (site in listOf("x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "misskey_io", "threads", "web")) {
+        for (site in listOf("x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "misskey_io", "web")) {
             check(dir.resolve("$site.js").exists()) {
                 "$site.js がありません。先に `pnpm --filter @snacchi/adapters build` を実行してください"
             }

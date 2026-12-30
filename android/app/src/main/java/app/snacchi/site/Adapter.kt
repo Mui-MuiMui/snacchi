@@ -155,8 +155,8 @@ object Adapter {
     private fun check(expected: SiteId, p: PostRef) {
         if (p.site != expected) throw BridgeException("site_mismatch")
         checkId(p.postId)
-        // Bluesky のアカウント名はドメインの形（alice.bsky.social）で、Threads も . を使える
-        if (p.site in setOf(SiteId.Bluesky, SiteId.Threads) && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
+        // Bluesky のアカウント名はドメインの形（alice.bsky.social）
+        if (p.site == SiteId.Bluesky && p.account.length <= MAX_HANDLE) p.account.split('.').forEach(::checkId) else checkId(p.account)
         p.url?.let { checkUrl(it, listOf(expected.postHost)) }
         p.media.forEachIndexed { i, m ->
             if (m.index != i) throw BridgeException("bad_media_index")

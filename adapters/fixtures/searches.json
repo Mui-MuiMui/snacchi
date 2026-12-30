@@ -8,6 +8,5 @@
   { "name": "言葉のあとに続きがあるサイト", "site": "crepu", "query": "C109", "url": "https://crepu.net/search?text=C109&or=false&fuzzy=false&sort=0&post=11111" },
   { "name": "続きがあるサイトの日本語と記号", "site": "crepu", "query": "猫 絵&or=true#1", "url": "https://crepu.net/search?text=%E7%8C%AB%20%E7%B5%B5%26or%3Dtrue%231&or=false&fuzzy=false&sort=0&post=11111" },
   { "name": "Misskey", "site": "misskey_io", "query": "#猫 絵", "url": "https://misskey.io/search?q=%23%E7%8C%AB%20%E7%B5%B5" },
-  { "name": "Threads", "site": "threads", "query": "cat", "url": "https://www.threads.com/search?q=cat" },
   { "name": "URL を指定したカラム", "site": "web", "query": "cat", "url": null }
 ]
