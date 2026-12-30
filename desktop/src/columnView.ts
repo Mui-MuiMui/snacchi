@@ -122,8 +122,7 @@ export const notifyLabel = (site: SiteId): string | null => (countsNew(site) ? t
 export function saveLikedLabel(site: SiteId): string | null {
   switch (site) {
     case "x":
-    case "bluesky":
-    case "threads": return tr("いいねした画像・動画を保存", "Save liked images and videos");
+    case "bluesky": return tr("いいねした画像・動画を保存", "Save liked images and videos");
     case "pommu": return tr("いいねした画像を保存", "Save liked images");
     case "misskey_io": return tr("リアクションした画像・動画を保存", "Save images and videos I react to");
     case "chiact": return tr("リアクションした画像を保存", "Save images I react to");
@@ -132,7 +131,7 @@ export function saveLikedLabel(site: SiteId): string | null {
 }
 
 /** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
-const COUNTS_OWN_UNREAD: readonly SiteId[] = ["x", "bluesky", "crepu", "misskey_io", "threads"];
+const COUNTS_OWN_UNREAD: readonly SiteId[] = ["x", "bluesky", "crepu", "misskey_io"];
 const countsOwnUnread = (site: SiteId): boolean => COUNTS_OWN_UNREAD.includes(site);
 
 /** 通知を選べるか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない */

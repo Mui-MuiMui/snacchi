@@ -86,14 +86,6 @@ enum class SiteId(
         outsideHosts = listOf("go.misskey.io"), searchPrefix = "https://misskey.io/search?q=",
     ),
 
-    /** ログインは Instagram のアカウント。投稿の中の Instagram へのリンクは外で開くので、入口はログインのページだけ */
-    @SerialName("threads")
-    Threads(
-        "threads", "Threads", "T", "https://www.threads.com/", listOf("threads.com", "threads.net"), "www.threads.com", listOf("*.cdninstagram.com", "*.fbcdn.net"),
-        listOf(LoginEntrance("instagram.com", "/threads/sso/"), LoginEntrance("instagram.com", "/oauth/"), LoginEntrance("instagram.com", "/accounts/login/")),
-        outsideHosts = listOf("l.threads.com"), searchPrefix = "https://www.threads.com/search?q=",
-    ),
-
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
     @SerialName("web")
     Web("web", "Web", "W", null, emptyList(), "", emptyList()),
@@ -121,18 +113,18 @@ enum class SiteId(
 
     /** いいねした投稿のメディアを保存する項目に添える文字。null なら使えない。決まりは `columnView.ts` と同じ */
     val saveLikedLabel: String? get() = when (this) {
-        X, Bluesky, Threads -> tr("いいねした画像・動画を保存", "Save liked images and videos")
+        X, Bluesky -> tr("いいねした画像・動画を保存", "Save liked images and videos")
         Pommu -> tr("いいねした画像を保存", "Save liked images")
         Chiact -> tr("リアクションした画像を保存", "Save images I react to")
         MisskeyIo -> tr("リアクションした画像・動画を保存", "Save images and videos I react to")
         Mixi2, Crepu, Web -> null
     }
 
-    /** いいねした投稿を続けて保存するときの、ファイルごとの間隔。X と Threads に Bot と判断されないように */
-    val likedSaveIntervalMs: Long get() = if (this == X || this == Threads) 3000 else 0
+    /** いいねした投稿を続けて保存するときの、ファイルごとの間隔。X に Bot と判断されないように */
+    val likedSaveIntervalMs: Long get() = if (this == X) 3000 else 0
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
-    val countsOwnUnread: Boolean get() = this in setOf(X, Bluesky, Crepu, MisskeyIo, Threads)
+    val countsOwnUnread: Boolean get() = this in setOf(X, Bluesky, Crepu, MisskeyIo)
 
     /** 新着の数のバッジ */
     fun newsBadge(count: Int): String = if (countsOwnUnread) tr("通知 $count", "$count unread") else tr("新着 $count", "$count new")

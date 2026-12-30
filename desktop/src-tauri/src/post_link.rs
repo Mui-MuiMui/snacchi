@@ -11,7 +11,6 @@ const TRACKING: &[&str] = &["fbclid", "gclid", "ref_src", "ref_url"];
 fn share_tracking(site: SiteId) -> &'static [&'static str] {
     match site {
         SiteId::X => &["s", "t"],
-        SiteId::Threads => &["xmt", "slof", "igshid", "hwta"],
         _ => &[],
     }
 }
@@ -50,9 +49,6 @@ pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
         "mixi.social" | "www.mixi.social" => (SiteId::Mixi2, "https://mixi.social"),
         "crepu.net" | "www.crepu.net" => (SiteId::Crepu, "https://crepu.net"),
         "misskey.io" | "www.misskey.io" => (SiteId::MisskeyIo, "https://misskey.io"),
-        "threads.com" | "www.threads.com" | "threads.net" | "www.threads.net" => {
-            (SiteId::Threads, "https://www.threads.com")
-        }
         "ch.dlsite.com" if path == "/pommu" || path.starts_with("/pommu/") => {
             (SiteId::Pommu, "https://ch.dlsite.com")
         }

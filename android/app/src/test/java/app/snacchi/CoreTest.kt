@@ -94,10 +94,6 @@ class CoreTest {
         fun bluesky(uri: String) = classify(SiteId.Bluesky, "https://bsky.app/", uri, true)
         assertEquals(LinkTarget.InColumn, bluesky("https://bsky.app/profile/a"))
         assertEquals(LinkTarget.External, bluesky("https://go.bsky.app/redirect?u=https%3A%2F%2Fexample.com%2F"))
-        // Threads は、Instagram のログインの画面だけをカラムの中で開く
-        fun threads(uri: String) = classify(SiteId.Threads, "https://www.threads.com/", uri)
-        for (u in listOf("https://www.instagram.com/threads/sso/?waterfall_id=a", "https://www.instagram.com/accounts/login/?next=a")) assertEquals(u, LinkTarget.InColumn, threads(u))
-        for (u in listOf("https://www.instagram.com/sample/", "https://www.instagram.com/threads/", "https://l.threads.com/?u=a")) assertEquals(u, LinkTarget.External, threads(u))
         // ログインの途中は、どこへでもカラムの中で移る
         assertEquals(LinkTarget.InColumn, chiact("https://id.example.com/", "https://accounts.clip-studio.com/login"))
     }
@@ -146,8 +142,8 @@ class CoreTest {
             "https://ch.dlsite.com/pommu/posts/12", "https://ch.dlsite.com/pommu/posts/12/images/1",
             "https://chiact.net/posts/0d56fa02", "https://chiact.net/home?post=0d56fa02", "https://chiact.net/home?tab=a&post=0d56fa02",
         )
-        for (u in listOf("https://bsky.app/profile/a.bsky.social/post/3n5j4wsbv622a", "https://misskey.io/notes/a1", "https://www.threads.com/@a.b/post/a1")) assertTrue(u, isPostPage(u))
-        val feeds = listOf("https://bsky.app/", "https://bsky.app/profile/a.bsky.social", "https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1", "https://misskey.io/@a", "https://www.threads.com/@a.b")
+        for (u in listOf("https://bsky.app/profile/a.bsky.social/post/3n5j4wsbv622a", "https://misskey.io/notes/a1")) assertTrue(u, isPostPage(u))
+        val feeds = listOf("https://bsky.app/", "https://bsky.app/profile/a.bsky.social", "https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1", "https://misskey.io/@a")
         assertEquals(posts, (posts + feeds).filter(::isPostPage))
     }
 

@@ -10,11 +10,7 @@
       "https://chiact.net/login/google/callback?code=a&state=b", "https://chiact.net/home"
     ],
     "mixi2": ["https://mixi.social/", "https://mixi.social/signin", "https://mixi.social/terms", "https://account.mixi.com/login", "https://mixi.social/home"],
-    "crepu": ["https://crepu.net/", "https://crepu.net/login", "https://crepu.net/"],
-    "threads": [
-      "https://www.threads.com/", "https://www.threads.com/login?show_choice_screen=false", "https://www.threads.com/terms", "https://www.instagram.com/threads/sso/?waterfall_id=a", "https://www.instagram.com/accounts/login/?next=a",
-      "https://www.threads.com/login/oidc/?code=a", "https://www.threads.com/"
-    ]
+    "crepu": ["https://crepu.net/", "https://crepu.net/login", "https://crepu.net/"]
   },
   "ordinary": {
     "x": ["https://x.com/home", "https://x.com/signin/status/1", "https://x.com/loginbonus", "https://x.com/i/lists/1", "https://x.com/i/flow/add_email", "https://x.com/search?q=/login"],
@@ -24,7 +20,6 @@
     "mixi2": ["https://mixi.social/home", "https://mixi.social/@signin/posts/1", "https://mixi.social/home"],
     "crepu": ["https://crepu.net/", "https://crepu.net/post/1", "https://crepu.net/"],
     "misskey_io": ["https://misskey.io/", "https://misskey.io/@login", "https://misskey.io/"],
-    "threads": ["https://www.threads.com/", "https://www.threads.com/@login", "https://www.threads.com/"],
     "web": ["https://example.com/", "https://example.com/login", "https://example.com/"]
   }
 }

@@ -24,7 +24,6 @@ fn site_from_name(name: &str) -> SiteId {
         "mixi2" => SiteId::Mixi2,
         "crepu" => SiteId::Crepu,
         "misskey_io" => SiteId::MisskeyIo,
-        "threads" => SiteId::Threads,
         _ => SiteId::X,
     }
 }

@@ -35,7 +35,6 @@ fun siteColor(site: SiteId, dark: Boolean): Color = when (site) {
     SiteId.Mixi2 -> Color(0xFFB8430A)
     SiteId.Crepu -> Color(0xFF0B7285)
     SiteId.MisskeyIo -> Color(0xFF4B7300)
-    SiteId.Threads -> Color(0xFF6741D9)
     SiteId.Web -> Color(0xFF5C6670)
 }
 

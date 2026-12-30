@@ -15,7 +15,6 @@
   { "name": "くるっぷの規約", "text": "https://terms.crepu.net/", "site": null },
   { "name": "Misskey.io", "text": "https://misskey.io/notes/a1b2c3d4e5?utm_source=share", "site": "misskey_io", "url": "https://misskey.io/notes/a1b2c3d4e5" },
   { "name": "ほかの Misskey サーバー", "text": "https://misskey.example/notes/a1b2c3d4e5 https://go.misskey.io/tos", "site": null },
-  { "name": "Threads。前のドメインと、www のないものもそろえる", "text": "https://threads.net/@sample.name/post/AbC_-1?xmt=AQF0&slof=1", "site": "threads", "url": "https://www.threads.com/@sample.name/post/AbC_-1" },
   { "name": "同じドメインでも Pommu ではないページ", "text": "https://ch.dlsite.com/matome/1", "site": null },
   { "name": "似たドメイン", "text": "https://x.com.evil.example/a https://notx.com/a https://evil.example/https://x.com/a", "site": null },
   { "name": "ユーザー名やポートの付いた URL", "text": "https://x.com@evil.example/a https://x.com:8443/a https://user@x.com/a", "site": null },
