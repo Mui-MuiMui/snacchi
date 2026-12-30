@@ -93,7 +93,8 @@ node scripts/shots-android.mjs ja download install update dialog add app
 | `icon` | カラムのアイコンの変更 |
 | `search` | まとめて検索 |
 | `later` | 「あとで見る」の一覧 |
-| `sync` | 「あとで見る」の同期の設定 |
+| `sync` | PC との同期の設定 |
+| `profiles` | PC にあるプロファイルから選ぶ画面 |
 
 ## 公開する
 

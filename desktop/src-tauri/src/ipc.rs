@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::workspace::{ColumnId, SettingsFile, SiteId};
+use crate::workspace::{ColumnId, SettingsFile, SharedProfile, SiteId};
 
 /// Rust → UI のイベント名
 pub mod event {
@@ -239,7 +239,7 @@ pub enum UpdateState {
     },
 }
 
-/// `sync` イベントと `get_sync()` の結果。「あとで見る」の同期
+/// `sync` イベントと `get_sync()` の結果。スマホとの同期
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SyncState {
@@ -249,6 +249,8 @@ pub struct SyncState {
     pub devices: Vec<SyncDevice>,
     /// スマホで読み取るコード。出していなければ `None`
     pub qr: Option<SyncQr>,
+    /// つないだスマホにあるプロファイル
+    pub profiles: Vec<SharedProfile>,
 }
 
 /// つないだスマホ

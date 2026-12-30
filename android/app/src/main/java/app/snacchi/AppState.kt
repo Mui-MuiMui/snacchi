@@ -41,7 +41,7 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
-import app.snacchi.sync.LaterList
+import app.snacchi.sync.Synced
 import app.snacchi.sync.Syncer
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
@@ -54,12 +54,16 @@ import app.snacchi.workspace.ReadLaterFile
 import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SaveFailures
 import app.snacchi.workspace.SettingsFile
+import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
 import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.onlyOnPc
+import app.snacchi.workspace.sharedProfiles
+import app.snacchi.workspace.takeIcons
 import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
 import app.snacchi.workspace.withDefaultSetNamed
@@ -127,7 +131,7 @@ data class DraftOpen(val columnId: String, val url: String, val search: Boolean)
 data class PendingImport(val file: SettingsFile, val opens: Int)
 
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
-class AppState(private val app: Application) : HostEvents, LaterList {
+class AppState(private val app: Application) : HostEvents, Synced {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val laterFile = ReadLaterFile(File(app.filesDir, "read-later.json"))
     private val writer = Executors.newSingleThreadExecutor()
@@ -260,6 +264,16 @@ class AppState(private val app: Application) : HostEvents, LaterList {
 
     fun host(column: Column): ColumnHost = hosts.getOrPut(column.id) { ColumnHost(app, column, this) }
 
+    override val sharedProfiles: List<SharedProfile> get() = workspace.sharedProfiles
+
+    override fun takeIcons(theirs: List<SharedProfile>) {
+        val next = workspace.takeIcons(theirs)
+        if (next != workspace) commit(next)
+    }
+
+    /** PC にあって、この端末にないプロファイル。カラムを追加するときに選べる */
+    val pcProfiles: List<SharedProfile> get() = workspace.onlyOnPc(syncer.pairing?.profiles.orEmpty())
+
     fun dispatch(cmd: Command): Boolean {
         val next = try {
             workspace.apply(cmd)
@@ -269,6 +283,10 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        when (cmd) {
+            is Command.SetColumnIcon, is Command.CreateProfile, is Command.AddSharedProfile, is Command.RenameProfile, is Command.DeleteProfile, is Command.Import -> syncer.changed()
+            else -> Unit
+        }
         if (cmd is Command.UpdateSettings || cmd is Command.Import) {
             applyTheme()
             applyLanguage()
@@ -288,10 +306,18 @@ class AppState(private val app: Application) : HostEvents, LaterList {
         return true
     }
 
-    /** ほかのセットのカラムのコピーと、カラムを閉じたプロファイルのカラムを、セットに足す */
-    fun addReused(picked: List<Reusable>, set: String) {
+    /** PC にあるプロファイルを、この端末にも作ってカラムを足す。`set` は足す先で、なければ今のセット */
+    fun addFromPc(profile: SharedProfile, set: String? = null): Boolean {
+        if (!dispatch(Command.AddSharedProfile(profile, set ?: workspace.currentSet))) return false
+        workspace.columns.last().let { if (it.set == workspace.currentSet) show(it.id) }
+        return true
+    }
+
+    /** ほかのセットのカラムのコピー、カラムを閉じたプロファイルのカラム、PC にあるプロファイルのカラムを、セットに足す */
+    fun addReused(picked: List<Reusable>, fromPc: List<SharedProfile>, set: String) {
         val had = workspace.columns.size
         for (r in picked) if (!dispatch(if (r.column != null) Command.CopyColumnToSet(r.column.id, set) else Command.AddColumn(r.profile.site, r.profile.id, set))) return
+        for (p in fromPc) if (!dispatch(Command.AddSharedProfile(p, set))) return
         workspace.columns.getOrNull(had)?.let { if (it.set == workspace.currentSet) show(it.id) }
     }
 

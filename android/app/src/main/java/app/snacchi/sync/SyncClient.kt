@@ -3,6 +3,7 @@ package app.snacchi.sync
 import app.snacchi.tr
 import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
+import app.snacchi.workspace.SharedProfile
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
@@ -32,6 +33,8 @@ data class Pairing(
     val missedAt: Long? = null,
     /** 前の通信で PC が名乗ったバージョン。空は、名乗らない 1.3.0 以前。1.4.0 にしてから通信していなければ null */
     val pcVersion: String? = null,
+    /** 前の同期で、PC にあったプロファイル */
+    val profiles: List<SharedProfile> = emptyList(),
 ) {
     val keyBytes: ByteArray get() = Base64.getUrlDecoder().decode(key)
 
@@ -72,13 +75,20 @@ class Lan(private val mine: Inet4Address, private val prefix: Int, val udp: () -
 }
 
 @Serializable
-class Request(val now: Long, val name: String, val version: String, val posts: List<JsonElement>, val deleted: List<Gone>)
+class Request(val now: Long, val name: String, val version: String, val posts: List<JsonElement>, val deleted: List<Gone>, val profiles: List<SharedProfile>)
 
 @Serializable
 sealed interface Reply {
     @Serializable
     @SerialName("merged")
-    class Merged(val name: String, val posts: List<JsonElement>, val deleted: List<Gone>, val want: List<String>) : Reply
+    class Merged(
+        val name: String,
+        val posts: List<JsonElement>,
+        val deleted: List<Gone>,
+        val want: List<String>,
+        /** 1.3.1 までの PC は送らない */
+        val profiles: List<JsonElement>? = null,
+    ) : Reply
 
     /** 時計が合っていないので、PC は何もしなかった */
     @Serializable

@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync|profiles> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -282,7 +282,7 @@ const run = {
     const [, , x2, y2] = last(tr("あとで読む", "To read"));
     await shot("later-tag", grow([x1, y1, x2, y2], 30), await around(tr("新しいタグ", "New tag"), 60, 40));
   },
-  /** 「あとで見る」の同期。PC とつなぐ前の設定の画面 */
+  /** PC との同期。つなぐ前の設定の画面 */
   async sync() {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
@@ -292,6 +292,20 @@ const run = {
     const scan = tr("QR コードを読み取る", "Scan QR code");
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
     await shot("sync", await around(scan, 60, 24));
+  },
+  /** PC にあるプロファイルから選ぶ画面。PC は見つからないので、前の同期で届いたことにする */
+  async profiles() {
+    const profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
+    await launchWith({ "workspace.json": workspace(), "sync.json": { port: 47615, key: "A".repeat(43), hosts: [], pc: "PC", profiles } });
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    await menuEnd();
+    await tap(tr("カラムを追加", "Add column"));
+    await tap(tr("登録済みから選ぶ", "Choose existing"));
+    await sleep(600);
+    const [, top] = (await find("Pommu")).box;
+    const [, , , bottom] = (await find(profiles[1].name)).box;
+    await shot("profile-sync", [40, top - 50, 1040, bottom + 50]);
   },
 };
 /** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */

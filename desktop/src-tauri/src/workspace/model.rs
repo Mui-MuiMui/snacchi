@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Kept, SettingsFile};
+use super::{Kept, SettingsFile, SharedProfile};
 use crate::lang::{self, Lang, Language};
 
 pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
@@ -88,6 +88,10 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
+    /// アイコンを変えた時刻（UNIX 時間の秒）。同期で、どちらがあとから変えたかを比べる。`icon` がなければ、サイトのマークに戻した時刻
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub icon_at: Option<u64>,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
     /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
@@ -374,6 +378,11 @@ pub enum WorkspaceCommand {
     CreateProfile {
         site: SiteId,
         name: String,
+    },
+    /// 同期した端末のプロファイルを、この端末にも作り、カラムを足す
+    AddSharedProfile {
+        profile: SharedProfile,
+        set: SetId,
     },
     RenameProfile {
         id: ProfileId,

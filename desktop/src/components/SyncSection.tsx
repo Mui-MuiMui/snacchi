@@ -5,7 +5,7 @@ import { getBackend } from "../ipc";
 import { tr } from "../lang";
 import { IconWarn } from "./Icons";
 
-/** 「あとで見る」を、同じ Wi-Fi にいるスマホとそろえる */
+/** 「あとで見る」と、プロファイルの名前とアイコンを、同じ Wi-Fi にいるスマホとそろえる */
 export function SyncSection() {
   const [sync, setSync] = useState<SyncState | null>(null);
   useEffect(() => {
@@ -28,7 +28,7 @@ export function SyncSection() {
 
   return (
     <section aria-labelledby="s-sync">
-      <h2 id="s-sync">{tr("「あとで見る」の同期", "Sync saved posts")}</h2>
+      <h2 id="s-sync">{tr("スマホとの同期", "Sync with your phone")}</h2>
       <label className="check">
         <input type="checkbox" checked={sync?.on ?? false} disabled={sync === null} onChange={(e) => { const on = e.target.checked; void getBackend().then((b) => b.setSync(on)); }} />
         {tr("同じ Wi-Fi にいるスマホと同期する", "Sync with your phone on the same Wi-Fi")}
@@ -36,6 +36,7 @@ export function SyncSection() {
       {sync?.error && <div className="refresh-warning" role="alert"><IconWarn size={14} /><span>{sync.error}</span></div>}
       {sync?.on && (
         <>
+          <div className="hint">{tr("「あとで見る」と、プロファイルの名前とアイコンが同じになります。ログインは、PC とスマホのそれぞれで必要です。", "Keeps your saved posts and the names and icons of your profiles the same. You still log in on each device.")}</div>
           <div className="hint">{tr("Windows のファイアウォールの確認が表示されたら、許可してください。", "If Windows Firewall asks, allow access.")}</div>
           {sync.devices.length > 0 && (
             <ul className="profile-list">
@@ -50,7 +51,7 @@ export function SyncSection() {
                 <path d={sync.qr.path} fill="#000" />
               </svg>
               <div>
-                <p>{tr("スマホの snacchi で設定を開き、「あとで見る」の同期の「QR コードを読み取る」を押してください。", "In snacchi on your phone, go to Settings → Sync saved posts → Scan QR code.")}</p>
+                <p>{tr("スマホの snacchi で設定を開き、「PC との同期」の「QR コードを読み取る」を押してください。", "In snacchi on your phone, go to Settings → Sync with your PC → Scan QR code.")}</p>
                 <button type="button" className="secondary" onClick={() => showQr(false)}>{tr("閉じる", "Close")}</button>
               </div>
             </div>

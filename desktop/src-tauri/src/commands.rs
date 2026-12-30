@@ -30,7 +30,9 @@ use crate::sync::{self, Sync};
 use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
-use crate::workspace::{self, Change, ColumnId, SettingsFile, SiteId, Workspace, WorkspaceCommand};
+use crate::workspace::{
+    self, Change, ColumnId, SettingsFile, SharedProfile, SiteId, Workspace, WorkspaceCommand,
+};
 
 /// ページの答えを待つ時間。重いページは、すぐには答えない
 const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -106,6 +108,19 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
             Err(e.to_string())
         }
     }
+}
+
+/// 同期した端末の、あとから変えたアイコンに合わせて、この PC のプロファイルを返す。メインスレッドで呼ぶ
+pub(crate) fn share_profiles(app: &AppHandle, theirs: &[SharedProfile]) -> Vec<SharedProfile> {
+    let (workspace, changes, save_error) = app.state::<AppState>().take_icons(theirs);
+    site_host::apply_changes(&changes);
+    if !changes.is_empty() {
+        let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
+    }
+    if let Some(e) = save_error {
+        notify(app, e.to_string());
+    }
+    workspace.shared_profiles()
 }
 
 /// 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送られる

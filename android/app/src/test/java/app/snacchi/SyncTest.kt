@@ -13,7 +13,14 @@ import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
 import app.snacchi.workspace.LaterPost
 import app.snacchi.workspace.ReadLater
+import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
+import app.snacchi.workspace.Command
+import app.snacchi.workspace.Workspace
+import app.snacchi.workspace.apply
+import app.snacchi.workspace.onlyOnPc
+import app.snacchi.workspace.sharedProfiles
+import app.snacchi.workspace.takeIcons
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -28,8 +35,11 @@ import java.net.Socket
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -78,6 +88,38 @@ class SyncTest {
         val again = removed.with(post(200))
         assertEquals(501, again.posts.single().savedAt)
         assertEquals(emptyList<Gone>(), again.deleted)
+    }
+
+    @Test fun profilesFollowTheSameRulesAsThePc() {
+        val sample = Json.parseToJsonElement(fixtures.resolve("profile-cases.json").readText()).jsonObject
+        val icons = sample["icons"]!!.jsonObject
+        for (c in sample["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c["name"].toString()
+            // 見本では、アイコンを `a` や `b` と書く
+            fun items(key: String) = c[key]!!.jsonArray.map { v -> if (v is JsonObject) JsonObject(v.mapValues { (k, x) -> if (k == "icon") icons[x.jsonPrimitive.content] ?: x else x }) else v }
+            var ws = Workspace()
+            for (p in items("profiles").map { it.jsonObject }) ws = ws.apply(Command.CreateProfile(SiteId.entries.first { it.id == p["site"]!!.jsonPrimitive.content }, p["name"]!!.jsonPrimitive.content))
+            for (v in items("columns").map { it.jsonObject }) {
+                val p = ws.profiles.first { it.id == v["profile"]!!.jsonPrimitive.content }
+                ws = ws.apply(if (p.site == SiteId.Web) Command.AddWebColumn("https://example.com/", p.id) else Command.AddColumn(p.site, p.id))
+                ws = ws.copy(columns = ws.columns.dropLast(1) + ws.columns.last().copy(icon = v["icon"]?.jsonPrimitive?.contentOrNull, iconAt = v["icon_at"]?.jsonPrimitive?.longOrNull))
+            }
+            assertEquals(name, items("sent"), ws.sharedProfiles.map { Json.encodeToJsonElement(it) })
+            val theirs = SharedProfile.read(items("theirs"))
+            assertEquals(name, items("read"), theirs.map { Json.encodeToJsonElement(it) })
+            val after = ws.takeIcons(theirs)
+            assertEquals(name, c["after_on_phone"]!!.jsonArray.map { i -> i.jsonPrimitive.contentOrNull?.let { icons[it]!!.jsonPrimitive.content } }, after.columns.map { it.icon })
+            assertEquals(name, after, after.takeIcons(theirs))
+        }
+    }
+
+    @Test fun aProfileOnlyOnThePcIsOfferedUntilItIsAdded() {
+        val pc = listOf(SharedProfile(SiteId.X, "Main"), SharedProfile(SiteId.Pommu, "絵", iconAt = 5))
+        val ws = Workspace().apply(Command.CreateProfile(SiteId.X, "main"))
+        assertEquals(listOf(pc[1]), ws.onlyOnPc(pc))
+        val added = ws.apply(Command.AddSharedProfile(pc[1], "s1"))
+        assertEquals(emptyList<SharedProfile>(), added.onlyOnPc(pc))
+        assertEquals("絵" to SiteId.Pommu, added.profileOf(added.columns.single())!!.name to added.columns.single().site)
     }
 
     private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
@@ -176,7 +218,7 @@ class SyncTest {
         thread.join()
     }
 
-    private val request = Request(1, "Pixel", "1.4.0", emptyList(), emptyList())
+    private val request = Request(1, "Pixel", "1.4.0", emptyList(), emptyList(), emptyList())
 
     @Test fun anAnswerThatCannotBeReadStillTellsThePcVersion() {
         for ((answer, version) in listOf("""{"type":"unreadable","version":"1.5.0"}""" to "1.5.0", """{"type":"merged","posts":"new shape"}""" to "")) answering(answer) { client ->
@@ -188,7 +230,7 @@ class SyncTest {
         for ((extra, version) in listOf("" to "", ""","version":"1.5.0"""" to "1.5.0")) answering("""{"type":"merged","name":"PC","posts":[],"deleted":[],"want":[]$extra}""") { client ->
             val answer = client.connect(loopback).use { it.ask(request) }
             assertEquals(version, answer.pcVersion)
-            assertTrue(answer.reply is Reply.Merged)
+            assertNull((answer.reply as Reply.Merged).profiles) // 1.3.1 までの PC は送らない
         }
     }
 

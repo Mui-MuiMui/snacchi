@@ -24,6 +24,10 @@ start_url?: string,
  */
 icon?: string, 
 /**
+ * アイコンを変えた時刻（UNIX 時間の秒）。同期で、どちらがあとから変えたかを比べる。`icon` がなければ、サイトのマークに戻した時刻
+ */
+icon_at?: number, 
+/**
  * 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
  */
 width_px: number, 

@@ -7,6 +7,7 @@ import type { Shortcut } from "./bindings/Shortcut";
 import type { SiteId } from "./bindings/SiteId";
 import type { UpdateState } from "./bindings/UpdateState";
 import type { Workspace } from "./bindings/Workspace";
+import type { WorkspaceCommand } from "./bindings/WorkspaceCommand";
 import { AddColumnDialog, type AddColumnChoice } from "./components/AddColumnDialog";
 import { BottomBar } from "./components/BottomBar";
 import { ChooseColumnDialog } from "./components/ChooseColumnDialog";
@@ -19,7 +20,7 @@ import { SettingsView } from "./components/SettingsView";
 import { SearchDialog, type SearchChoice } from "./components/SearchDialog";
 import { ReadLaterView } from "./components/ReadLaterView";
 import { Sidebar, type Pane } from "./components/Sidebar";
-import { canSearch, reusable } from "./columnView";
+import { canSearch, onlyOnPhone, reusable } from "./columnView";
 import { getBackend } from "./ipc";
 import { plural, tr } from "./lang";
 import { useOverlay } from "./state/useOverlay";
@@ -242,12 +243,14 @@ export function App() {
     setDialog(null);
     const had = new Set(workspace?.columns.map((c) => c.id));
     // 途中で別のサイトを選び直したら、その URL は開かない
-    const addColumn = async (profile: string) => {
+    const addBy = async (cmd: WorkspaceCommand) => {
       const added = nextWorkspace((w) => w.columns.some((c) => !had.has(c.id)));
-      await apply(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile, set } : { type: "add_column", site: choice.site, profile, set });
+      await apply(cmd);
       const column = (await added).columns.find((c) => !had.has(c.id));
       if (column && url && choice.site === urlSite) open({ column: column.id, action: { type: "open", url } });
     };
+    if ("shared" in choice) return addBy({ type: "add_shared_profile", profile: choice.shared, set: set ?? workspace?.current_set ?? "" });
+    const addColumn = (profile: string) => addBy(choice.site === "web" ? { type: "add_web_column", url: choice.address, profile, set } : { type: "add_column", site: choice.site, profile, set });
     if ("profile" in choice) return addColumn(choice.profile);
     // 新しいプロファイルの ID は Rust が決めるので、`workspace_changed` で届くのを待ってからカラムを足す
     const known = new Set(workspace?.profiles.map((p) => p.id));
@@ -259,8 +262,9 @@ export function App() {
 
   if (!workspace) return <div className="app" aria-busy="true" />;
   const columns = workspace.columns.filter((c) => c.set === workspace.current_set);
+  const phone = onlyOnPhone(workspace, shell.phoneProfiles);
   /** 選べるものがあるときだけ、登録済みから選ぶ画面を開ける */
-  const reuse = (set: string = workspace.current_set) => (reusable(workspace, set).length > 0 ? () => setDialog({ kind: "reuse", set }) : undefined);
+  const reuse = (set: string = workspace.current_set) => (phone.length > 0 || reusable(workspace, set).length > 0 ? () => setDialog({ kind: "reuse", set }) : undefined);
   const searchable = columns.filter((c) => canSearch(c.site));
   const suspended = columns.filter((c) => statuses[c.id]?.lifecycle !== "live" && statuses[c.id] !== undefined).length;
 
@@ -294,13 +298,13 @@ export function App() {
       </div>
       {dialog?.kind === "add" && (
         <AddColumnDialog
-          profiles={workspace.profiles} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog)}
+          profiles={workspace.profiles} phone={phone} initialSite={dialog.site} onSubmit={(c) => void add(c, dialog)}
           onSupported={(site, url) => setDialog({ kind: "add", site, url, set: dialog.set })} onReuse={dialog.url ? undefined : reuse(dialog.set)} onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "reuse" && (
         <ReuseColumnsDialog
-          workspace={workspace} statuses={statuses} set={dialog.set} onNew={() => setDialog({ kind: "add", set: dialog.set })} onClose={() => setDialog(null)}
+          workspace={workspace} statuses={statuses} phone={phone} set={dialog.set} onNew={() => setDialog({ kind: "add", set: dialog.set })} onClose={() => setDialog(null)}
           onSubmit={(cmds) => { setDialog(null); void (async () => { for (const c of cmds) await apply(c); })(); }}
         />
       )}
