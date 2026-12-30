@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { hookResponses } from "../common/hook-responses";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { Likes } from "../common/likes";
 import { watchOpened } from "../common/opened";
 import { isWriting } from "../common/refresh";
@@ -10,7 +11,7 @@ import { takeBackRightClick } from "../common/take-back-right-click";
 import { Unread } from "../common/unread";
 import { handOverWheel } from "../common/wheel";
 import { likeRule } from "./likes";
-import { pagePostUuid, resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, pagePostUuid, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "chiact";
@@ -47,6 +48,7 @@ export function install(win: Window & typeof globalThis): void {
       readEmbedded();
       return resolveAt(win.document, store, x, y);
     },
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, x, y),
     textAt: (x, y) => {
       readEmbedded();
@@ -58,6 +60,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, false), // 画像の表示はダイアログなので、触れた場所で分かる
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
     takeLiked: () => likes.take(),
   };
 }

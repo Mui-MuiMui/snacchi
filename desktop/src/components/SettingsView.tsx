@@ -19,7 +19,7 @@ import { useOverlay } from "../state/useOverlay";
 import { siteName } from "../theme";
 import { SetsSection } from "./SetsSection";
 import { ShortcutsSection } from "./ShortcutsSection";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark } from "./SiteMark";
 import { SyncSection } from "./SyncSection";
 
 type Props = {
@@ -206,7 +206,7 @@ function BySet({ workspace, children }: { workspace: Workspace; children: (c: Co
           const name = workspace.profiles.find((p) => p.id === c.profile)?.name ?? "";
           return (
             <li key={c.id}>
-              <span className="setting-column-name"><SiteMark site={c.site} home={c.home} size={18} />{name}</span>
+              <span className="setting-column-name"><ColumnMark column={c} size={18} />{name}</span>
               {children(c, name)}
             </li>
           );

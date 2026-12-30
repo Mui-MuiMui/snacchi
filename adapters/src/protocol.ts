@@ -1,7 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
 // web：利用者が URL を指定したカラム。サイト専用の機能は使わない
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "misskey_io" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string } // fallbackUrl: url がエラーのときに取る先。形式は ext と同じ
@@ -42,6 +42,7 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   textAt(x: number, y: number): string | null; // resolveAt が返す投稿の本文。なければ null
+  nameAt(x: number, y: number): string | null; // その投稿の、投稿者の表示名。なければ null
   thumbAt(x: number, y: number): string | null; // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL。なければ null
   newItems(): number | null; // 未読の新着の数。まだ数えられなければ null
   refresh(): RefreshResult;
@@ -51,4 +52,5 @@ export interface AdapterApi {
   homeList?(): HomeList | null; // ホーム上部のタブで出しているリスト。リストでなければ null。URL から分からないサイト（X）だけが持つ
   takeLiked?(): PostRef[]; // 前に呼ばれてから、利用者がいいねを付けた投稿（メディアのあるものだけ）。呼ばれている間だけ見張る。いいねの保存に対応するサイトだけが持つ
   drawn(): Drawn; // 再読み込みのあと、前の画面をいつまで見せておくかを決めるのに使う
+  icons(): string[]; // ページが指定しているアイコンの URL（https か data:image/）。先頭から順に試す。多くても 5 つ
 }

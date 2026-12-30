@@ -100,6 +100,7 @@ export function columnLabel(c: Column, profileName: string): string {
 const HOME_TABS: Partial<Record<SiteId, { home: RegExp; hint: () => string }>> = {
   x: { home: /^https:\/\/x\.com\/(home\/?)?$/, hint: () => tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.") },
   bluesky: { home: /^https:\/\/bsky\.app\/?$/, hint: () => tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.") },
+  misskey_io: { home: /^https:\/\/misskey\.io\/(timeline\/?)?$/, hint: () => tr("上のタブは、再読み込みすると、同じアカウントのほかのカラムで選んだタブに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.") },
 };
 
 /** 最初に開くページを選ぶところに添える説明。`url` はいまのページ */
@@ -123,13 +124,15 @@ export function saveLikedLabel(site: SiteId): string | null {
     case "x":
     case "bluesky": return tr("いいねした画像・動画を保存", "Save liked images and videos");
     case "pommu": return tr("いいねした画像を保存", "Save liked images");
+    case "misskey_io": return tr("リアクションした画像・動画を保存", "Save images and videos I react to");
     case "chiact": return tr("リアクションした画像を保存", "Save images I react to");
     default: return null;
   }
 }
 
 /** 新着として、サイト自身が「通知」に付ける未読の数を使うか */
-const countsOwnUnread = (site: SiteId): boolean => site === "x" || site === "bluesky" || site === "crepu";
+const COUNTS_OWN_UNREAD: readonly SiteId[] = ["x", "bluesky", "crepu", "misskey_io"];
+const countsOwnUnread = (site: SiteId): boolean => COUNTS_OWN_UNREAD.includes(site);
 
 /** 通知を選べるか。一覧の新しい投稿を数えるサイトは、自動更新がないと新着が分からない */
 export const canNotify = (c: Column): boolean => countsNew(c.site) && (countsOwnUnread(c.site) || c.auto_refresh_secs !== null);

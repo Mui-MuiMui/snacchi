@@ -31,7 +31,7 @@ const STRING = /'(?:\\[^\n]|[^'\\\n])'|"((?:\\[\s\S]|[^"\\])*)"|`((?:\\[\s\S]|[^
 const ENGLISH = /(?:^|[^\w-])[A-Za-z]?[a-z’]+ (?:[a-z’]+|\{)|\{\S* [a-z’]+ [a-z’]+|^[A-Z][a-z]+(?:\W*$| )/;
 const CODE = /=>|;|\bconst\b|^:root/;
 const NOT_WORDS = new Set([
-  "X", "Bluesky", "Pommu", "Chiact", "Crepu", "Web", "English", // サイトと言語の名前
+  "X", "Bluesky", "Pommu", "Chiact", "Crepu", "Misskey.io", "Web", "English", // サイトと言語の名前
   "Ctrl", "Shift", "Tab", "Enter", "Escape", // キー
   "Referer", "Cookie", "Location", "Language", "Unknown", "Timeout", "Disconnected", // 通信と型の名前
   "snacchi {", // バージョンの表示

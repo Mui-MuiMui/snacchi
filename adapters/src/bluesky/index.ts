@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { hookResponses } from "../common/hook-responses";
 import { Likes } from "../common/likes";
 import { lookVisible } from "../common/look-visible";
@@ -11,7 +12,7 @@ import { swipeFree } from "../common/swipe";
 import { takeBackRightClick } from "../common/take-back-right-click";
 import { handOverWheel } from "../common/wheel";
 import { likeRule } from "./likes";
-import { HOST, resolveAt, textAt, thumbAt } from "./resolve";
+import { HOST, nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "bluesky";
@@ -38,6 +39,7 @@ export function install(win: Window & typeof globalThis): void {
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     textAt: (x, y) => textAt(win.document, store, x, y),
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, store, x, y),
     newItems: () => bell.count(),
     refresh: () => refreshPage(win.document, opened()),
@@ -45,6 +47,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, false),
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
     takeLiked: () => likes.take(),
   };
 }

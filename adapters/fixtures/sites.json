@@ -72,6 +72,18 @@
     "media_redirect_hosts": []
   },
   {
+    "site": "misskey_io",
+    "home": "https://misskey.io/",
+    "search": "https://misskey.io/search?q=",
+    "search_suffix": "",
+    "navigation_hosts": ["misskey.io"],
+    "outside_hosts": ["go.misskey.io"],
+    "login_entrances": [],
+    "post_hosts": ["misskey.io"],
+    "media_hosts": ["media.misskeyusercontent.jp", "media.misskeyusercontent.com", "proxy.misskeyusercontent.jp"],
+    "media_redirect_hosts": []
+  },
+  {
     "site": "web",
     "home": null,
     "search": null,

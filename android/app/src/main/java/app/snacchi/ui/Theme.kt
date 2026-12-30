@@ -34,8 +34,19 @@ fun siteColor(site: SiteId, dark: Boolean): Color = when (site) {
     SiteId.Chiact -> Color(0xFF1864AB)
     SiteId.Mixi2 -> Color(0xFFB8430A)
     SiteId.Crepu -> Color(0xFF0B7285)
+    SiteId.MisskeyIo -> Color(0xFF4B7300)
     SiteId.Web -> Color(0xFF5C6670)
 }
+
+/** タグの色（明るい画面、暗い画面）。名前と順は `design/tokens.json` の `tag` と同じ */
+private val TAG_COLORS = linkedMapOf(
+    "red" to (0xFFB3261E to 0xFFF2A09A), "orange" to (0xFF8F4700 to 0xFFF0B07A), "yellow" to (0xFF6E5300 to 0xFFE3C766), "green" to (0xFF2A6330 to 0xFF93CF92),
+    "teal" to (0xFF00625F to 0xFF7CD0CF), "blue" to (0xFF2257B5 to 0xFFA3BFF5), "purple" to (0xFF7043B0 to 0xFFCFB2F2), "pink" to (0xFFA32B68 to 0xFFF0A5C8),
+)
+val TAG_COLOR_NAMES: List<String> = TAG_COLORS.keys.toList()
+
+/** 色なしと、知らない名前は null */
+fun tagColor(name: String?, dark: Boolean): Color? = TAG_COLORS[name]?.let { Color(if (dark) it.second else it.first) }
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 val LocalDark = staticCompositionLocalOf { false }

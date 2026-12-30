@@ -1,5 +1,7 @@
 // Bluesky の API（/xrpc/app.bsky.*）の応答から、投稿ごとの本文と、元のファイルを覚える。
 // 応答の形は Bluesky が決めるので、型を信用せず値を一つずつ確かめる。
+import { nameOf } from "../common/post-text";
+
 export interface StoredMedia {
   kind: "image" | "video";
   mediaId: string; // ファイルの CID
@@ -12,6 +14,7 @@ export interface StoredPost {
   rkey: string; // 投稿 URL の終わりの部分
   did: string; // 投稿者の変わらない ID
   handle: string | null; // 「@」の後ろの名前。使えなくなっていれば null
+  name: string | null; // 表示名
   text: string;
   media: StoredMedia[];
 }
@@ -126,7 +129,7 @@ export class PostStore {
     if (!m?.[1] || !m[2] || !isRecord(r.author) || !isRecord(record)) return;
     const [, did, rkey] = m;
     const handle = asHandle(r.author.handle);
-    const post: StoredPost = { rkey, did, handle, text: fullText(record), media: mediaOf(did, record.embed) };
+    const post: StoredPost = { rkey, did, handle, name: nameOf(typeof r.author.displayName === "string" ? r.author.displayName : null), text: fullText(record), media: mediaOf(did, record.embed) };
     const key = `${did}/${rkey}`;
     this.posts.delete(key); // 入れ直して新しい順に保つ
     this.posts.set(key, post);

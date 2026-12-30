@@ -8,7 +8,7 @@ import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { refresh } from "./new-items";
 import { layout } from "../common/layout-stub";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 const fixture = (name: string): ResolveResult =>
@@ -372,3 +372,23 @@ describe("hookNetwork", () => {
   });
 });
 
+
+describe("nameAt", () => {
+  const user = (name: string, id: string) =>
+    `<div data-testid="User-Name"><a role="link" href="/${id}"><span>${name}</span></a><a role="link" href="/${id}"><span>@${id}</span></a></div>`;
+  const nameIn = (html: string): string | null => {
+    document.body.innerHTML = html;
+    at(document.getElementById("t"));
+    return nameAt(document, new PostStore(), 1, 1);
+  };
+
+  it("投稿者の表示名。絵文字は文字にし、引用された投稿の名前は使わない", () => {
+    const quote = `<div role="link">${user("引用の人", "other")}</div>`;
+    expect(nameIn(article("sample", "1", user('さんぷる<img alt="🎨">  太郎', "sample") + quote + `<p id="t">t</p>`))).toBe("さんぷる🎨 太郎");
+    expect(nameIn(article("sample", "1", quote + `<p id="t">t</p>`))).toBeNull();
+  });
+
+  it("名前の場所に ID しかなければ null", () => {
+    expect(nameIn(article("sample", "1", `<div data-testid="User-Name"><a href="/sample">@sample</a></div><p id="t">t</p>`))).toBeNull();
+  });
+});

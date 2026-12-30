@@ -7,8 +7,13 @@ use crate::workspace::SiteId;
 
 /// 落とす追跡用のパラメータ。`utm_` で始まるものも落とす
 const TRACKING: &[&str] = &["fbclid", "gclid", "ref_src", "ref_url"];
-/// X の共有で付くもの
-const X_TRACKING: &[&str] = &["s", "t"];
+/// サイトの共有で付くもの
+fn share_tracking(site: SiteId) -> &'static [&'static str] {
+    match site {
+        SiteId::X => &["s", "t"],
+        _ => &[],
+    }
+}
 /// URL の終わりとみなす文字。空白のほか、文の中に書かれた URL を囲むもの
 const STOP: &[char] = &[
     '<', '>', '"', '「', '」', '『', '』', '（', '）', '【', '】', '、', '。',
@@ -43,6 +48,7 @@ pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
         "chiact.net" | "www.chiact.net" => (SiteId::Chiact, "https://chiact.net"),
         "mixi.social" | "www.mixi.social" => (SiteId::Mixi2, "https://mixi.social"),
         "crepu.net" | "www.crepu.net" => (SiteId::Crepu, "https://crepu.net"),
+        "misskey.io" | "www.misskey.io" => (SiteId::MisskeyIo, "https://misskey.io"),
         "ch.dlsite.com" if path == "/pommu" || path.starts_with("/pommu/") => {
             (SiteId::Pommu, "https://ch.dlsite.com")
         }
@@ -57,7 +63,7 @@ pub(crate) fn normalize(raw: &str) -> Option<(SiteId, String)> {
             !p.is_empty()
                 && !key.starts_with("utm_")
                 && !TRACKING.contains(&key)
-                && !(site == SiteId::X && X_TRACKING.contains(&key))
+                && !share_tracking(site).contains(&key)
         })
         .collect();
     let mut out = format!("{base}{path}");

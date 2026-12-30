@@ -39,7 +39,7 @@ export function StatesGallery() {
         <div key={c.title} className="gallery-cell">
           <div className="gallery-title">{c.title}</div>
           <div className="gallery-column">
-            <ColumnFrame column={c.column} profileName={c.name} status={c.status} failed={c.failed} notice={c.notice} onApply={() => {}} onNavigate={() => {}} />
+            <ColumnFrame column={c.column} profileName={c.name} status={c.status} failed={c.failed} notice={c.notice} onApply={() => {}} onNavigate={() => {}} onPickIcon={() => {}} />
           </div>
         </div>
       ))}

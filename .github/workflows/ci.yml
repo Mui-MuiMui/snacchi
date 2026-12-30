@@ -83,6 +83,9 @@ jobs:
       - name: desktop の枠の UI（tsc・vite build）
         run: pnpm --filter @snacchi/desktop build
 
+      - name: desktop の絞り込みと検索のテスト
+        run: pnpm --filter @snacchi/desktop test
+
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master（2026-12-10）
         with:
           toolchain: stable

@@ -1,0 +1,75 @@
+/* ---- あとで見る ---- */
+.later-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: var(--space-12); align-items: start; }
+.later-item { position: relative; min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-column); background: var(--color-surface); }
+.later-item:has(.later-card:hover) { border-color: var(--color-accent); }
+/* どのカードも同じ高さにして、画像や本文のない投稿が混ざっても並びをそろえる */
+.later-card { display: flex; width: 100%; height: 140px; padding: 0; overflow: hidden; text-align: left; border: 0; border-radius: calc(var(--radius-column) - 1px) calc(var(--radius-column) - 1px) 0 0; background: transparent; }
+.later-card:hover { background: var(--color-chip); }
+.later-card img { flex: none; width: 140px; height: 140px; object-fit: cover; }
+.later-body { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: 10px 12px; }
+.later-name { display: flex; align-items: center; gap: var(--space-8); font-weight: 600; }
+.later-title, .later-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.later-title { min-width: 0; flex-shrink: 1; }
+.later-id { min-width: 0; flex: 1 2 0; font-weight: 400; }
+.later-body small { color: var(--color-text-muted); }
+.later-body small[data-text="true"] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-size: inherit; color: var(--color-text); }
+/* 検索で一致したところが、省略されて見えなくならないように */
+.later-body small[data-whole] { -webkit-line-clamp: none; }
+.later-body .hint { margin-top: auto; }
+.later-card:not(:has(img)) .later-name { padding-right: 28px; }
+/* 画像の上でも見えるように、丸い下地を付ける */
+.later-item .later-remove { position: absolute; top: 7px; right: 7px; border-radius: 50%; background: var(--color-surface); }
+.later-item .later-remove:hover { background: var(--color-border); }
+.later-filter { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+.later-filter button { display: inline-flex; align-items: center; gap: var(--space-6); padding: 4px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-button); background: var(--color-surface); }
+.later-filter button:hover { background: var(--color-chip); }
+.later-filter button[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
+
+/* 検索 */
+.later-head { flex-wrap: wrap; row-gap: var(--space-8); }
+.later-search { display: flex; flex: 0 1 280px; min-width: 180px; align-items: center; gap: var(--space-6); padding: 0 10px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-button); background: var(--color-surface); color: var(--color-text-muted); }
+.later-search:focus-within { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.later-search input { flex: 1; min-width: 0; height: 30px; border: 0; outline: 0; background: transparent; color: var(--color-text); }
+.settings mark { background: transparent; color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+
+/* タグのタブと札。色は `--tag`（色なしは既定の色） */
+.later-tagbar { position: relative; flex: none; min-width: 0; }
+.later-tabs { display: flex; align-items: center; gap: var(--space-6); white-space: nowrap; }
+.later-tabs[data-open] { flex-wrap: wrap; }
+.later-measure { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.later-measure > * { flex: none; }
+.later-tab { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; min-height: 28px; padding: 2px 12px; border: 1px solid var(--color-border-strong); border-radius: 14px; background: var(--color-surface); white-space: nowrap; }
+.later-tab > span { overflow: hidden; text-overflow: ellipsis; }
+.later-tab small { font: var(--font-small); }
+.later-tab:hover { background: var(--color-chip); }
+.later-tab[style] { border-color: transparent; color: var(--tag); background: color-mix(in srgb, var(--tag) 14%, transparent); }
+.later-tab[style]:hover { border-color: var(--tag); }
+.later-tab[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-surface); font-weight: 700; }
+.later-tab[style][aria-pressed="true"] { border-color: var(--tag); background: var(--tag); color: var(--color-surface); }
+.later-tabs > .later-tab { flex: 0 0 auto; }
+.later-edit { margin-left: auto; }
+.later-tags, .later-picker-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); }
+.later-tags { padding: var(--space-6) 12px var(--space-8); border-top: 1px solid var(--color-border); }
+.later-chip, .later-add { max-width: 100%; padding: 1px 8px; border: 1px solid var(--color-border); border-radius: 10px; font: var(--font-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.later-chip { background: var(--color-chip); }
+.later-chip[style] { border-color: transparent; color: var(--tag); background: color-mix(in srgb, var(--tag) 14%, transparent); }
+.later-add { border-style: dashed; border-color: var(--color-border-strong); background: transparent; color: var(--color-text-muted); }
+.later-add:hover, .later-add[aria-expanded="true"] { background: var(--color-chip); color: var(--color-text); }
+.later-picker { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) 12px 12px; border-top: 1px solid var(--color-border); }
+.later-picker-close { align-self: flex-end; }
+.later-tag-form { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.later-tag-form .text-input { flex: 1; min-width: 0; max-width: 320px; }
+.later-tag-form .field-error { flex-basis: 100%; }
+
+/* タグの編集 */
+.later-editor { display: flex; flex-direction: column; gap: var(--space-16); max-width: 760px; }
+.later-rows { display: flex; flex-direction: column; gap: var(--space-6); }
+.later-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-column); background: var(--color-surface); }
+.later-rows li[data-dragging] { border-color: var(--color-accent); background: var(--color-chip); }
+.later-grip { cursor: grab; touch-action: none; }
+.later-name-field { display: flex; flex: 1 1 180px; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.later-colors { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; padding: 0; border: 0; }
+.later-colors legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.later-colors input { appearance: none; width: 22px; height: 22px; margin: 0; border: 2px solid var(--color-surface); border-radius: 50%; outline-offset: 1px; cursor: pointer; }
+.later-colors input[data-none] { background: linear-gradient(135deg, transparent 45%, var(--color-text-muted) 45% 55%, transparent 55%), var(--color-surface); border-color: var(--color-border-strong); }
+.later-colors input:checked { box-shadow: 0 0 0 2px var(--color-text); }

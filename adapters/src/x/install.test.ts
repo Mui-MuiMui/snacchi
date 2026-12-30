@@ -27,6 +27,20 @@ it("一覧から投稿や画像を開いている間は、更新を見送る", (
   expect(refresh()).toBe("reload");
 });
 
+it("1 行の入力欄に打っている間は、更新を見送る。GIF の検索など", () => {
+  const { refresh } = (window as unknown as { __snacchi: { refresh(): string } }).__snacchi;
+  document.body.innerHTML = '<input type="text"><input type="checkbox">';
+  const [text, check] = Array.from(document.querySelectorAll("input"));
+  if (!text || !check) throw new Error("欄がない");
+  text.focus();
+  expect(refresh()).toBe("reload"); // まだ何も打っていない
+  text.value = "ねこ";
+  expect(refresh()).toBe("busy");
+  check.focus(); // 検索の欄は、使い終わったあとも文字が残る
+  expect(refresh()).toBe("reload");
+  document.body.innerHTML = "";
+});
+
 it("ホーム上部のタブでリストを出している間は、タブが戻らないように読み込み直さない", () => {
   const { refresh } = (window as unknown as { __snacchi: { refresh(): string } }).__snacchi;
   const select = (at: number) => {

@@ -39,15 +39,25 @@ const shots = (tr) => {
       marks: (p) => [button(p, "カラムを追加", "Add column"), button(p, "まとめて検索", "Search sites"), button(p, "コピーした URL を開く", "Open copied URL"), button(p, "あとで見る", "Saved for later"), button(p, "設定", "Settings"), menu(p)],
     },
     "column-menu": {
-      query: "scenario=guide&sets=2", size: [1240, 520], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
-      marks: (p) => [p.locator(".menu-row.wrap"), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
+      query: "scenario=guide&sets=2", size: [1240, 680], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
+      marks: (p) => [p.locator(".menu-row.wrap").first(), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
+    },
+    "column-icon": {
+      query: "scenario=guide", size: [1240, 560], crop: (p) => p.locator(".column").first(),
+      go: async (p) => {
+        await menu(p).click();
+        await p.getByRole("menuitem", { name: tr("ファビコン", "Site favicon") }).click();
+        await p.locator(".column-icon").first().waitFor();
+        await menu(p).click();
+      },
+      marks: (p) => [p.locator(".column .column-icon"), p.locator(".icon-row")],
     },
     "start-page-list": {
-      query: "scenario=guide&list", size: [1240, 440], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
+      query: "scenario=guide&list", size: [1240, 600], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
       marks: (p) => [menu(p), p.getByRole("menuitem", { name: tr("表示中のリストを最初に開く", "Set this list as start page") })],
     },
     "save-liked": {
-      query: "scenario=guide", size: [1240, 440], crop: (p) => p.locator(".column").first(),
+      query: "scenario=guide", size: [1240, 600], crop: (p) => p.locator(".column").first(),
       go: async (p) => {
         await menu(p).click();
         await p.locator(".menu-check input").nth(1).check();
@@ -63,8 +73,16 @@ const shots = (tr) => {
       marks: (p) => [button(p, "まとめて検索", "Search sites"), p.locator(".dialog input[type=search]"), p.locator(".dialog .radio-list"), p.locator(".dialog-actions .primary")],
     },
     "read-later": {
-      query: "scenario=guide", size: [1240, 470], go: (p) => button(p, "あとで見る", "Saved for later").click(),
+      query: "scenario=guide", size: [1240, 560], go: (p) => button(p, "あとで見る", "Saved for later").click(),
       marks: (p) => [button(p, "あとで見る", "Saved for later"), p.locator(".later-card").first(), p.locator(".later-list .icon-button").first()],
+    },
+    "later-tag": {
+      query: "scenario=guide", size: [1240, 620], crop: (p) => p.locator(".later-item").nth(1),
+      go: async (p) => {
+        await button(p, "あとで見る", "Saved for later").click();
+        await p.locator(".later-add").nth(1).click();
+      },
+      marks: (p) => [p.locator(".later-add").nth(1), p.locator(".later-picker-tags"), p.locator(".later-picker input")],
     },
     sync: {
       query: "scenario=guide&sync=on", size: [1240, 1300], crop: section("s-sync"),

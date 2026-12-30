@@ -11,7 +11,7 @@ use crate::adapter_bridge::{parse_press, press_script, FailReason, PostRef, Prev
 use crate::ipc::event;
 use crate::lang::tr;
 use crate::media::{request_save, request_thumb, SaveRequest};
-use crate::read_later::{LaterPost, ReadLater};
+use crate::read_later::{ReadLater, Saved};
 use crate::workspace::ColumnId;
 
 use super::menu::{css_point, items_for, MenuAction, MenuItem};
@@ -179,19 +179,19 @@ fn dispatch(id: &ColumnId, post: &PostRef, preview: &Preview, action: &MenuActio
             notice(Some(id.clone()), message.into());
         }
         MenuAction::ReadLater => {
-            let Some(later) = LaterPost::of(post, preview.text.as_deref()) else {
+            let Some(later) = Saved::of(post, preview) else {
                 return;
             };
             let url = later.url.clone();
             let message = match app.state::<ReadLater>().add(later) {
-                Ok(posts) => {
-                    let _ = app.emit(event::READ_LATER, posts);
+                Ok(view) => {
+                    let _ = app.emit(event::READ_LATER, view);
                     if let Some(thumb) = &preview.thumb {
                         request_thumb(&app, id, post, thumb.clone(), move |app, jpeg| {
                             // 置けなければ、画像なしで出す
-                            if let Ok(Some(posts)) = app.state::<ReadLater>().set_thumb(&url, &jpeg)
+                            if let Ok(Some(view)) = app.state::<ReadLater>().set_thumb(&url, &jpeg)
                             {
-                                let _ = app.emit(event::READ_LATER, posts);
+                                let _ = app.emit(event::READ_LATER, view);
                             }
                         });
                     }

@@ -132,6 +132,7 @@ pub fn is_post_page(url: &str) -> bool {
         | ("bsky.app", ["profile", _, "post", _, ..])
         | ("mixi.social", [_, "posts", _, ..])
         | ("crepu.net", ["post", _, ..])
+        | ("misskey.io", ["notes", _, ..])
         | ("ch.dlsite.com", ["pommu", "posts", _, ..])
         | ("chiact.net", ["posts", _, ..]) => true,
         ("chiact.net", _) => url.query_pairs().any(|(k, v)| k == "post" && !v.is_empty()),
@@ -157,6 +158,7 @@ mod tests {
             "https://chiact.net/posts/1",
             "https://mixi.social/@a/posts/1",
             "https://crepu.net/post/1",
+            "https://misskey.io/notes/a1",
         ] {
             let (site, url) = crate::post_link::normalize(uri).unwrap();
             for opens in [Opens::Here, Opens::NewWindow] {
@@ -189,6 +191,7 @@ mod tests {
         for post in [
             "https://x.com/a/status/1",
             "https://bsky.app/profile/a.bsky.social/post/3n5j",
+            "https://misskey.io/notes/a1",
             "https://ch.dlsite.com/pommu/posts/12",
             "https://chiact.net/posts/12",
             "https://chiact.net/home?tab=a&post=12",
@@ -199,6 +202,7 @@ mod tests {
             "https://x.com/home",
             "https://ch.dlsite.com/pommu/",
             "https://ch.dlsite.com/pommu/posts",
+            "https://misskey.io/@a",
             "https://chiact.net/home",
         ] {
             assert!(!is_post_page(feed), "{feed}");

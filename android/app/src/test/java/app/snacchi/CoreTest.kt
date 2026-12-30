@@ -142,8 +142,8 @@ class CoreTest {
             "https://ch.dlsite.com/pommu/posts/12", "https://ch.dlsite.com/pommu/posts/12/images/1",
             "https://chiact.net/posts/0d56fa02", "https://chiact.net/home?post=0d56fa02", "https://chiact.net/home?tab=a&post=0d56fa02",
         )
-        assertTrue(isPostPage("https://bsky.app/profile/a.bsky.social/post/3n5j4wsbv622a"))
-        val feeds = listOf("https://bsky.app/", "https://bsky.app/profile/a.bsky.social", "https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1")
+        for (u in listOf("https://bsky.app/profile/a.bsky.social/post/3n5j4wsbv622a", "https://misskey.io/notes/a1")) assertTrue(u, isPostPage(u))
+        val feeds = listOf("https://bsky.app/", "https://bsky.app/profile/a.bsky.social", "https://x.com/home", "https://x.com/a", "https://ch.dlsite.com/pommu/?tab=follow", "https://chiact.net/home", "https://chiact.net/home?repost=1", "https://misskey.io/@a")
         assertEquals(posts, (posts + feeds).filter(::isPostPage))
     }
 

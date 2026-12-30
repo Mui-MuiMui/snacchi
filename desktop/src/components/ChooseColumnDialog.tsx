@@ -4,7 +4,7 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
 import { tr } from "../lang";
 import { useOverlay } from "../state/useOverlay";
-import { SiteMark } from "./SiteMark";
+import { ColumnMark } from "./SiteMark";
 
 type Props = { reason: string | null; columns: Column[]; profiles: Profile[]; statuses: Record<string, ColumnStatus>; onPick: (column: string) => void; onClose: () => void };
 
@@ -27,7 +27,7 @@ export function ChooseColumnDialog({ reason, columns, profiles, statuses, onPick
         <div className="radio-list">
           {columns.map((c, i) => (
             <button key={c.id} type="button" className="column-choice" onClick={() => onPick(c.id)} autoFocus={i === 0}>
-              <SiteMark site={c.site} size={28} />
+              <ColumnMark column={c} size={28} />
               <span className="column-choice-text">
                 <span>{profiles.find((p) => p.id === c.profile)?.name}</span>
                 {/* 同じアカウントのカラムは名前で見分けられないので、いまのページを添える */}

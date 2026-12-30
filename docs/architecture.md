@@ -17,9 +17,9 @@ snacchi/
 ├─ docs/
 ├─ adapters/
 │   ├─ src/protocol.ts        … アダプタとの約束（型）
-│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/crepu/  src/web/
+│   ├─ src/x/  src/bluesky/  src/pommu/  src/chiact/  src/mixi2/  src/crepu/  src/misskey_io/  src/web/（src/misskey/ は Misskey のサーバーに共通の中身）
 │   ├─ fixtures/              … 見本データ（Rust・Kotlin のテストでも読む）
-│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / crepu.js / web.js
+│   └─ dist/                  … ビルド結果 x.js / bluesky.js / pommu.js / chiact.js / mixi2.js / crepu.js / misskey_io.js / web.js
 ├─ desktop/
 │   ├─ src/                   … 枠の UI（React + Vite）
 │   └─ src-tauri/             … Rust
@@ -115,7 +115,7 @@ Android は WebView も普通の View なので、この制約はない（長押
 ```ts
 export const PROTOCOL_VERSION = 1;
 
-export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "web";
+export type SiteId = "x" | "bluesky" | "pommu" | "chiact" | "mixi2" | "crepu" | "misskey_io" | "web";
 
 export type MediaRef =
   | { kind: "image"; index: number; mediaId: string | null; url: string; ext: string; fallbackUrl?: string }
@@ -139,12 +139,14 @@ export interface AdapterApi {
   site: SiteId;
   resolveAt(x: number, y: number): ResolveResult; // 座標は CSS ピクセル
   textAt(x: number, y: number): string | null;    // resolveAt が返す投稿の本文
+  nameAt(x: number, y: number): string | null;    // その投稿の、投稿者の表示名。なければ null
   thumbAt(x: number, y: number): string | null;   // その投稿の、画面に出ている 1 枚目の画像か、動画の表紙の URL
   newItems(): number | null;                      // 未読の新着の数。まだ数えられなければ null
   hasDraft(): boolean;                            // 書きかけの文があるか
   swipeFree(x: number, y: number): boolean;       // その場所の横の動きを、サイトが使わないか
   columnsMoving(): void;                          // ほかのカラムの上で始まった横スクロールで、カラムが動いている（Windows）
   takeLiked?(): PostRef[];                        // 前に呼ばれてから、利用者がいいねを付けた投稿（§4.6）
+  icons(): string[];                              // ページが指定しているアイコンの URL。先頭から順に試す
   drawn(): { page: number; amount: number };      // 画面に出ている文や画像の量。page は読み込み直すと変わる
   refresh(): "done" | "reload" | "busy";          // "reload" ならアプリが再読み込みする。"busy" なら見送り、次の定期処理でまた聞く
 }
@@ -190,7 +192,7 @@ export interface AdapterApi {
 - **転送**：`getBlob` は、アカウントの置き場所（`*.host.bsky.network`）、その保管場所（`*.r2.cloudflarestorage.com`）へと転送する。ついていくのはこの 2 つだけで、Cookie と Referer は渡さない（`media_redirect_hosts`）
 - **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う（`adapters/src/common/bell.ts`、`counts_own_unread`）。ページが隠れていると数を取りに行かないのも X と同じ（§4.6）
 - **投稿の中のリンク**：`go.bsky.app` の転送を通って外へ出る。サブドメインだが、既定のブラウザで開く（`outside_hosts`）
-- アカウント名はドメインの形なので、Bluesky だけ `.` を許す。空の部分（`..` など）は通さない
+- アカウント名はドメインの形なので、`.` を許す。空の部分（`..` など）は通さない
 
 ### mixi2
 
@@ -209,13 +211,25 @@ export interface AdapterApi {
 - **新着の数**：X と同じく、サイト自身が「通知」に付ける数字を使う。ボタンは下のナビと左のメニューにあり、名前もリンクもないので、アイコンの形（`path` の頭）で見分ける。アイコンが変わると数えられなくなる
 - 本文は `#main_text` の、画面に出ている分。題名があれば、その前に付ける
 
+### Misskey（`misskey_io`）
+
+- 中身は `adapters/src/misskey/` にあり、サーバーごとに違うもの（サイトの ID、ホスト、画像を配るホスト）だけを `src/misskey_io/index.ts` が渡す。**ほかのサーバーを足すとき**は、同じ形の `index.ts` と、ほかのサイトと同じ決まりごと（`site.rs`、`Model.kt`、`sites.json` など）を足す
+- 本文とファイルは、ノートの入った応答（`install.ts` の `NOTES`。ログインや設定の応答は読まない）と、`/streaming` の WebSocket に届いた文から読む。一覧に流れてくる新しいノートのうち、ほかのサーバーのものは WebSocket にしか来ない。ノートのページの主役は、ページに書き込まれたデータ（`#misskey_clientCtx`）から読む。クラス名はビルドのたびに変わるので、アイコンのクラス（`ti-*`）と要素の並びで見分ける
+- **画像と動画**：サイトが大きく開いたときと同じ `url`。ほかのサーバーから届いたものは `proxy.misskeyusercontent.jp` から配られる。この中継は、ブラウザー以外からの取得をもとのサーバーへ転送するので、保存には WebView の User-Agent をそのまま付ける（全サイト共通。`browser_headers`、`Saver.kt`）。動画は mp4 だけ
+- 「センシティブ」で隠れているファイルは、画面に出るまで `media` に入れない（Misskey は、ログインしていないときや、本人が表示を断ったときに出さない）。隠れている分は `index` に数えないので、ファイル名の形式が `{n}` だけのときは、表示する前とあとで番号が変わる
+- **いいね**：リアクションがその代わり。「＋」のアイコンが「－」に変わったら、付いたとみなす
+- **新着の数**：サイトがベルのボタンに付ける数字
+- **検索**：`/search?q=` は言葉が欄に入るだけ。ボタンは自動では押さない
+- ホームのタブは端末ごとに 1 つだけ記憶されるので、同じログインのカラムを読み込み直すと、最後に選んだタブになる。リストとアンテナは URL がある
+- ログインの画面は URL を変えずに出るので、ログインを終えたかは見分けない（Bluesky と同じ）
+
 ### アプリ側での検査（境界）
 
 アダプタの JS はサイトのページの中で動くので、返ってきた値は信用しない。`adapter_bridge` で次を検査し、通らなければ「情報を取得できませんでした」と表示する。
 
 - JSON を厳密に型へ変換する（知らない項目や型違いはエラー）
 - 投稿 URL とメディア URL のホストが、そのサイトの許可リストにあること（例：X は `x.com`、`pbs.twimg.com`、`video.twimg.com`）
-- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため（Bluesky の `account` だけは、`.` で区切った形も通す）
+- `account`・`postId`・`mediaId` は `[A-Za-z0-9_-]` だけ。ファイル名に使うため（Bluesky の `account` は、`.` で区切った形も通す）
 
 ## 4. Windows 版（`desktop/src-tauri`）
 
@@ -285,6 +299,7 @@ pub struct Column {
     pub url: String,            // 最後に開いていた URL。破棄後の復元にも使う
     pub home: Option<String>,   // 追加するときに指定した URL。`web` だけが持つ
     pub start_url: Option<String>, // 起動したときと「ホーム」で開くページ。選んだときだけ持つ
+    pub icon: Option<String>,   // 利用者が選んだアイコン。小さな WebP の data URL
     pub width_px: u32,          // 240〜960。既定 380
     pub auto_refresh: Option<Duration>,
     pub notify: bool,
@@ -316,6 +331,7 @@ pub enum WorkspaceCommand {
     SetAutoRefresh { id: ColumnId, every: Option<Duration> },
     SetNotify { id: ColumnId, on: bool },
     SetStartPage { id: ColumnId, url: Option<String> },   // `None` で指定をやめる
+    SetColumnIcon { id: ColumnId, icon: Option<String> },   // `None` でサイトのマークに戻す
     MoveColumnToSet { id: ColumnId, set: SetId },
     CopyColumnToSet { id: ColumnId, set: SetId },
     AddSet { name: String, copy_current: bool },   // 足して切り替える
@@ -349,6 +365,15 @@ impl Workspace {
 - **`home` を使い回さない理由**：0.3.0 は、`web` でないカラムに `home` があると設定全体を読めない。新しい項目なら、知らない項目として残す
 - **ホーム上部のタブ**（X のおすすめ、固定したリストなど）：切り替えても URL が変わらないので、タブそのものは覚えられない。X のリストは、代わりに専用のページ（`x.com/i/lists/…`）を覚える。ページ自身がリストを読み込んだ通信からアダプタの `homeList()` が番号を知り、メニューに「表示中のリストを最初に開く」を出す。選んでも今の画面は動かさず、次に起動したときから専用のページを開く。アプリから X へ余分な通信はしない。応答を待つ間にタブを変えたときなど、番号が確かでなければ覚えず、選べないことをメニューで知らせる。読み込むたびにタブを自動で押す方法は採らない。サイトから見て人の操作と違う動きになり、画面の作りが変わると壊れる
 - URL の決まりは `adapters/fixtures/start-pages.json` で突き合わせる
+
+#### カラムのアイコン
+
+`icon` に、128 px の正方形の WebP を data URL で持つ。決まりは `icon.rs`（Android は `ColumnIcon.kt`）で、`adapters/fixtures/column-icons.json` で突き合わせる。
+
+- **ファイルの場所を持たない理由**：元の画像を消したり、書き出した設定を別の端末で読んだりすると、出せなくなる。画像そのものを小さくして持てば、保存、書き出し、セットへのコピーがそのまま通る
+- **ファビコン**：メニューで選んだときに 1 回だけ取る。アダプタの `icons()` が、読み込み済みのページから候補を答える。ページは読み込み直さず、自動でも取らない（X に余分な通信をしないため）。取りに行くのはアプリで、https だけ、2 MB まで、Cookie と Referer は付けない。候補はページが決めるので、画像でないものは飛ばして次を試す
+- 小さくするのは、Windows では枠の UI（`iconImage.ts`。SVG と ICO も読める）、Android では OS のデコーダー（SVG は読めないので次の候補にする）
+- 白い下地に載せて角丸で出す。背景が透明な黒い絵のファビコンが、暗い画面で見えなくなるため
 
 #### カラムのセット
 
@@ -405,14 +430,14 @@ impl Workspace {
 カラムと設定を 1 つの JSON（`snacchi-settings-<日付>.json`）に書き出し、Windows と Android のどちらでも読む。形は `transfer.rs` と `SettingsFile.kt` が持ち、`adapters/fixtures/settings-file/` で突き合わせる。
 
 - `workspace.json` とは別の形にする。知らない項目は読み飛ばすので、項目を足しても前の版で読める。前の版が読むと困る変え方をしたときだけ `version` を上げる。大きい `version` は「新しい版のファイル」として断る
-- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、最初に開くページ、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯、言語
+- **入れるもの**：プロファイルの名前とサイト、カラム（並び、`web` の最初の URL、最初に開くページ、アイコン、幅、拡大率、自動更新、通知）、ファイル名の規則、休止と破棄の時間、外観、通知を止める時間帯、言語
 - **入れないもの**：ログイン情報と、最後に開いていたページの URL（ログインの途中の URL などが混ざりうるため）。読み込んだカラムは、最初に開くページか、最初の URL から開く
 - **タスクトレイに残す設定**：`windows_close_to_tray` として Windows 版だけが書き、Windows 版だけが使う。PC の起動時に開く設定は、exe の場所と組なので書き出さない（§4.9）
 - **保存先フォルダ**：`windows_save_root` として Windows 版だけが書き、Windows 版だけが使う。そのフォルダがない PC では、今の保存先のまま。Android の保存先は OS の許可と組なので、書き出さない
 - **プロファイル**：サイトと名前が同じものは、この端末のものをそのまま使う（ログインも残る）。なければ作る。ファイルにないプロファイルも消さない
 - **カラム**：すべて入れ替える。ID は新しく振り、閉じたカラムのものを使い回さない。カラムがあるときは、入れ替える前に確かめる
 - **知らないサイト**：新しい版で書き出したファイルにあれば、`kept` に入れる。書き出すときは `kept` のものも含める。最初の URL は分からないので `url` を空にしておき、そのサイトを知る版が読むときに入れる
-- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率だけは範囲に丸める）
+- 検査に 1 つでも通らなければ、何も変えない（幅と拡大率は範囲に丸め、使えないアイコンは外す）
 
 ### 4.3 枠の UI との境界（`commands.rs`）
 
@@ -432,6 +457,7 @@ impl Workspace {
 | UI → Rust | `search(columns, query)` | まとめて検索。選んだカラムで、サイトの検索のページ（`SiteId::search_url`）を 1 回ずつ開く。言葉の渡し方は `adapters/fixtures/searches.json` で Android 版と突き合わせる。開いたカラムは、検索から離れるまで自動更新を止める。WebView がなかったカラムには履歴がないので、前のページを覚えて「戻る」で開く |
 | Rust → UI | `confirm_open` | 書きかけの文があるカラムで `action`（URL を開く、検索する）をしてよいかを確かめる。続けて届いたら、UI が 1 つずつ聞く |
 | UI → Rust | `shell_clicked()` | 枠の UI が押された。最小化から戻したとき、サイトへ入力先を戻さないために使う |
+| UI → Rust | `fetch_favicon(column, skip)` | 開いているページのファビコンを、元の大きさのまま data URL で返す。候補の `skip` 番目から探し、なければ `null`。UI が開けない画像なら、次の候補から頼み直す |
 | UI → Rust | `pick_folder()` | 保存先フォルダを選ぶダイアログ（tauri-plugin-dialog）。選ばなければ `null` |
 | UI → Rust | `export_settings()` | カラムと設定を、選んだ場所に書き出す。結果は `notice` で知らせる |
 | UI → Rust | `pick_settings_file()` | 書き出したファイルを選んで読み、適用できるかまで調べて返す。まだ何も変えない。UI が確かめてから `Import` を送る |
@@ -528,7 +554,7 @@ pub enum DownloadOutcome { Saved(PathBuf), AlreadyExists(PathBuf) }
 - Pommu の画像は WebP（非可逆）でしか取れない。`ext` が `webp` の画像は、`.part` に取得したあと `image` crate（`webp`・`png` 機能だけ、純 Rust）で PNG に書き直し、拡張子を `png` にする。同名の判定も変換後の名前。変換に失敗したら `.part` を消してエラーにする
 - Chiact の投稿者の ID は画面に出ないので、ページが受け取ったデータ（一覧の API の応答、投稿ページの埋め込み）から読む。分からないときは `chiact` にする。元のサイズの画像の URL は投稿ページのデータにだけあり、一覧から保存すると幅 960 px の縮小版になる
 - Chiact の画像は AVIF でしか取れない。AVIF を読む Rust の部品は C のライブラリが要るので、取得した中身をカラムのページに渡し、`createImageBitmap` と `OffscreenCanvas` で PNG にさせる（`site_host::run_in_page`）
-- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X、Bluesky、くるっぷは、サイトの「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/common/bell.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。X と Bluesky は、ページが隠れていると数を取りに行かず、隠れたまま読み込み直しても数字が付かないので、アダプタが「見えている」と伝える（`adapters/src/common/look-visible.ts`）。取りに行く間隔はサイトが決め、画面に出しているときと変わらない。くるっぷは確かめていない。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、サイトで読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
+- 新着の数：Pommu と Chiact は、一覧の投稿の新しさ（Pommu は日時、Chiact は番号）を、`sessionStorage` に置いた「どこまで見たか」と比べる（`adapters/src/common/unread.ts`）。X、Bluesky、くるっぷ、Misskey は、サイトの「通知」のリンクに付く数字をそのまま使い、利用者が X の通知を開いたら、数字が残っていても 0 とみなす（`adapters/src/common/bell.ts`。合計だけで、いいねやフォローも含む。一覧の新しい投稿は、更新のたびに並びが変わって当てにならないので数えない）。X と Bluesky は、ページが隠れていると数を取りに行かず、隠れたまま読み込み直しても数字が付かないので、アダプタが「見えている」と伝える（`adapters/src/common/look-visible.ts`）。取りに行く間隔はサイトが決め、画面に出しているときと変わらない。くるっぷは確かめていない。自動更新も通知もオフでも読み、ページを読み込み終えたら（起動したとき、手動の再読み込みを含む）すぐに読む。起動したときにすでに付いている数も知らせる。Android は、サイトで読まれて数字が 0 になったら、出してある通知を消す（読み込み中やログアウト中など、数えられないときは消さない）。Windows は、通知のライブラリに消す手段がないので残る。再読み込みのあとは、数えられるまで定期処理のたびに聞き直す。バッジが出ている間は 1 秒ごとに聞き、カラムに触ったらすぐに消す
 - Pommu の画像は、そのカラムの WebView に取らせる（`site_host/page_fetch.rs`。DevTools の `Runtime.evaluate` でページの `fetch` を呼び、base64 で受け取る）。Pommu の CDN は、ブラウザ以外からの取得を 403 で断るため（2026-12-22 に確認）。User-Agent を偽ってブラウザのふりをすることはしない
 - 保存の失敗は、カラムのヘッダーに閉じるまで出す（`Notice::failed`）。ほかの知らせは 3 秒で消す
 - 同じ名前のファイルがあれば保存しない（要件 F5-6）
@@ -611,11 +637,37 @@ PC が待つ側、スマホが探す側。同じ LAN の IPv4 だけで通信す
 - **相手を確かめる**：`hello` と `here` は、どちらも鍵の HMAC-SHA256 が付いている。PC は、合う鍵がなければ何も返さない。TCP でも同じやり取りをし、両方の乱数から、その回の向きごとの鍵を作って AES-256-GCM で送る。古い通信を送り直しても通らない。鍵が後で漏れると記録した通信も読めるが、鍵は一覧と同じ場所にあるので、守れるものは変わらない
 - **やり取り**：スマホが一覧と削除の記録を送り、PC が合わせて返す。スマホは保存し終えてから「済んだ」と返し、PC はそこで伝えた削除の記録を消す。途中で切れても、次に同じところからやり直せる。続けて、相手にない小さな画像を 1 枚ずつ送り合う
 - **合わせ方**（`list.rs`、`ReadLater.kt`）：URL ごとに、追加と削除の新しいほうを使う。`adapters/fixtures/sync/merge-cases.json` で突き合わせる。同じ秒の操作でも順番が分かるように、削除の時刻は追加より前にせず、入れ直しは削除より後にする。知らないサイトの投稿も、中身のまま運ぶ
+- **タグ**（1.3.0 から）：タグも、投稿と同じ一覧の 1 件として持つ（§4.12）。合わせ方、削除の伝え方、記録の消え方は、投稿と同じ
 - **削除の記録**：`read-later.json` の `deleted` に、URL と時刻だけを持つ。PC は、まだ伝えていない端末の ID も持ち、空になったら消す。伝えていない端末からの投稿だけを消すので、新しくつないだスマホの投稿は、前の削除では消えない。同期がオフの間は残さず、オフにしたら捨てる。90 日で捨てる
 - **時計**：5 分より大きくずれていたら、PC は何も変えずに断り、スマホが知らせる
 - **ポート**：TCP と UDP の 47615。使われていれば空いているものを選んで覚える。つないだスマホがあるときは変えず、設定に理由を出す
 - **QR コードの読み取り**：zxing-android-embedded。端末の中だけで読み、Google Play 開発者サービスが要らない。Android 17 からは、LAN との通信に `ACCESS_LOCAL_NETWORK`（「付近のデバイス」）の許可が要るので、読み取る前に聞く。読み取る画面は、ライブラリでは横向き固定なので、マニフェストで上書きし、開いたときの向きのままにする
 - **動作確認**：debug ビルドで `SNACCHI_SYNC_HOST=10.0.2.2` を付けると、PC の中だけで待ち（ファイアウォールの確認が出ない）、QR コードの中身を標準エラーに出す。エミュレーターには `adb shell am start -n app.snacchi/.MainActivity --es sync_code <中身>` で渡せる
+
+### 4.12 「あとで見る」のタグと検索（`read_later/`、Android は `ReadLater.kt`）
+
+`read-later.json` の `posts` に、投稿のほかに次の 2 種類を入れる。1.2.0 は「知らないサイトの投稿」として中身のまま運び、一覧には出さないので、間に 1.2.0 の PC があっても、タグの定義と削除が伝わる。
+
+```jsonc
+// 投稿。name は投稿者の表示名（なければ null）。edits のキーはタグの url
+{ "site": "x", "url": "https://x.com/…", "account": "sample", "name": "さんぷる", "text": "…", "thumb": null, "saved_at": 100,
+  "edits": { "tag:0123456789abcdef": { "v": true, "at": 150 } } }
+// タグ。saved_at は、edits の中でいちばん新しい at
+{ "site": "tag", "url": "tag:0123456789abcdef", "saved_at": 300,
+  "edits": { "name": { "v": "イベント", "at": 100 }, "color": { "v": "red", "at": 300 }, "used": { "v": true, "at": 150 } } }
+// 並べ方。1 件だけ。まだ変えていなければ、ない
+{ "site": "tag_order", "url": "tag-order", "saved_at": 400,
+  "edits": { "manual": { "v": true, "at": 400 }, "order": { "v": ["tag:…", "tag:…"], "at": 400 } } }
+```
+
+- **`edits`**：後から変えられる値と、変えた時刻（UNIX 時間の秒）。変えるときの `at` は、今の時刻と「前の `at` ＋ 1」の大きいほう。タグの付け外しでは投稿の `saved_at` を変えない（並び順と日付が変わるため）
+- **合わせ方**：`saved_at`、本文などは、`saved_at` が新しいほうを使う（§4.11 と同じ）。`name` は、そちらになければもう片方のものを使う。`edits` はキーごとに `at` が新しいほうを使い、`saved_at` が古いほうからも受け取る。`at` が同じで値が違えば、PC のものにそろえる（PC は変えず、スマホは受け取る）。`adapters/fixtures/sync/edits-cases.json` で突き合わせる
+- **外したタグ**：`v` を `false` にして残す。消すと、まだ付いている端末から戻るため。投稿を削除すれば一緒に消える
+- **タグの番号**：`tag:` ＋ 名前の SHA-256 の頭 8 バイト（16 進）。同期の前に 2 台で同じ名前のタグを作っても、1 つになる。その番号のタグが名前を変えて残っていれば、`名前 ＋ 改行 ＋ 2`、`3`… の SHA-256 にする。名前は、改行や続く空白を 1 つの空白にし、30 文字まで。同じ名前のタグは作れず、同じ名前には変えられない
+- **タグの削除**：付いている投稿すべてから外し（`v` を `false`）、タグの 1 件を投稿と同じように削除する。削除より後にほかの端末で使ったタグは残る。定義のない番号が投稿に付いていても、画面に出さず、消しもしない（定義だけ後から届くことがあるため）
+- **並び**：「最近使った順」は `used` の新しい順（付けたときと作ったときに変わる。見ただけでは変わらない）、同じなら番号の順。「手動」は `order` の順で、そこにないものは後ろに最近使った順で続ける。手動に初めて切り替えたときは、そのときの並びを `order` にする。画面では、一覧を開いたときの並びを使い、開いている間は動かさない（手動で動かしたときと、並べ方を切り替えたときを除く）。新しく作ったタグは後ろに足す
+- **色**：`design/tokens.json` の `tag` の名前。色なしは `null`。知らない名前は色なしとして出す
+- **絞り込みと検索**：タグ（すべて含む、どれかを含む、タグなし）、SNS、検索の言葉を、すべて満たす投稿を出す。検索は、投稿者の名前、`@ID`、保存してある本文、タグの名前のどれかに、前後の空白を除いた言葉がそのまま入っているもの。大文字と小文字は区別しない。`adapters/fixtures/later-view.json` で突き合わせる。「すべて含む」か「どれかを含む」かは、端末ごとに覚えて同期しない
 
 ## 5. 枠の UI（`desktop/src`）
 
@@ -662,7 +714,7 @@ Windows 版と同じ分け方を Kotlin で書く。作るのは Windows 版の�
 - 通知がオンのカラムのページには、裏でも「見えている」と伝える（`onWindowVisibilityChanged`）。隠れたと知ったページは、タイマーが間引かれ、描画も止まる
 - 通信の失敗でページを読み込めなかったら、1・2・4・8 秒おいて読み込み直し、それでもだめなときだけ失敗の画面を出す（`Reconnect`）。裏から戻った直後は、通信がまだ使えないことがある。裏で失敗したカラムは、見えたときにはじめから試し直す。裏で動き続けるカラムは、あきらめたあとも 1 分おきに試す。証明書の誤りなど、待っても直らない失敗はすぐに知らせる
 - 裏に回ったあとの電池の減り方と、メーカー独自の省電力の影響は、実機で確かめる
-- ログインを終えてサイトの画面に移ったら、WebView の履歴を消す（`LoginHistory`）。「戻る」でログイン画面に戻らないように。終えたかどうかは、履歴の URL で見分ける。途中で開く規約などのページでは消さないので、ログインの途中は前の段階に戻れる。Bluesky（ログインの画面で URL が変わらない）と、URL を指定したカラム（どんなサイトか分からない）では何もしない。くるっぷの URL は確かめておらず、よくある形で見分けている
+- ログインを終えてサイトの画面に移ったら、WebView の履歴を消す（`LoginHistory`）。「戻る」でログイン画面に戻らないように。終えたかどうかは、履歴の URL で見分ける。途中で開く規約などのページでは消さないので、ログインの途中は前の段階に戻れる。Bluesky と Misskey（ログインの画面で URL が変わらない）と、URL を指定したカラム（どんなサイトか分からない）では何もしない。くるっぷの URL は確かめておらず、よくある形で見分けている
 - ほかのアプリで押したリンク：`AndroidManifest.xml` の `ACTION_VIEW` で受け取り、「共有」と同じ流れで開く（`openPressed`）。ただし、そのサイトのカラムがなければ、追加を勧めずに既定のブラウザで開く（押した人は読みたいだけなので）。相手のサイトに確認ファイルを置けないので、利用者が端末の「デフォルトで開く」でドメインを選んだときだけ届く。同じドメインを確認済みの公式アプリがあれば、先にそちらで外してもらう
   - 受け取るのは、投稿、プロフィール、検索などの URL だけ。OAuth やメールの確認のリンクを横取りすると、始めたブラウザに戻れず、ログインが終わらない。Chiact とくるっぷのプロフィールは URL の形を確かめていないので、投稿だけにする
   - パスだけでは分けきれないログインの URL（`x.com/login`）は、既定のブラウザを名指しして渡す。ふつうの `ACTION_VIEW` で渡すと、また snacchi に届いて繰り返す

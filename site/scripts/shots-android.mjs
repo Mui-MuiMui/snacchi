@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|search|later|sync> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -45,6 +45,9 @@ const tapAt = async (x, y) => { sh(`input tap ${x} ${y}`); await sleep(700); };
 const tap = async (text, nth) => { const [l, t, r, b] = (await find(text, nth)).box; await tapAt((l + r) >> 1, (t + b) >> 1); };
 const shot = async (name, ...marks) => saveShot(lang, `android-${name}`, adb("exec-out", "screencap", "-p"), marks, 0.7);
 const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`); await sleep(700); };
+
+/** カラムのメニューの下のほうを出す */
+const menuEnd = () => swipe(1900, 700);
 
 function setUp() {
   sh(`cmd locale set-device-locale ${tr("ja-JP", "en-US")}`);
@@ -183,12 +186,13 @@ const run = {
     const [, refresh] = (await find(tr("自動更新", "Auto-refresh"))).box;
     const [, notify, , notifyEnd] = (await find(tr("新着を通知する", "Notify me"))).box;
     const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
-    const [, moves] = (await find(tr("左へ移動", "Move left"))).box;
-    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, moves - 70]);
+    const [, icon] = (await find(tr("アイコン", "Icon"))).box;
+    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, icon - 70]);
     const save = tr("いいねした画像・動画を保存", "Save liked images and videos");
     await tapAt(970, (await find(save)).box[1] + 20);
     const [, saveTop, , saveBottom] = (await find(save)).box;
     await shot("save-liked", [40, saveTop - 34, 1040, saveBottom + 34]);
+    await menuEnd();
     await tap(tr("設定", "Settings"));
     const links = tr("スマホの設定を開く", "Open phone settings");
     for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);
@@ -206,12 +210,25 @@ const run = {
     await sleep(1500);
     console.log("x.com のリンクを開いたアプリ:", /ResumedActivity.*? u0 (\S+)/.exec(sh("dumpsys activity activities"))?.[1]);
   },
+  /** カラムのアイコン */
+  async icon() {
+    const ws = workspace();
+    const image = await sharp(await sampleThumb("#7aa7d9", "#dfe9f5")).resize(128).webp().toBuffer();
+    ws.columns[0].icon = `data:image/webp;base64,${image.toString("base64")}`;
+    await launchWith({ "workspace.json": ws });
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    const [, top] = (await find(tr("アイコン", "Icon"))).box;
+    const [, , , bottom] = (await find(tr("元に戻す", "Reset"))).box;
+    await shot("column-icon", [40, top - 20, 1040, bottom + 40]);
+  },
   /** まとめて検索。言葉を入れるところまでで、検索はしない */
   async search() {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
     const open = tr("まとめて検索", "Search sites");
     await sleep(800);
+    await menuEnd();
     const [l, t, r, b] = (await find(open)).box;
     await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
     // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
@@ -230,12 +247,16 @@ const run = {
   },
   /** 「あとで見る」の一覧。見本の投稿だけを入れる */
   async later() {
-    const post = (site, url, account, day, text = null, thumb = null) => ({ site, url, account, text, thumb, saved_at: Date.UTC(2026, 11, day) / 1000 });
+    const at = Date.UTC(2026, 11, 27) / 1000;
+    const edit = (v) => ({ v, at });
+    const tag = (id, name, color) => ({ site: "tag", url: `tag:${id}`, saved_at: at, edits: { name: edit(name), color: edit(color), used: edit(true) } });
+    const post = (site, url, account, name, day, text = null, thumb = null, ...tags) => ({ site, url, account, name, text, thumb, saved_at: Date.UTC(2026, 11, day) / 1000, edits: Object.fromEntries(tags.map((id) => [`tag:${id}`, edit(true)])) });
     const posts = [
-      post("x", "https://x.com/sample/status/100", "sample", 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg"),
-      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps")),
-      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", 25, null, "orange.jpg"),
-      post("crepu", "https://crepu.net/post/100", null, 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up")),
+      post("x", "https://x.com/sample/status/100", "sample", tr("サンプル太郎", "Sample Taro"), 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg", "1"),
+      post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", tr("見本の色えんぴつ", "Pencil Sample"), 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), null, "2"),
+      post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", null, 25, null, "orange.jpg"),
+      post("crepu", "https://crepu.net/post/100", "sample_circle", tr("見本サークル", "Sample Circle"), 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), null, "1"),
+      tag("1", tr("イベント", "Events"), "red"), tag("2", tr("お絵かき", "Drawing"), "blue"), tag("3", tr("あとで読む", "To read"), null),
     ];
     await launchWith({
       "workspace.json": workspace(), "read-later.json": { posts },
@@ -244,18 +265,29 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("あとで見る", "Saved for later");
     await sleep(800);
+    await menuEnd();
     await shot("read-later-menu", await around(open, 80, 30));
     await tap(open);
-    const [, top] = (await find("@sample")).box;
+    const [, top] = (await find(tr("サンプル太郎", "Sample Taro"))).box;
     const [, , , bottom] = (await find("2026")).box;
     const [l, t, r, b] = (await find(tr("一覧から削除", "from the list"))).box;
     await shot("read-later", [16, top - 24, l - 40, bottom + 20], grow([l, t, r, b], 24));
+    const add = tr("＋ タグ", "+ Tag");
+    await shot("later-tag-add", grow((await find(add)).box, 16));
+    await tap(add);
+    await sleep(800);
+    const sheet = nodes();
+    const last = (text) => sheet.filter((n) => n.text === text).at(-1).box;
+    const [x1, y1] = last(tr("イベント", "Events"));
+    const [, , x2, y2] = last(tr("あとで読む", "To read"));
+    await shot("later-tag", grow([x1, y1, x2, y2], 30), await around(tr("新しいタグ", "New tag"), 60, 40));
   },
   /** 「あとで見る」の同期。PC とつなぐ前の設定の画面 */
   async sync() {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
+    await menuEnd();
     await tap(tr("設定", "Settings"));
     const scan = tr("QR コードを読み取る", "Scan QR code");
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);

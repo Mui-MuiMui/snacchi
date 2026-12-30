@@ -13,7 +13,11 @@ home?: string,
 /**
  * 利用者が選んだ、最初に開くページ
  */
-start_url?: string, width_px: number, zoom_percent: number, auto_refresh_secs: number | null, notify: boolean, 
+start_url?: string, 
+/**
+ * 利用者が選んだアイコン（`icon.rs`）。サイトのマークの代わりに出す
+ */
+icon?: string, width_px: number, zoom_percent: number, auto_refresh_secs: number | null, notify: boolean, 
 /**
  * オンのときだけ書き出す
  */

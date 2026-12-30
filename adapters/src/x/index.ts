@@ -2,6 +2,7 @@ import type { AdapterApi, SiteId } from "../protocol";
 import { PROTOCOL_VERSION } from "../protocol";
 import { Bell } from "../common/bell";
 import { drawn } from "../common/drawn";
+import { pageIcons } from "../common/page-icons";
 import { Likes } from "../common/likes";
 import { lookVisible } from "../common/look-visible";
 import { watchOpened } from "../common/opened";
@@ -13,7 +14,7 @@ import { HomeLists } from "./home-lists";
 import { hookNetwork } from "./hooks";
 import { likeRule } from "./likes";
 import { refresh } from "./new-items";
-import { resolveAt, textAt, thumbAt } from "./resolve";
+import { nameAt, resolveAt, textAt, thumbAt } from "./resolve";
 import { PostStore } from "./store";
 
 export const site: SiteId = "x";
@@ -44,6 +45,7 @@ export function install(win: Window & typeof globalThis): void {
     site,
     resolveAt: (x, y) => resolveAt(win.document, store, x, y),
     textAt: (x, y) => textAt(win.document, store, x, y),
+    nameAt: (x, y) => nameAt(win.document, store, x, y),
     thumbAt: (x, y) => thumbAt(win.document, store, x, y),
     newItems: () => bell.count(),
     refresh: () => refresh(win.document, opened(), lists.shown() !== null),
@@ -51,6 +53,7 @@ export function install(win: Window & typeof globalThis): void {
     swipeFree: (x, y) => swipeFree(win.document, x, y, viewerOf(win.location) !== null),
     columnsMoving,
     drawn: () => drawn(win),
+    icons: () => pageIcons(win.document),
     homeList: () => lists.shown(),
     takeLiked: () => likes.take(),
   };

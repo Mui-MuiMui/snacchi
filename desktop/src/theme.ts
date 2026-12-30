@@ -1,5 +1,6 @@
 import tokens from "../../design/tokens.json";
 import type { SiteId } from "./bindings/SiteId";
+import type { TagColor } from "./bindings/TagColor";
 import { tr } from "./lang";
 
 type Themed = { light: string; dark: string };
@@ -11,6 +12,9 @@ function themeBlock(selector: string, mode: "light" | "dark"): string {
   }
   for (const [name, v] of Object.entries(tokens.site as Record<string, { mono: string } & Themed>)) {
     lines.push(`--site-${name}: ${v[mode]};`);
+  }
+  for (const [name, v] of Object.entries(tokens.tag as Record<string, Themed>)) {
+    lines.push(`--tag-${name}: ${v[mode]};`);
   }
   return `${selector} { ${lines.join(" ")} }`;
 }
@@ -56,7 +60,10 @@ export function applyTheme(theme: "light" | "dark" | "system"): void {
   else root.dataset.theme = theme;
 }
 
+/** タグに選べる色 */
+export const TAG_COLORS = Object.keys(tokens.tag) as TagColor[];
+
 /** 画面に並べる順 */
-export const SITES: SiteId[] = ["x", "bluesky", "pommu", "chiact", "mixi2", "crepu", "web"];
+export const SITES = Object.keys(tokens.site) as SiteId[];
 
 export const siteName = (site: SiteId): string => tr(tokens.site[site].name, tokens.site[site].name_en);

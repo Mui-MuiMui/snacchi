@@ -38,6 +38,7 @@ body:
         - Bluesky
         - mixi2
         - くるっぷ
+        - Misskey.io
         - Web（URL を指定したカラム）
         - サイトに関係ない
     validations:

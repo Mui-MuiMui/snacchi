@@ -44,6 +44,7 @@ impl SiteId {
             SiteId::Chiact => "chiact",
             SiteId::Mixi2 => "mixi2",
             SiteId::Crepu => "crepu",
+            SiteId::MisskeyIo => "misskey_io",
             SiteId::Web => "web",
         }
     }
@@ -57,11 +58,13 @@ impl SiteId {
             SiteId::Chiact => "https://chiact.net/home",
             SiteId::Mixi2 => "https://mixi.social/home",
             SiteId::Crepu => "https://crepu.net/",
+            SiteId::MisskeyIo => "https://misskey.io/",
             SiteId::Web => return None,
         })
     }
 
-    /// 検索のページの URL の、言葉の前まで。確かめられないサイトは `None`
+    /// 検索のページの URL の、言葉の前まで。確かめられないサイトは `None`。
+    /// Misskey は、言葉が欄に入るだけで、検索するボタンは利用者が押す
     fn search_prefix(&self) -> Option<&'static str> {
         match self {
             SiteId::X => Some("https://x.com/search?q="),
@@ -70,6 +73,7 @@ impl SiteId {
             SiteId::Chiact => Some("https://chiact.net/search?tab=content&keyword="),
             SiteId::Mixi2 => Some("https://mixi.social/search/posts?q="),
             SiteId::Crepu => Some("https://crepu.net/search?text="),
+            SiteId::MisskeyIo => Some("https://misskey.io/search?q="),
             SiteId::Web => None,
         }
     }
@@ -109,6 +113,7 @@ impl SiteId {
             SiteId::Chiact => &["chiact.net"],
             SiteId::Mixi2 => &["mixi.social"],
             SiteId::Crepu => &["crepu.net"],
+            SiteId::MisskeyIo => &["misskey.io"],
             SiteId::Web => &[], // 決まったホストがない（`site_host::policy`）
         }
     }
@@ -119,20 +124,24 @@ impl SiteId {
             SiteId::Bluesky => &["go.bsky.app"], // 投稿の中のリンクの転送
             SiteId::Mixi2 => &["support.mixi.social"], // ヘルプ
             SiteId::Crepu => &["terms.crepu.net"], // 規約
+            SiteId::MisskeyIo => &["go.misskey.io"], // 規約など
             SiteId::X | SiteId::Pommu | SiteId::Chiact | SiteId::Web => &[],
         }
     }
 
     /// 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは、一覧の新しい投稿を数える
     pub fn counts_own_unread(&self) -> bool {
-        matches!(self, SiteId::X | SiteId::Bluesky | SiteId::Crepu)
+        matches!(
+            self,
+            SiteId::X | SiteId::Bluesky | SiteId::Crepu | SiteId::MisskeyIo
+        )
     }
 
     /// いいねした投稿の画像と動画を、自動で保存できるか（アダプタの `takeLiked`）
     pub fn saves_liked(&self) -> bool {
         matches!(
             self,
-            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact
+            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Chiact | SiteId::MisskeyIo
         )
     }
 
@@ -163,6 +172,7 @@ impl SiteId {
             | SiteId::Pommu
             | SiteId::Chiact
             | SiteId::Crepu
+            | SiteId::MisskeyIo
             | SiteId::Web => None,
         }
     }
@@ -171,7 +181,12 @@ impl SiteId {
     /// 入口から外に出たあとは、サイトのホストに戻るまでカラムの中で移動する（`site_host::policy`）
     pub fn login_entrances(&self) -> &'static [LoginEntrance] {
         match self {
-            SiteId::X | SiteId::Bluesky | SiteId::Pommu | SiteId::Crepu | SiteId::Web => &[],
+            SiteId::X
+            | SiteId::Bluesky
+            | SiteId::Pommu
+            | SiteId::Crepu
+            | SiteId::MisskeyIo
+            | SiteId::Web => &[],
             // Firebase の handler は chiact.net/__/auth/handler で、もとからサイトのホスト
             SiteId::Chiact => CHIACT_LOGIN_ENTRANCES,
             SiteId::Mixi2 => MIXI2_LOGIN_ENTRANCES,
@@ -187,6 +202,7 @@ impl SiteId {
             SiteId::Chiact => &["chiact.net"],
             SiteId::Mixi2 => &["mixi.social"],
             SiteId::Crepu => &["crepu.net"],
+            SiteId::MisskeyIo => &["misskey.io"],
             SiteId::Web => &[],
         }
     }
@@ -196,7 +212,7 @@ impl SiteId {
         matches!(self, SiteId::Pommu)
     }
 
-    /// メディア URL に許すホスト
+    /// メディア URL に許すホスト。`*.` で始まるものは、そのサブドメイン（配る場所ごとにホストが違うサイト）
     pub fn media_hosts(&self) -> &'static [&'static str] {
         match self {
             SiteId::X => &["pbs.twimg.com", "video.twimg.com"],
@@ -204,6 +220,11 @@ impl SiteId {
             SiteId::Pommu => &["ch.dlsite.com"],
             SiteId::Chiact => &["cdn.private.chiact.net"],
             SiteId::Mixi2 => &["media.mixi.social"],
+            SiteId::MisskeyIo => &[
+                "media.misskeyusercontent.jp",
+                "media.misskeyusercontent.com",
+                "proxy.misskeyusercontent.jp",
+            ],
             SiteId::Crepu | SiteId::Web => &[],
         }
     }
@@ -223,6 +244,7 @@ impl SiteId {
             | SiteId::Chiact
             | SiteId::Mixi2
             | SiteId::Crepu
+            | SiteId::MisskeyIo
             | SiteId::Web => &[],
         }
     }

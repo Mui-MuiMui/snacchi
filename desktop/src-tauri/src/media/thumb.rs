@@ -34,15 +34,17 @@ pub fn request_thumb(
         url: url.clone(),
         dest: PathBuf::new(),
         cookies: None,
+        user_agent: None,
         referer: Some(referer_of(post)),
         webp_to_png: false,
         redirect_hosts: post.site.media_redirect_hosts(),
     };
     let saving = Saving::begin();
-    crate::site_host::cookie_header(column, &url, move |cookies| {
+    crate::site_host::browser_headers(column, &url, move |headers| {
         std::thread::spawn(move || {
             let _saving = saving;
-            job.cookies = cookies;
+            job.cookies = headers.cookies;
+            job.user_agent = headers.user_agent;
             let fetched = if via_page {
                 ask_page(&app, &id, PageJob::Fetch(job.url))
             } else {

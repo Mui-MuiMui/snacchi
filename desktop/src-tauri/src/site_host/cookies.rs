@@ -6,23 +6,39 @@ use windows::core::{Interface, HSTRING, PWSTR};
 
 use crate::workspace::ColumnId;
 
+use super::polling::user_agent;
 use super::with;
 
-/// `url` に付ける Cookie を `Cookie` ヘッダーの形（`a=1; b=2`）で `done` に渡す。
-/// WebView がない、取れない、Cookie がないときは `None`。`done` は必ず 1 度呼ばれる
-pub(crate) fn cookie_header(
+/// メディアを取りに行くときに付けるもの。ページの中で取るのと同じにする
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BrowserHeaders {
+    /// `Cookie` ヘッダーの形（`a=1; b=2`）
+    pub cookies: Option<String>,
+    /// ブラウザーの名前。Misskey.io の画像の中継は、これがブラウザーでないと、もとのサーバーへ転送する
+    pub user_agent: Option<String>,
+}
+
+/// `url` に付ける Cookie と、ブラウザーの名前を `done` に渡す。
+/// WebView がない、取れない、Cookie がないときは、その分が `None`。`done` は必ず 1 度呼ばれる
+pub(crate) fn browser_headers(
     column: &ColumnId,
     url: &Url,
-    done: impl FnOnce(Option<String>) + Send + 'static,
+    done: impl FnOnce(BrowserHeaders) + Send + 'static,
 ) {
     let wv = with(|h| h.entry(column).and_then(|e| e.view().map(|v| v.wv.clone())));
-    let Some(wv) = wv else { return done(None) };
+    let Some(wv) = wv else {
+        return done(BrowserHeaders::default());
+    };
+    let user_agent = user_agent(&wv);
     let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
     let finish = {
         let slot = slot.clone();
-        move |value: Option<String>| {
+        move |cookies: Option<String>| {
             if let Some(f) = slot.lock().ok().and_then(|mut s| s.take()) {
-                f(value);
+                f(BrowserHeaders {
+                    cookies,
+                    user_agent: user_agent.clone(),
+                });
             }
         }
     };

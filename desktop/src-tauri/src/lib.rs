@@ -1,6 +1,7 @@
 pub mod adapter_bridge;
 mod autostart;
 mod commands;
+mod favicon;
 pub mod ipc;
 pub mod lang;
 mod launch;
@@ -114,12 +115,14 @@ pub fn run() {
             commands::get_read_later,
             commands::open_read_later,
             commands::remove_read_later,
+            commands::edit_later_tags,
             commands::get_sync,
             commands::set_sync,
             commands::show_sync_qr,
             commands::remove_sync_device,
             commands::take_launch_url,
             commands::parse_web_address,
+            commands::fetch_favicon,
             commands::pick_folder,
             commands::export_settings,
             commands::pick_settings_file,

@@ -1,0 +1,22 @@
+{
+  "tags": [{ "id": "tag:01", "name": "イベント" }, { "id": "tag:02", "name": "お絵かき" }, { "id": "tag:03", "name": "Later" }],
+  "posts": [
+    { "url": "1", "site": "x", "name": "サンプル太郎", "account": "Sample", "text": "来月のお知らせです", "tags": ["tag:01"] },
+    { "url": "2", "site": "bluesky", "name": null, "account": "sample.example.com", "text": "色えんぴつの塗り方", "tags": ["tag:01", "tag:02"] },
+    { "url": "3", "site": "x", "name": "見本", "account": null, "text": null, "tags": [] },
+    { "url": "4", "site": "crepu", "name": "見本サークル", "account": "mihon_circle", "text": "イベントでも配ります", "tags": ["tag:03"] }
+  ],
+  "cases": [
+    { "name": "何も選ばなければ、すべて", "query": " ", "tags": [], "any": false, "untagged": false, "site": null, "after": ["1", "2", "3", "4"] },
+    { "name": "すべて含む", "query": "", "tags": ["tag:01", "tag:02"], "any": false, "untagged": false, "site": null, "after": ["2"] },
+    { "name": "どれかを含む", "query": "", "tags": ["tag:01", "tag:03"], "any": true, "untagged": false, "site": null, "after": ["1", "2", "4"] },
+    { "name": "タグなし", "query": "", "tags": [], "any": false, "untagged": true, "site": null, "after": ["3"] },
+    { "name": "本文とタグの名前", "query": "イベント", "tags": [], "any": false, "untagged": false, "site": null, "after": ["1", "2", "4"] },
+    { "name": "投稿者の名前", "query": "見本", "tags": [], "any": false, "untagged": false, "site": null, "after": ["3", "4"] },
+    { "name": "ID は大文字と小文字を区別せず、@ を付けても付けなくてもよい", "query": "@sample", "tags": [], "any": false, "untagged": false, "site": null, "after": ["1", "2"] },
+    { "name": "くるっぷの ID", "query": "@mihon_circle", "tags": [], "any": false, "untagged": false, "site": null, "after": ["4"] },
+    { "name": "タグの名前も大文字と小文字を区別しない", "query": " LATER ", "tags": [], "any": false, "untagged": false, "site": null, "after": ["4"] },
+    { "name": "検索、タグ、SNS を組み合わせる", "query": "sample", "tags": ["tag:01"], "any": false, "untagged": false, "site": "bluesky", "after": ["2"] },
+    { "name": "URL は探さない", "query": "1", "tags": [], "any": false, "untagged": false, "site": null, "after": [] }
+  ]
+}

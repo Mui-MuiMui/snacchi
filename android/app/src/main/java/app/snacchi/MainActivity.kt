@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -26,6 +27,8 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+
+private const val ICON_FOR = "icon_for"
 
 class MainActivity : ComponentActivity() {
     private var filesDone: ValueCallback<Array<Uri>>? = null
@@ -40,6 +43,13 @@ class MainActivity : ComponentActivity() {
     private val folder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) appState.setSaveFolder(uri) }
     private val exportTo = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) appState.exportSettings(uri) }
     private val importFrom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) appState.readSettingsFile(uri) }
+    /** アイコンの画像を選んでいるカラム。選ぶ画面の間に作り直されても覚えておく */
+    private var iconFor: String? = null
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val column = iconFor
+        iconFor = null
+        if (uri != null && column != null) appState.setIconFromImage(column, uri)
+    }
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok && appState.watching) appState.message = tr("通知が許可されていません。端末の設定で、snacchi の通知を許可してください", "Notifications are blocked. Allow them for snacchi in your phone’s settings.")
     }
@@ -55,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        iconFor = savedInstanceState?.getString(ICON_FOR)
         val app = appState
         app.activityCreated(this)
         // 画面の作り直しや、履歴から開き直したときに、前の共有やリンクをもう一度開かない
@@ -71,6 +82,11 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(app.watching) { if (app.watching && Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
             SnacchiTheme(dark) { MainScreen(app) }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(ICON_FOR, iconFor)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -148,6 +164,11 @@ class MainActivity : ComponentActivity() {
 
     /** json の種類を正しく答えないアプリもあるので、種類では絞らない */
     fun pickImport() = importFrom.launch(arrayOf("*/*"))
+
+    fun pickIcon(columnId: String) {
+        iconFor = columnId
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     fun chooseFiles(params: WebChromeClient.FileChooserParams, done: ValueCallback<Array<Uri>>): Boolean {
         filesDone?.onReceiveValue(null)

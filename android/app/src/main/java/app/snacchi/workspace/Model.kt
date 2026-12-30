@@ -28,6 +28,7 @@ enum class SiteId(
     val home: String?,
     val navigationHosts: List<String>,
     val postHost: String,
+    /** `*.` で始まるものは、そのサブドメイン */
     val mediaHosts: List<String>,
     val loginEntrances: List<LoginEntrance> = emptyList(),
     /** `navigationHosts` のサブドメインのうち、サイトの外として扱うもの */
@@ -77,6 +78,14 @@ enum class SiteId(
         searchPrefix = "https://crepu.net/search?text=", searchSuffix = "&or=false&fuzzy=false&sort=0&post=11111",
     ),
 
+    /** Misskey のサーバーは、1 つずつ別のサイトとして足す。アダプタの中身は共通（`adapters/src/misskey/`）。検索は、言葉が欄に入るだけで、ボタンは利用者が押す */
+    @SerialName("misskey_io")
+    MisskeyIo(
+        "misskey_io", "Misskey.io", "M", "https://misskey.io/", listOf("misskey.io"), "misskey.io",
+        listOf("media.misskeyusercontent.jp", "media.misskeyusercontent.com", "proxy.misskeyusercontent.jp"),
+        outsideHosts = listOf("go.misskey.io"), searchPrefix = "https://misskey.io/search?q=",
+    ),
+
     /** 利用者が URL を指定したカラム。サイト専用の機能は使わない */
     @SerialName("web")
     Web("web", "Web", "W", null, emptyList(), "", emptyList()),
@@ -107,6 +116,7 @@ enum class SiteId(
         X, Bluesky -> tr("いいねした画像・動画を保存", "Save liked images and videos")
         Pommu -> tr("いいねした画像を保存", "Save liked images")
         Chiact -> tr("リアクションした画像を保存", "Save images I react to")
+        MisskeyIo -> tr("リアクションした画像・動画を保存", "Save images and videos I react to")
         Mixi2, Crepu, Web -> null
     }
 
@@ -114,7 +124,7 @@ enum class SiteId(
     val likedSaveIntervalMs: Long get() = if (this == X) 3000 else 0
 
     /** 新着として、サイト自身が「通知」に付ける未読の数を使うか。ほかのサイトは一覧の新しい投稿を数えるので、自動更新がないと新着が分からない */
-    val countsOwnUnread: Boolean get() = this == X || this == Bluesky || this == Crepu
+    val countsOwnUnread: Boolean get() = this in setOf(X, Bluesky, Crepu, MisskeyIo)
 
     /** 新着の数のバッジ */
     fun newsBadge(count: Int): String = if (countsOwnUnread) tr("通知 $count", "$count unread") else tr("新着 $count", "$count new")
@@ -152,6 +162,8 @@ data class Column(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val home: String? = null,
     /** 起動したときと「ホーム」で開くページ。利用者が選んだときだけ持つ。`home` を使い回さない理由は `model.rs` */
     @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
+    /** 利用者が選んだアイコン（`ColumnIcon.kt`）。サイトのマークの代わりに出す */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: String? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,

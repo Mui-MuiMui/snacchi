@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "post": {
+    "site": "misskey_io",
+    "postId": "note1",
+    "account": "sample",
+    "url": "https://misskey.io/notes/note1",
+    "media": [
+      {
+        "kind": "image",
+        "index": 0,
+        "mediaId": "file1",
+        "url": "https://media.misskeyusercontent.jp/io/file1.webp",
+        "ext": "webp"
+      },
+      {
+        "kind": "image",
+        "index": 1,
+        "mediaId": "file2",
+        "url": "https://media.misskeyusercontent.jp/io/file2.webp",
+        "ext": "webp"
+      }
+    ]
+  },
+  "hit": 1
+}

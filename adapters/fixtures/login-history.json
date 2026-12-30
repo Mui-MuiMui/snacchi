@@ -19,6 +19,7 @@
     "chiact": ["https://chiact.net/home", "https://chiact.net/posts/1", "https://chiact.net/settings/account/login-history", "https://chiact.net/home"],
     "mixi2": ["https://mixi.social/home", "https://mixi.social/@signin/posts/1", "https://mixi.social/home"],
     "crepu": ["https://crepu.net/", "https://crepu.net/post/1", "https://crepu.net/"],
+    "misskey_io": ["https://misskey.io/", "https://misskey.io/@login", "https://misskey.io/"],
     "web": ["https://example.com/", "https://example.com/login", "https://example.com/"]
   }
 }

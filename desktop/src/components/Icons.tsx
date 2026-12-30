@@ -27,3 +27,5 @@ export const IconCheck = () => <Svg size={14} width={1.8}><path d="M3 8.5l3.2 3L
 export const IconClose = () => <Svg size={14} width={1.6}><path d="M4 4l8 8M12 4l-8 8" /></Svg>;
 export const IconWarn = ({ size = 28 }: { size?: number }) => <Svg size={size} width={1.2}><path d="M8 4.5v4M8 11.2v.3M8 1.5l6.5 12h-13z" /></Svg>;
 export const IconBox = () => <Svg size={28} width={1.2}><path d="M2.5 4.5h11v8h-11zM2.5 7h11" /></Svg>;
+export const IconPencil = () => <Svg size={14}><path d="M10.5 2.5l3 3-8 8h-3v-3zM9 4l3 3" /></Svg>;
+export const IconGrip = () => <Svg size={14} fill="currentColor" width={0}><path d="M5 3h2v2H5zM9 3h2v2H9zM5 7h2v2H5zM9 7h2v2H9zM5 11h2v2H5zM9 11h2v2H9z" /></Svg>;

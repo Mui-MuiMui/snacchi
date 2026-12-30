@@ -33,6 +33,9 @@ interface LaterList {
     fun keepSyncedThumb(url: String, jpeg: ByteArray)
     fun laterThumb(name: String): File
     fun tell(message: String)
+
+    /** できたことの知らせ。自動で消える */
+    fun tellDone(message: String)
 }
 
 /**
@@ -183,7 +186,7 @@ class Syncer(private val app: Application, private val list: LaterList) {
             !new -> keep(p.copy(missedAt = now()))
         }
         problem = why.takeIf { !new }
-        if (asked) list.tell(why ?: tr("同期しました", "Synced"))
+        if (asked) { if (why == null) list.tellDone(tr("同期しました", "Synced")) else list.tell(why) }
         if (result is Result.Synced && changedMeanwhile) auto()
     }
 

@@ -25,7 +25,7 @@ class Announcements {
     }
 }
 
-/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（X、Bluesky、くるっぷ）。自動更新も通知もオフでも数える。`phase`：更新のズレ（間隔に対する千分率） */
+/** 自動更新と新着確認のタイマー。時計も WebView も読まない。決まりは `desktop/src-tauri/src/scheduler.rs` と同じ。時刻はミリ秒。`clears`：数えるのが、読むとサイトが 0 に戻す未読の数か（`countsOwnUnread` のサイト）。自動更新も通知もオフでも数える。`phase`：更新のズレ（間隔に対する千分率） */
 class Scheduler(private val clears: Boolean = false, private val phase: Int = 0) {
     enum class Action { Refresh, CheckNewItems }
 

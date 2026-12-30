@@ -1,17 +1,24 @@
 package app.snacchi.ui
 
+import android.graphics.BitmapFactory
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -26,6 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
 import app.snacchi.site.HomeList
+import app.snacchi.site.NOTICE_MS
 import app.snacchi.site.PostLink
 import app.snacchi.site.isLoginPage
 import app.snacchi.site.outsideHost
@@ -36,11 +44,23 @@ import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.ZOOM_DEFAULT
 import app.snacchi.workspace.ZOOM_MAX
 import app.snacchi.workspace.ZOOM_MIN
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.delay
 
 @Composable
-fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) =
-    SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
+fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+    val icon = remember(column.icon) { column.icon?.let(::decodeIcon) }
+        ?: return SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
+    Marked(size, modifier, unread) {
+        // 暗い色の透けたファビコンが暗い画面で消えないように、どちらの画面でも下地は白
+        Image(icon, null, Modifier.fillMaxSize().clip(RoundedCornerShape(percent = 22)).background(Color.White), filterQuality = FilterQuality.Medium)
+    }
+}
+
+private fun decodeIcon(icon: String): ImageBitmap? = runCatching {
+    val bytes = Base64.Default.decode(icon.substringAfter(','))
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+}.getOrNull()
 
 /** URL を指定したカラムは、どれも同じマークにならないように、ホストの頭文字を出す */
 private fun hostInitial(url: String): String = url.substringAfter("://").removePrefix("www.").take(1).uppercase()
@@ -49,10 +69,18 @@ private fun hostInitial(url: String): String = url.substringAfter("://").removeP
 @Composable
 fun SiteMark(site: SiteId, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false, mono: String = site.mono) {
     val p = LocalPalette.current
-    Box(modifier.size(size)) {
+    Marked(size, modifier, unread) {
         Box(Modifier.fillMaxSize().clip(CircleShape).background(siteColor(site, LocalDark.current)), Alignment.Center) {
-            Text(mono, color = if (site == SiteId.X) p.surface else androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
+            Text(mono, color = if (site == SiteId.X) p.surface else Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp)
         }
+    }
+}
+
+@Composable
+private fun Marked(size: Dp, modifier: Modifier, unread: Boolean, mark: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.size(size)) {
+        mark()
         if (unread) Box(Modifier.align(Alignment.TopEnd).size(size * 0.36f).clip(CircleShape).background(p.surface).padding(2.dp).clip(CircleShape).background(p.accent))
     }
 }
@@ -70,7 +98,7 @@ fun NoticeBar(host: ColumnHost, modifier: Modifier = Modifier) {
     val progress = host.state.progress
     LaunchedEffect(notice) {
         if (notice != null && !notice.failed) {
-            delay(3000)
+            delay(NOTICE_MS)
             host.state.notice = null
         }
     }
@@ -217,6 +245,7 @@ private fun startPageHint(site: SiteId, url: String): String? {
     return when {
         site == SiteId.X && page in setOf("x.com", "x.com/home") -> tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.")
         site == SiteId.Bluesky && page == "bsky.app" -> tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.")
+        site == SiteId.MisskeyIo && page in setOf("misskey.io", "misskey.io/timeline") -> tr("上のタブは、再読み込みすると、同じアカウントのほかのカラムで選んだタブに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.")
         else -> null
     }
 }
@@ -246,6 +275,21 @@ private fun StartPageChoice(column: Column, url: String, homeList: HomeList?, on
         else -> null
     }
     note?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
+}
+
+/** サイトのマークの代わりに出すアイコン。画像を選ぶか、いまのページのファビコンにする */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IconChoice(app: AppState, column: Column, host: ColumnHost, onClose: () -> Unit) {
+    // `web` は画面が見る値ではないので、作り直しのたびに増える `generation` も読む
+    val page = host.state.generation >= 0 && host.web != null && host.state.error == null && !host.state.reconnecting
+    Text(tr("アイコン", "Icon"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 失敗の知らせはメニューの後ろに出るので、閉じてから始める
+        TextButton({ onClose(); app.pickIcon(column) }) { Text(tr("画像を選ぶ", "Choose image")) }
+        TextButton({ onClose(); app.setIconFromSite(column) }, enabled = page) { Text(tr("ファビコン", "Site favicon")) }
+        if (column.icon != null) TextButton({ app.resetIcon(column) }) { Text(tr("元に戻す", "Reset")) }
+    }
 }
 
 /** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
@@ -280,6 +324,8 @@ fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit,
             ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
             HorizontalDivider()
             StartPageChoice(column, host.state.url, host.state.homeList) { app.dispatch(Command.SetStartPage(column.id, it)) }
+            HorizontalDivider()
+            IconChoice(app, column, host, onClose)
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text(tr("左へ移動", "Move left")) }

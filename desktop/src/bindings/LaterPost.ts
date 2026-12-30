@@ -6,9 +6,13 @@ import type { SiteId } from "./SiteId";
  */
 export type LaterPost = { site: SiteId, url: string, 
 /**
- * アカウント名（ID）。分からないときと、くるっぷでは `None`
+ * アカウント名（ID）。分からないときは `None`
  */
 account: string | null, 
+/**
+ * 投稿者の表示名。分からないときと、前の版で入れたものは `None`
+ */
+name: string | null, 
 /**
  * 本文の書き出し。ない投稿と、前の版で入れたものは `None`
  */
@@ -20,4 +24,8 @@ thumb: string | null,
 /**
  * 入れた時刻（UNIX 時間の秒）
  */
-saved_at: number, };
+saved_at: number, 
+/**
+ * 付いているタグの番号。定義のあるものだけ
+ */
+tags: Array<string>, };

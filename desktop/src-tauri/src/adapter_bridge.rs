@@ -196,8 +196,20 @@ pub fn parse_resolve(expected: SiteId, json: &str) -> Result<Resolved, BridgeErr
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Preview {
     pub text: Option<String>,
+    /// 投稿者の表示名。空白をまとめて 100 文字まで
+    pub name: Option<String>,
     /// 画面に出ている 1 枚目の画像か、動画の表紙
     pub thumb: Option<Url>,
+}
+
+const MAX_NAME: usize = 100;
+
+/// 改行と続く空白を 1 つの空白にして、`max` 文字まで。何も残らなければ `None`
+pub fn one_line(text: &str, max: usize) -> Option<String> {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = line.chars().take(max).collect();
+    let short = short.trim_end();
+    (!short.is_empty()).then(|| short.to_string())
 }
 
 /// `press_script` の結果。中身がおかしくても、投稿の URL などは使えるようにする
@@ -207,6 +219,7 @@ pub fn parse_press(expected: SiteId, json: &str) -> Result<(Resolved, Preview), 
     let resolved = parse_resolve(expected, &v["resolved"].to_string())?;
     let preview = Preview {
         text: v["text"].as_str().map(str::to_string),
+        name: v["name"].as_str().and_then(|n| one_line(n, MAX_NAME)),
         thumb: v["thumb"]
             .as_str()
             .and_then(|u| check_url("thumb", u, expected.media_hosts()).ok()),
@@ -223,9 +236,10 @@ pub fn press_script(x: f64, y: f64) -> Option<String> {
     Some(format!(
         "(() => {{ const a = window.__snacchi; \
          if (!a || a.protocol !== 1) return JSON.stringify({{ resolved: {{ ok: false, reason: \"adapter_missing\" }} }}); \
-         let text = null, thumb = null; \
+         let text = null, thumb = null, name = null; \
          try {{ text = a.textAt({x}, {y})?.slice(0, {MAX_TEXT}) ?? null; thumb = a.thumbAt({x}, {y}); }} catch (e) {{}} \
-         return JSON.stringify({{ resolved: a.resolveAt({x}, {y}), text, thumb }}); }})()"
+         try {{ name = a.nameAt({x}, {y})?.slice(0, {MAX_TEXT}) ?? null; }} catch (e) {{}} \
+         return JSON.stringify({{ resolved: a.resolveAt({x}, {y}), text, thumb, name }}); }})()"
     ))
 }
 
@@ -274,6 +288,40 @@ pub fn parse_status(json: &str) -> PageStatus {
                     .map(|id| format!("https://x.com/i/lists/{id}")),
             }),
     }
+}
+
+/// ページが指定しているアイコンの URL をもらうスクリプト
+pub const ICONS_SCRIPT: &str = "(() => { try { return window.__snacchi?.icons() ?? []; } \
+    catch (e) { return []; } })()";
+
+const MAX_ICONS: usize = 5;
+/// ページに書き込まれた画像の長さの上限
+const MAX_INLINE_ICON: usize = 200_000;
+
+/// ファビコンの候補
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageIcon {
+    Remote(Url),
+    /// `data:image/…`
+    Inline(String),
+}
+
+/// `ICONS_SCRIPT` の結果。検査に通らないものは捨てる。画像は CDN にあることが多いので、ホストは限らない
+pub fn parse_icons(json: &str) -> Vec<PageIcon> {
+    let icons: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
+    icons
+        .iter()
+        .take(MAX_ICONS)
+        .filter_map(|v| v.as_str().filter(|s| s.len() <= MAX_INLINE_ICON))
+        .filter_map(|s| {
+            if s.starts_with("data:image/") {
+                return Some(PageIcon::Inline(s.to_string()));
+            }
+            let url = Url::parse(s).ok()?;
+            let plain = url.username().is_empty() && url.password().is_none();
+            (url.scheme() == "https" && plain).then_some(PageIcon::Remote(url))
+        })
+        .collect()
 }
 
 /// いいねした投稿を受け取るスクリプト。呼んでいる間だけ、アダプタがいいねを見張る
@@ -385,7 +433,11 @@ fn check_url(field: &'static str, s: &str, hosts: &[&str]) -> Result<Url, Bridge
         return Err(BridgeError::BadUrl { field });
     }
     let host = url.host_str().ok_or(BridgeError::BadUrl { field })?;
-    if !hosts.contains(&host) {
+    let allowed = |h: &&str| match h.strip_prefix('*') {
+        Some(suffix) => host.ends_with(suffix),
+        None => *h == host,
+    };
+    if !hosts.iter().any(allowed) {
         return Err(BridgeError::HostNotAllowed {
             host: host.to_string(),
         });
@@ -411,6 +463,28 @@ mod tests {
             },
             "hit": 1
         })
+    }
+
+    #[test]
+    fn only_https_and_inline_images_are_icon_candidates() {
+        let icons = json!([
+            "https://cdn.example/i.png",
+            "http://site.example/i.png",
+            "https://user:pass@site.example/i.png",
+            7,
+            "data:image/svg+xml,%3Csvg/%3E",
+            "https://site.example/sixth.png"
+        ]);
+        let url = Url::parse("https://cdn.example/i.png").unwrap();
+        assert_eq!(
+            parse_icons(&icons.to_string()),
+            [
+                PageIcon::Remote(url),
+                PageIcon::Inline("data:image/svg+xml,%3Csvg/%3E".into())
+            ]
+        );
+        assert!(parse_icons(&json!(["data:text/html,x"]).to_string()).is_empty());
+        assert!(parse_icons("null").is_empty());
     }
 
     fn parse(v: &Value) -> Result<Resolved, BridgeError> {
@@ -452,6 +526,19 @@ mod tests {
             assert_eq!(press(json!({}), bad), (None, None));
         }
         assert!(parse_press(SiteId::X, "[]").is_err());
+    }
+
+    #[test]
+    fn the_name_is_one_line_of_at_most_100_characters() {
+        let name = |name: Value| {
+            let v = json!({ "resolved": good(), "name": name });
+            parse_press(SiteId::X, &v.to_string()).unwrap().1.name
+        };
+        assert_eq!(name(json!(" 見本\n\n 太郎 ")), Some("見本 太郎".into()));
+        assert_eq!(name(json!("あ".repeat(300))).unwrap().chars().count(), 100);
+        for bad in [json!(null), json!(1), json!(" \n ")] {
+            assert_eq!(name(bad), None);
+        }
     }
 
     #[test]

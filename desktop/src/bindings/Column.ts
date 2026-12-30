@@ -20,6 +20,10 @@ home?: string,
  */
 start_url?: string, 
 /**
+ * 利用者が選んだアイコン（`icon.rs`）。サイトのマークの代わりに出す
+ */
+icon?: string, 
+/**
  * 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
  */
 width_px: number, 

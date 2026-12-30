@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ColumnId } from "../bindings/ColumnId";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
-import type { LaterPost } from "../bindings/LaterPost";
+import type { LaterList } from "../bindings/LaterList";
 import type { Notice } from "../bindings/Notice";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
@@ -19,12 +19,14 @@ export type Shell = {
   /** カラムのヘッダーに 3 秒出す知らせ。保存の失敗は閉じるまで出す */
   notices: Record<ColumnId, Notice>;
   closeNotice: (id: ColumnId) => void;
+  /** 枠の UI の中で起きたことの知らせ。Rust からのものと同じ出し方をする */
+  showNotice: (n: Notice) => void;
   /** バーに出す、カラムに結び付かない知らせ */
   globalNotice: string | null;
   progress: Record<ColumnId, DownloadProgress>;
   update: UpdateState;
   /** 「あとで見る」の一覧。新しい順 */
-  readLater: LaterPost[];
+  readLater: LaterList;
   apply: (cmd: WorkspaceCommand) => Promise<void>;
   /** 次の `workspace_changed` のうち条件に合うものを待つ（新しいプロファイルの ID を知るのに使う） */
   nextWorkspace: (pred: (w: Workspace) => boolean) => Promise<Workspace>;
@@ -38,7 +40,7 @@ export function useShell(): Shell {
   const [globalNotice, setGlobalNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<Shell["progress"]>({});
   const [update, setUpdate] = useState<UpdateState>({ type: "none" });
-  const [readLater, setReadLater] = useState<LaterPost[]>([]);
+  const [readLater, setReadLater] = useState<LaterList>({ posts: [], tags: [], manual: false });
   const waiters = useRef<Array<{ pred: (w: Workspace) => boolean; resolve: (w: Workspace) => void }>>([]);
   const timers = useRef<Record<string, number>>({});
 
@@ -48,6 +50,20 @@ export function useShell(): Shell {
   }, []);
 
   const closeNotice = useCallback((id: ColumnId) => setNotices(({ [id]: _, ...rest }) => rest), []);
+
+  const showNotice = useCallback((n: Notice) => {
+    if (n.column === null) {
+      setGlobalNotice(n.message);
+      later("global", NOTICE_MS, () => setGlobalNotice(null));
+      return;
+    }
+    const id = n.column;
+    setNotices((m) => ({ ...m, [id]: n }));
+    // 進み具合は知らせと同じ場所に出る。保存の結果が届いたら、進み具合を片付けて結果を見せる
+    setProgress(({ [id]: _, ...rest }) => rest);
+    if (n.failed) window.clearTimeout(timers.current[`n:${id}`]);
+    else later(`n:${id}`, NOTICE_MS, () => closeNotice(id));
+  }, [later, closeNotice]);
 
   useEffect(() => {
     let disposed = false;
@@ -63,19 +79,7 @@ export function useShell(): Shell {
       const subs = await Promise.all([
         b.listen("workspace_changed", onWorkspace),
         b.listen("column_status", (s) => setStatuses((m) => ({ ...m, [s.column]: s }))),
-        b.listen("notice", (n) => {
-          if (n.column === null) {
-            setGlobalNotice(n.message);
-            later("global", NOTICE_MS, () => setGlobalNotice(null));
-            return;
-          }
-          const id = n.column;
-          setNotices((m) => ({ ...m, [id]: n }));
-          // 進み具合は知らせと同じ場所に出る。保存の結果が届いたら、進み具合を片付けて結果を見せる
-          setProgress(({ [id]: _, ...rest }) => rest);
-          if (n.failed) window.clearTimeout(timers.current[`n:${id}`]);
-          else later(`n:${id}`, NOTICE_MS, () => closeNotice(id));
-        }),
+        b.listen("notice", showNotice),
         b.listen("update", setUpdate),
         b.listen("read_later", setReadLater),
         b.listen("download_progress", (p) => {
@@ -90,8 +94,8 @@ export function useShell(): Shell {
       else unlisten.push(...subs);
       const w = await b.getWorkspace();
       if (!disposed) onWorkspace(w);
-      const posts = await b.getReadLater();
-      if (!disposed) setReadLater(posts);
+      const saved = await b.getReadLater();
+      if (!disposed) setReadLater(saved);
       const u = await b.getUpdate();
       if (!disposed) setUpdate(u);
     })();
@@ -101,7 +105,7 @@ export function useShell(): Shell {
       unlisten.forEach((u) => u());
       Object.values(t).forEach((id) => window.clearTimeout(id));
     };
-  }, [later, closeNotice]);
+  }, [later, showNotice]);
 
   const apply = useCallback(async (cmd: WorkspaceCommand) => (await getBackend()).apply(cmd), []);
   const nextWorkspace = useCallback(
@@ -109,5 +113,5 @@ export function useShell(): Shell {
     [],
   );
 
-  return { workspace, statuses, notices, closeNotice, globalNotice, progress, update, readLater, apply, nextWorkspace };
+  return { workspace, statuses, notices, closeNotice, showNotice, globalNotice, progress, update, readLater, apply, nextWorkspace };
 }

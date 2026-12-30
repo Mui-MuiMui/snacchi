@@ -205,7 +205,7 @@ private fun ChooseColumnSheet(app: AppState, link: PostLink, onClose: () -> Unit
 private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSettings: () -> Unit) = Column(Modifier.fillMaxSize()) {
     SetTabs(app)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 5) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
     if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す
@@ -289,12 +289,14 @@ private fun PhoneBar(app: AppState, current: Column, onMenu: () -> Unit) {
 @Composable
 private fun Tab(app: AppState, c: Column, selected: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
+    // 選んでいる印の枠を、アイコンの形に合わせる
+    val shape = if (c.icon != null) RoundedCornerShape(percent = 26) else CircleShape
     val name = app.workspace.profileOf(c)?.name ?: c.site.label
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(if (selected) p.accent else p.surface).clickable(onClick = onClick).semantics { contentDescription = "${c.site.label} $name" },
+        Modifier.size(44.dp).clip(shape).background(if (selected) p.accent else p.surface).clickable(onClick = onClick).semantics { contentDescription = "${c.site.label} $name" },
         Alignment.Center,
     ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(p.surface), Alignment.Center) {
+        Box(Modifier.size(38.dp).background(p.surface, shape), Alignment.Center) {
             SiteMark(c, 34.dp, unread = !selected && app.host(c).state.newItems > 0)
         }
     }
