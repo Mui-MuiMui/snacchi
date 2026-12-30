@@ -27,7 +27,7 @@ export function mockReadLater(params: URLSearchParams, thumb: (ink: string, pape
     { site: "x", url: "https://x.com/sample/status/100", account: "sample", name: tr("サンプル太郎", "Sample Taro"), text: tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました。入場は 10 時からで、午前中は整理券を配ります", "Next month’s event: here are the venue map and the schedule for the day. Doors open at 10, and you’ll need a numbered ticket in the morning"), thumb: thumb("#7aa7d9", "#dfe9f5"), saved_at: 1798340000, tags: ["tag:event"] },
     { site: "bluesky", url: "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", account: "sample.example.com", name: tr("見本の色えんぴつ", "Pencil Sample"), text: tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), thumb: null, saved_at: 1798250000, tags: ["tag:art", "tag:read"] },
     { site: "pommu", url: "https://ch.dlsite.com/pommu/posts/abc", account: "sample_art", name: null, text: null, thumb: thumb("#d99a7a", "#f7e6dc"), saved_at: 1798160000, tags: [] },
-    { site: "crepu", url: "https://crepu.net/post/100", account: null, name: tr("見本サークル", "Sample Circle"), text: tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), thumb: null, saved_at: 1798000000, tags: ["tag:event"] },
+    { site: "crepu", url: "https://crepu.net/post/100", account: "sample_circle", name: tr("見本サークル", "Sample Circle"), text: tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), thumb: null, saved_at: 1798000000, tags: ["tag:event"] },
   ];
   // 多く入れたときの見本（?later=1000）
   const extra = Number(params.get("later") ?? 0);

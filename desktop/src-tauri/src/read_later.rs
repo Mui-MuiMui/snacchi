@@ -29,7 +29,7 @@ pub use tags::{LaterList, TagEdit, TagError};
 pub struct Saved {
     pub site: SiteId,
     pub url: String,
-    /// アカウント名（ID）。分からないときと、くるっぷでは `None`
+    /// アカウント名（ID）。分からないときは `None`
     pub account: Option<String>,
     /// 投稿者の表示名。分からないときと、前の版で入れたものは `None`
     pub name: Option<String>,
@@ -44,10 +44,8 @@ pub struct Saved {
 impl Saved {
     /// 投稿の URL が分からなければ `None`
     pub fn of(post: &PostRef, preview: &Preview) -> Option<Self> {
-        // Chiact で投稿者が分からないときは、サイトの名前が入っている
-        let known = post.site != SiteId::Crepu
-            && !post.account.is_empty()
-            && post.account != post.site.as_str();
+        // 投稿者が分からないときは、サイトの名前が入っている
+        let known = !post.account.is_empty() && post.account != post.site.as_str();
         Some(Self {
             site: post.site,
             url: post.url.as_ref()?.to_string(),
@@ -412,22 +410,45 @@ mod tests {
     }
 
     #[test]
-    fn crepu_keeps_no_account() {
-        let of = |site, json| match parse_resolve(site, json).unwrap() {
-            Resolved::Found { post, .. } => Saved::of(&post, &Preview::default()),
+    fn every_site_keeps_both_the_name_and_the_account() {
+        let preview = Preview {
+            name: Some("見本".into()),
+            ..Preview::default()
+        };
+        let of = |site, json: &str| match parse_resolve(site, json).unwrap() {
+            Resolved::Found { post, .. } => Saved::of(&post, &preview),
             r => panic!("{r:?}"),
         };
-        let x = of(
-            SiteId::X,
-            include_str!("../../../adapters/fixtures/resolve/x-image.json"),
-        );
-        assert!(x.unwrap().account.is_some());
-        let crepu = of(
-            SiteId::Crepu,
-            include_str!("../../../adapters/fixtures/resolve/crepu-post.json"),
-        );
-        assert_eq!(crepu.unwrap().account, None);
-        let unknown = include_str!("../../../adapters/fixtures/resolve/crepu-no-url.json");
-        assert_eq!(of(SiteId::Crepu, unknown), None);
+        macro_rules! fixture {
+            ($name:literal) => {
+                include_str!(concat!(
+                    "../../../adapters/fixtures/resolve/",
+                    $name,
+                    ".json"
+                ))
+            };
+        }
+        for (site, json, account) in [
+            (SiteId::X, fixture!("x-image"), "sample_user"),
+            (
+                SiteId::Bluesky,
+                fixture!("bluesky-image"),
+                "sample.example.com",
+            ),
+            (SiteId::Pommu, fixture!("pommu-image"), "1000001"),
+            (SiteId::Chiact, fixture!("chiact-image"), "sample_01"),
+            (SiteId::Mixi2, fixture!("mixi2-post"), "alice"),
+            (SiteId::Crepu, fixture!("crepu-post"), "sample_user"),
+            (SiteId::MisskeyIo, fixture!("misskey_io-image"), "sample"),
+        ] {
+            let saved = of(site, json).unwrap();
+            assert_eq!(saved.name.as_deref(), Some("見本"), "{site:?}");
+            assert_eq!(saved.account.as_deref(), Some(account), "{site:?}");
+            // 投稿者が分からないときは、ID の代わりにサイトの名前が入っている
+            let unknown =
+                json.replace(&format!("\"{account}\""), &format!("\"{}\"", site.as_str()));
+            assert_eq!(of(site, &unknown).unwrap().account, None, "{site:?}");
+        }
+        assert_eq!(of(SiteId::Crepu, fixture!("crepu-no-url")), None);
     }
 }

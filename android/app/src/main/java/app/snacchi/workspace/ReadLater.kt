@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
 /**
- * 一覧の 1 件。`account` は、分からないときと、くるっぷでは null。`text` は本文の書き出し。
+ * 一覧の 1 件。`account` は、分からないときは null。`text` は本文の書き出し。
  * `thumb` は小さな画像のファイル名（`read-later-thumbs/` の中）。`savedAt` は UNIX 時間の秒。`name` は投稿者の表示名。
  * `tags` は付いているタグの番号で、`edits` から読む（docs/architecture.md §4.12）
  */
@@ -38,8 +38,8 @@ data class LaterPost(
     companion object {
         /** 投稿の URL が分からなければ null */
         fun of(post: PostRef, text: String?, now: Long, name: String? = null): LaterPost? {
-            // Chiact で投稿者が分からないときは、サイトの名前が入っている
-            val known = post.site != SiteId.Crepu && post.account.isNotEmpty() && post.account != post.site.id
+            // 投稿者が分からないときは、サイトの名前が入っている
+            val known = post.account.isNotEmpty() && post.account != post.site.id
             return LaterPost(post.site, post.url ?: return null, post.account.takeIf { known }, text?.let(::excerpt), null, now, name?.let { oneLine(it, MAX_NAME) })
         }
     }

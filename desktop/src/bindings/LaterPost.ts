@@ -6,7 +6,7 @@ import type { SiteId } from "./SiteId";
  */
 export type LaterPost = { site: SiteId, url: string, 
 /**
- * アカウント名（ID）。分からないときと、くるっぷでは `None`
+ * アカウント名（ID）。分からないときは `None`
  */
 account: string | null, 
 /**

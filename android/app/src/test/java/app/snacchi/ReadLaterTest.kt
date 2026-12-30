@@ -63,10 +63,24 @@ class ReadLaterTest {
         for (text in listOf("{ not json", "[]", "{}")) assertThrows(IllegalArgumentException::class.java) { ReadLater.parse(text) }
     }
 
-    @Test fun crepuKeepsNoAccount() {
-        fun of(site: SiteId, name: String) = LaterPost.of((Adapter.parseResolve(site, fixtures.resolve("resolve/$name.json").readText()) as Resolved.Found).post, null, 0)
-        assertNotNull(of(SiteId.X, "x-image")?.account)
-        assertNull(of(SiteId.Crepu, "crepu-post")!!.account)
-        assertNull(of(SiteId.Crepu, "crepu-no-url"))
+    @Test fun everySiteKeepsBothTheNameAndTheAccount() {
+        fun of(site: SiteId, json: String) = LaterPost.of((Adapter.parseResolve(site, json) as Resolved.Found).post, null, 0, "見本")
+        fun sample(name: String) = fixtures.resolve("resolve/$name.json").readText()
+        for ((site, file, account) in listOf(
+            Triple(SiteId.X, "x-image", "sample_user"),
+            Triple(SiteId.Bluesky, "bluesky-image", "sample.example.com"),
+            Triple(SiteId.Pommu, "pommu-image", "1000001"),
+            Triple(SiteId.Chiact, "chiact-image", "sample_01"),
+            Triple(SiteId.Mixi2, "mixi2-post", "alice"),
+            Triple(SiteId.Crepu, "crepu-post", "sample_user"),
+            Triple(SiteId.MisskeyIo, "misskey_io-image", "sample"),
+        )) {
+            val saved = of(site, sample(file))!!
+            assertEquals(site.id, "見本", saved.name)
+            assertEquals(site.id, account, saved.account)
+            // 投稿者が分からないときは、ID の代わりにサイトの名前が入っている
+            assertNull(site.id, of(site, sample(file).replace("\"$account\"", "\"${site.id}\""))!!.account)
+        }
+        assertNull(of(SiteId.Crepu, sample("crepu-no-url")))
     }
 }

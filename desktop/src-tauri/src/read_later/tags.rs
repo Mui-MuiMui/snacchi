@@ -49,7 +49,7 @@ pub struct LaterTag {
 pub struct LaterPost {
     pub site: SiteId,
     pub url: String,
-    /// アカウント名（ID）。分からないときと、くるっぷでは `None`
+    /// アカウント名（ID）。分からないときは `None`
     pub account: Option<String>,
     /// 投稿者の表示名。分からないときと、前の版で入れたものは `None`
     pub name: Option<String>,
