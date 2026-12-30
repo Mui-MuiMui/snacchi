@@ -70,7 +70,7 @@ export interface Backend {
   removeReadLater(url: string): Promise<void>;
   /** 「あとで見る」のタグを変える。変わったら `read_later` が届く */
   editLaterTags(edit: TagEdit): Promise<void>;
-  /** 「あとで見る」の同期。変わったら `sync` が届く */
+  /** スマホとの同期。変わったら `sync` が届く */
   getSync(): Promise<SyncState>;
   setSync(on: boolean): Promise<void>;
   /** スマホで読み取る QR コードを出す、閉じる */

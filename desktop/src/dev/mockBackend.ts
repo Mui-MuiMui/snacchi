@@ -150,6 +150,11 @@ export function createMockBackend(): Backend {
       }
       case "switch_set": return { ...ws, current_set: cmd.id };
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
+      case "add_shared_profile": {
+        const { site, name, icon } = cmd.profile;
+        const profile = { id: `p${++seq}`, name, site };
+        return { ...ws, profiles: [...ws.profiles, profile], columns: [...ws.columns, { id: `c${++seq}`, site, profile: profile.id, url: "", icon, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set }] };
+      }
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
       case "update_settings": return { ...ws, settings: cmd.settings };
@@ -162,8 +167,10 @@ export function createMockBackend(): Backend {
 
   // `?sync=on`、`?sync=on&gap`、`?sync=error`
   const syncParam = params.get("sync");
-  let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null };
+  let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null, profiles: [] };
   if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000, version_gap: params.has("gap") ? tr("バージョンが違います（PC：1.4.0、スマホ：1.3.0 以前）。スマホの snacchi を更新してください", "Versions don’t match (PC: 1.4.0, phone: 1.3.0 or earlier). Update snacchi on your phone.") : null }];
+  // `&phone` で、この PC にないプロファイルがスマホにあるところを見せる
+  if (syncParam === "on" && params.has("phone")) sync.profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
   if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
   const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
 

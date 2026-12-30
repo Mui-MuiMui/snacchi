@@ -1,4 +1,4 @@
-//! 「あとで見る」を、同じネットワークにいるスマホとそろえる（architecture.md §4.11）。PC は待つ側で、自分からは探さない。
+//! 「あとで見る」（architecture.md §4.11）と、プロファイルの名前とアイコン（§4.13）を、同じネットワークにいるスマホとそろえる。PC は待つ側で、自分からは探さない。
 //!
 //! つないだ端末と鍵は、`workspace.json` の隣の `sync.json` に置く。鍵を外に出さないため、設定の書き出しには入れない。
 
@@ -22,7 +22,7 @@ use crate::lang::tr;
 use crate::read_later::{now, ReadLater};
 use crate::state::set_aside;
 use crate::update::Version;
-use crate::workspace;
+use crate::workspace::{self, SharedProfile};
 use wire::{Channel, Greeting, Key};
 
 /// 最初に試すポート。使われていれば、空いているものを選ぶ
@@ -41,6 +41,9 @@ struct Device {
     /// 前の通信でスマホが名乗ったバージョン。空は、名乗らない 1.3.0 以前。1.4.0 にしてから通信していなければ `None`
     #[serde(default)]
     version: Option<String>,
+    /// 前の同期で、スマホにあったプロファイル
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    profiles: Vec<SharedProfile>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +140,12 @@ impl Sync {
             error: g.error.clone(),
             devices: devices.collect(),
             qr: g.pending.as_ref().map(|p| qr(&code(p, g.saved.port))),
+            profiles: if g.saved.on {
+                let all = g.saved.devices.iter().flat_map(|d| &d.profiles);
+                all.cloned().collect()
+            } else {
+                vec![]
+            },
         }
     }
 
@@ -170,6 +179,7 @@ impl Sync {
                 key: p.key,
                 last_sync: None,
                 version: None,
+                profiles: vec![],
             };
             self.change(&mut g, |s| s.devices.push(device))?;
         }
@@ -192,6 +202,20 @@ impl Sync {
             })?;
         }
         Ok(true)
+    }
+
+    /// スマホにあるプロファイルを覚える
+    fn heard_profiles(&self, id: &str, profiles: &[SharedProfile]) -> io::Result<()> {
+        let mut g = self.lock();
+        let device = g.saved.devices.iter().find(|d| d.id == id);
+        if device.is_none_or(|d| d.profiles == profiles) {
+            return Ok(());
+        }
+        self.change(&mut g, |s| {
+            for d in s.devices.iter_mut().filter(|d| d.id == id) {
+                d.profiles = profiles.to_vec();
+            }
+        })
     }
 
     fn finished(&self, id: &str) -> io::Result<()> {

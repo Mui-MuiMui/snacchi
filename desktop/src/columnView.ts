@@ -6,6 +6,7 @@ import type { Profile } from "./bindings/Profile";
 import type { SetId } from "./bindings/SetId";
 import type { SiteId } from "./bindings/SiteId";
 import type { Workspace } from "./bindings/Workspace";
+import type { SharedProfile } from "./bindings/SharedProfile";
 import { plural, tr } from "./lang";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
@@ -61,6 +62,13 @@ export function reusable({ sets, columns, profiles }: Workspace, set: SetId): Ar
   }));
   const closed = profiles.filter((p) => p.site !== "web" && !columns.some((c) => c.profile === p.id)).map((profile) => ({ profile }));
   return [...others, { set: null, items: closed }].filter((g) => g.items.length > 0);
+}
+
+/** スマホにあって、この PC にないプロファイル。同じ名前かどうかの決まりは `share.rs` と同じ */
+export function onlyOnPhone({ profiles }: Workspace, phone: SharedProfile[]): SharedProfile[] {
+  const key = (p: { site: SiteId; name: string }) => `${p.site}:${p.name.toLowerCase()}`;
+  const seen = new Set(profiles.map(key));
+  return phone.filter((p) => !seen.has(key(p)) && seen.add(key(p)));
 }
 
 export function refreshLabel(secs: number | null): string | null {

@@ -1,5 +1,6 @@
 //! スマホからの通信を受ける（architecture.md §4.11）。
 
+use std::future::Future;
 use std::io;
 use std::net::{TcpListener, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -16,6 +17,7 @@ use super::{computer_name, Sync};
 use crate::ipc::event;
 use crate::read_later::{now, LaterList, ReadLater, Shared};
 use crate::update::Version;
+use crate::workspace::{read_shared, SharedProfile};
 
 /// これより時計がずれていると、追加と削除のどちらが新しいか決められない
 const MAX_CLOCK_GAP_SECS: u64 = 5 * 60;
@@ -37,6 +39,9 @@ struct Request {
     version: String,
     #[serde(flatten)]
     list: Shared,
+    /// 1.3.1 までのスマホは送らない
+    #[serde(default)]
+    profiles: Option<Vec<serde_json::Value>>,
 }
 
 /// 読めない `Request` からも、バージョンだけは読む
@@ -64,6 +69,9 @@ enum Reply {
         list: Shared,
         /// 画像がほしい投稿の URL
         want: Vec<String>,
+        /// 1.3.1 までのスマホは読み飛ばす
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profiles: Option<Vec<SharedProfile>>,
     },
     /// 時計が合っていないので、何もしなかった
     ClockGap { now: u64 },
@@ -136,8 +144,17 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
                     Told::Devices => super::emit(&app),
                 };
                 let (sync, list) = (app.state::<Sync>(), app.state::<ReadLater>());
+                let share = |theirs: Vec<SharedProfile>| {
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    let main = app.clone();
+                    // WebView への反映は、メインスレッドでしかできない
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = tx.send(crate::commands::share_profiles(&main, &theirs));
+                    });
+                    async { rx.await.ok() }
+                };
                 // 途中で切れても、次の同期で同じところからやり直せる
-                let _ = timeout(SESSION_TIME, session(stream, &sync, &list, tell)).await;
+                let _ = timeout(SESSION_TIME, session(stream, &sync, &list, share, tell)).await;
                 OPEN.fetch_sub(1, Ordering::Relaxed);
             });
         }
@@ -145,10 +162,12 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
     vec![finder, sessions]
 }
 
-async fn session(
+/// `share` は、スマホのプロファイルとそろえて、PC のものを返す
+async fn session<F: Future<Output = Option<Vec<SharedProfile>>>>(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     sync: &Sync,
     list: &ReadLater,
+    share: impl Fn(Vec<SharedProfile>) -> F,
     tell: impl Fn(Told),
 ) -> io::Result<()> {
     let mut hello = [0; GREETING];
@@ -175,7 +194,13 @@ async fn session(
     if !sync.met(&id, &request.name, &request.version)? {
         return Ok(());
     }
+    let theirs = request.profiles.as_deref().map(read_shared);
+    if let Some(theirs) = &theirs {
+        // 覚えられなくても、「あとで見る」の同期は続ける。次の同期でまた届く
+        let _ = sync.heard_profiles(&id, theirs);
+    }
     tell(Told::Devices);
+    let profiles = share(theirs.unwrap_or_default()).await;
 
     let mut others = sync.devices();
     others.remove(&id);
@@ -186,6 +211,7 @@ async fn session(
         name: computer_name(),
         list: merged.reply,
         want: merged.want.clone(),
+        profiles,
     };
     channel.send(&mut stream, &reply.into_bytes()?).await?;
 
@@ -224,6 +250,8 @@ mod tests {
     use super::super::Pending;
     use super::*;
     use crate::read_later::{Gone, TagEdit};
+    use crate::state::AppState;
+    use crate::workspace::{SiteId, WorkspaceCommand};
 
     const KEY: Key = [7; 32];
     const URL: &str = "https://x.com/a/status/1";
@@ -304,7 +332,8 @@ mod tests {
             }
         };
         block_on(async {
-            let _ = tokio::join!(session(theirs, sync, posts, tell), with(mine));
+            let share = |_| async { Some(vec![]) };
+            let _ = tokio::join!(session(theirs, sync, posts, share, tell), with(mine));
         });
         changed.get()
     }
@@ -424,6 +453,60 @@ mod tests {
             ask(&mut end, &mut c, now(), Shared::default()).await;
         });
         assert_eq!(gap(), None);
+    }
+
+    #[test]
+    fn profiles_cross_and_an_older_phone_is_left_alone() {
+        let (sync, posts, dir) = pc("profiles");
+        let icon =
+            "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+        let state = AppState::load(&dir);
+        for name in ["本アカ", "PC だけ"] {
+            let profile = SharedProfile {
+                site: SiteId::X,
+                name: name.into(),
+                icon: None,
+                icon_at: None,
+            };
+            let set = state.snapshot().current_set;
+            let add = WorkspaceCommand::AddSharedProfile { profile, set };
+            state.apply(add).unwrap();
+        }
+        let theirs = json!([
+            { "site": "x", "name": "本アカ", "icon": icon, "icon_at": 100 },
+            { "site": "pommu", "name": "絵" },
+            { "site": "future_a", "name": "a" },
+        ]);
+        // 2 回目は、プロファイルを送らない 1.3.1 のスマホ
+        for profiles in [Some(theirs), None] {
+            let mut request = json!({ "now": now(), "name": "Pixel", "posts": [], "deleted": [] });
+            if let Some(profiles) = profiles {
+                request["profiles"] = profiles;
+            }
+            let share = |theirs: Vec<SharedProfile>| {
+                state.take_icons(&theirs);
+                let mine = state.snapshot().shared_profiles();
+                async { Some(mine) }
+            };
+            let (mut end, other) = tokio::io::duplex(1 << 20);
+            let phone = async {
+                let mut c = call(&mut end, &KEY).await.unwrap();
+                let reply = ask_raw(&mut end, &mut c, &request).await;
+                drop(end);
+                let Reply::Merged { profiles, .. } = reply else {
+                    panic!("時計は合っている");
+                };
+                let names: Vec<_> = profiles.unwrap().into_iter().map(|p| p.name).collect();
+                assert_eq!(names, ["本アカ", "PC だけ"]);
+            };
+            block_on(async {
+                let _ = tokio::join!(session(other, &sync, &posts, share, |_| ()), phone);
+            });
+            let columns = state.snapshot().columns;
+            let icons: Vec<_> = columns.into_iter().map(|c| c.icon).collect();
+            assert_eq!(icons, [Some(icon.to_string()), None]);
+            assert_eq!(Sync::load(&dir).state().profiles.len(), 2);
+        }
     }
 
     #[test]

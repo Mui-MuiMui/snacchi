@@ -12,8 +12,8 @@ use super::model::default_set_name;
 use super::transfer::{FileSet, FileSite};
 use super::{
     clamp_column_width, clamp_zoom, Column, ColumnId, ColumnSet, Kept, KeptItem, Profile,
-    ProfileId, SetId, Settings, SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand,
-    COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+    ProfileId, SetId, Settings, SettingsFile, SharedProfile, SiteId, UnknownFields, Workspace,
+    WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::lang::{tr, Lang};
 use crate::media::filename::{settle_template, validate_template, TemplateError};
@@ -216,7 +216,12 @@ impl Workspace {
                 if icon.as_deref().is_some_and(|i| !is_icon(i)) {
                     return Err(WorkspaceError::InvalidIcon);
                 }
-                self.update_column(&id, |c| set(&mut c.icon, icon))
+                let now = crate::read_later::now();
+                self.update_column(&id, |c| {
+                    // 時計を戻しても、前の変更より後にする
+                    let at = now.max(c.icon_at.map_or(0, |old| old + 1));
+                    set(&mut c.icon, icon) && set(&mut c.icon_at, Some(at))
+                })
             }
             WorkspaceCommand::MoveColumnToSet { id, set } => {
                 let from = self.column_index(&id)?;
@@ -314,6 +319,30 @@ impl Workspace {
                 self.profiles.push(profile.clone());
                 Ok(vec![Change::ProfileAdded { profile }])
             }
+            WorkspaceCommand::AddSharedProfile { profile, set } => {
+                let SharedProfile {
+                    site,
+                    name,
+                    icon,
+                    icon_at,
+                } = profile;
+                if icon.as_deref().is_some_and(|i| !is_icon(i)) {
+                    return Err(WorkspaceError::InvalidIcon);
+                }
+                self.set_index(&set)?;
+                first_url(site, None)?;
+                let mut changes = self.apply(WorkspaceCommand::CreateProfile { site, name })?;
+                let id = self.profiles.last().expect("作ったばかり").id.clone();
+                self.add_column(site, id, None, Some(set))?;
+                let index = self.columns.len() - 1;
+                let column = &mut self.columns[index];
+                (column.icon, column.icon_at) = (icon, icon_at);
+                changes.push(Change::ColumnAdded {
+                    column: column.clone(),
+                    index: index as u32,
+                });
+                Ok(changes)
+            }
             WorkspaceCommand::RenameProfile { id, name } => {
                 let i = self.profile_index(&id)?;
                 let site = self.profiles[i].site;
@@ -391,6 +420,7 @@ impl Workspace {
             home,
             start_url: None,
             icon: None,
+            icon_at: None,
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
@@ -520,6 +550,7 @@ impl Workspace {
                         home,
                         start_url,
                         icon,
+                        icon_at: None,
                         width_px,
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
@@ -720,7 +751,7 @@ fn object(value: Value) -> UnknownFields {
 }
 
 /// 前後の空白を落とした名前。空か長すぎれば `None`
-fn trimmed_name(name: &str) -> Option<String> {
+pub(super) fn trimmed_name(name: &str) -> Option<String> {
     let name = name.trim();
     (!name.is_empty() && name.chars().count() <= MAX_NAME_CHARS).then(|| name.to_string())
 }

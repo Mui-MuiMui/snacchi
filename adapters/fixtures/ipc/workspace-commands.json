@@ -12,6 +12,8 @@
   { "type": "set_column_icon", "id": "c1", "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA" },
   { "type": "set_column_icon", "id": "c1", "icon": null },
   { "type": "create_profile", "site": "chiact", "name": "趣味" },
+  { "type": "add_shared_profile", "profile": { "site": "x", "name": "趣味アカ", "icon": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "icon_at": 100 }, "set": "s1" },
+  { "type": "add_shared_profile", "profile": { "site": "pommu", "name": "絵" }, "set": "s1" },
   { "type": "rename_profile", "id": "p1", "name": "本アカ" },
   { "type": "delete_profile", "id": "p1" },
   {

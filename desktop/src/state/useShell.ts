@@ -4,6 +4,7 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { DownloadProgress } from "../bindings/DownloadProgress";
 import type { LaterList } from "../bindings/LaterList";
 import type { Notice } from "../bindings/Notice";
+import type { SharedProfile } from "../bindings/SharedProfile";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
@@ -27,6 +28,8 @@ export type Shell = {
   update: UpdateState;
   /** 「あとで見る」の一覧。新しい順 */
   readLater: LaterList;
+  /** つないだスマホにあるプロファイル */
+  phoneProfiles: SharedProfile[];
   apply: (cmd: WorkspaceCommand) => Promise<void>;
   /** 次の `workspace_changed` のうち条件に合うものを待つ（新しいプロファイルの ID を知るのに使う） */
   nextWorkspace: (pred: (w: Workspace) => boolean) => Promise<Workspace>;
@@ -41,6 +44,7 @@ export function useShell(): Shell {
   const [progress, setProgress] = useState<Shell["progress"]>({});
   const [update, setUpdate] = useState<UpdateState>({ type: "none" });
   const [readLater, setReadLater] = useState<LaterList>({ posts: [], tags: [], manual: false });
+  const [phoneProfiles, setPhoneProfiles] = useState<SharedProfile[]>([]);
   const waiters = useRef<Array<{ pred: (w: Workspace) => boolean; resolve: (w: Workspace) => void }>>([]);
   const timers = useRef<Record<string, number>>({});
 
@@ -82,6 +86,7 @@ export function useShell(): Shell {
         b.listen("notice", showNotice),
         b.listen("update", setUpdate),
         b.listen("read_later", setReadLater),
+        b.listen("sync", (s) => setPhoneProfiles(s.profiles)),
         b.listen("download_progress", (p) => {
           setProgress((m) => ({ ...m, [p.column]: p }));
           const done = p.total_bytes !== null && p.received_bytes >= p.total_bytes;
@@ -96,6 +101,8 @@ export function useShell(): Shell {
       if (!disposed) onWorkspace(w);
       const saved = await b.getReadLater();
       if (!disposed) setReadLater(saved);
+      const sync = await b.getSync();
+      if (!disposed) setPhoneProfiles(sync.profiles);
       const u = await b.getUpdate();
       if (!disposed) setUpdate(u);
     })();
@@ -113,5 +120,5 @@ export function useShell(): Shell {
     [],
   );
 
-  return { workspace, statuses, notices, closeNotice, showNotice, globalNotice, progress, update, readLater, apply, nextWorkspace };
+  return { workspace, statuses, notices, closeNotice, showNotice, globalNotice, progress, update, readLater, phoneProfiles, apply, nextWorkspace };
 }
