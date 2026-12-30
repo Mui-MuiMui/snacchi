@@ -72,7 +72,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
         {appUpdate.type === "downloading" ? (
           <span className="hint">{tr(`更新中 ${appUpdate.percent}%`, `Updating ${appUpdate.percent}%`)}</span>
         ) : (
-          appUpdate.type !== "none" && <button type="button" className="primary" onClick={onUpdate}>{tr(`アプリを ${appUpdate.version} に更新`, `Update to ${appUpdate.version}`)}</button>
+          appUpdate.type === "none" ? <UpdateCheck /> : <button type="button" className="primary" onClick={onUpdate}>{tr(`アプリを ${appUpdate.version} に更新`, `Update to ${appUpdate.version}`)}</button>
         )}
         <span className="spacer" />
         <button type="button" className="secondary" onClick={onClose}>{tr("閉じる", "Close")}</button>
@@ -170,6 +170,28 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
       </div>
       {version !== null && <div className="hint">snacchi {version}</div>}
     </main>
+  );
+}
+
+/** すぐに新しいバージョンを確認する。見つかると `update` が届き、ここは更新のボタンに替わる */
+function UpdateCheck() {
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState("");
+  const check = async () => {
+    setChecking(true);
+    setResult("");
+    try {
+      if (!(await (await getBackend()).checkUpdate())) setResult(tr("最新のバージョンです", "You’re up to date"));
+    } catch (e) {
+      setResult(tr(`確認できませんでした：${e}`, `Couldn’t check for updates: ${e}`));
+    }
+    setChecking(false);
+  };
+  return (
+    <>
+      <button type="button" className="secondary" disabled={checking} onClick={() => void check()}>{checking ? tr("確認中…", "Checking…") : tr("更新を確認", "Check for updates")}</button>
+      <span className="hint" role="status">{result}</span>
+    </>
   );
 }
 

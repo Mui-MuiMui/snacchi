@@ -15,6 +15,7 @@ use super::wire::GREETING;
 use super::{computer_name, Sync};
 use crate::ipc::event;
 use crate::read_later::{now, LaterList, ReadLater, Shared};
+use crate::update::Version;
 
 /// これより時計がずれていると、追加と削除のどちらが新しいか決められない
 const MAX_CLOCK_GAP_SECS: u64 = 5 * 60;
@@ -31,11 +32,29 @@ const MAX_THUMB: usize = 1024 * 1024;
 struct Request {
     now: u64,
     name: String,
+    /// スマホの snacchi のバージョン。1.3.0 までは送らない
+    #[serde(default)]
+    version: String,
     #[serde(flatten)]
     list: Shared,
 }
 
-/// PC → スマホの 1 つ目
+/// 読めない `Request` からも、バージョンだけは読む
+#[derive(Default, Deserialize)]
+struct Named {
+    #[serde(default)]
+    version: String,
+}
+
+/// PC → スマホの 1 つ目。`version` は、中身を読めないスマホにも分かるように、どの返事にも付ける
+#[derive(Serialize, Deserialize)]
+struct Answer {
+    #[serde(default)]
+    version: String,
+    #[serde(flatten)]
+    reply: Reply,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Reply {
@@ -48,6 +67,17 @@ enum Reply {
     },
     /// 時計が合っていないので、何もしなかった
     ClockGap { now: u64 },
+    /// 送られたものを読めないので、何もしなかった。どちらかのバージョンが古い
+    Unreadable,
+}
+
+impl Reply {
+    fn to_bytes(self) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&Answer {
+            version: Version::current().to_string(),
+            reply: self,
+        })
+    }
 }
 
 /// スマホ → PC の 2 つ目。`Merged` の一覧を保存し終えた
@@ -128,13 +158,21 @@ async fn session(
     };
     stream.write_all(&here).await?;
 
-    let request: Request = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
+    let asked = channel.receive(&mut stream).await?;
+    let Ok(request) = serde_json::from_slice::<Request>(&asked) else {
+        let phone: Named = serde_json::from_slice(&asked).unwrap_or_default();
+        sync.heard_version(&id, &phone.version)?;
+        tell(Told::Devices);
+        let reply = Reply::Unreadable.to_bytes()?;
+        channel.send(&mut stream, &reply).await?;
+        return stream.shutdown().await;
+    };
     if request.now.abs_diff(now()) > MAX_CLOCK_GAP_SECS {
-        let reply = serde_json::to_vec(&Reply::ClockGap { now: now() })?;
+        let reply = Reply::ClockGap { now: now() }.to_bytes()?;
         channel.send(&mut stream, &reply).await?;
         return stream.shutdown().await;
     }
-    if !sync.met(&id, &request.name)? {
+    if !sync.met(&id, &request.name, &request.version)? {
         return Ok(());
     }
     tell(Told::Devices);
@@ -149,9 +187,7 @@ async fn session(
         list: merged.reply,
         want: merged.want.clone(),
     };
-    channel
-        .send(&mut stream, &serde_json::to_vec(&reply)?)
-        .await?;
+    channel.send(&mut stream, &reply.to_bytes()?).await?;
 
     let done: Done = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
     list.delivered(&id, &sent)?;
@@ -241,10 +277,17 @@ mod tests {
     }
 
     async fn ask(end: &mut End, channel: &mut Channel, now: u64, list: Shared) -> Reply {
-        let name = "Pixel".into();
-        let request = serde_json::to_vec(&Request { now, name, list }).unwrap();
+        let request = json!({ "now": now, "name": "Pixel", "version": Version::current().to_string(),
+            "posts": list.posts, "deleted": list.deleted });
+        ask_raw(end, channel, &request).await
+    }
+
+    async fn ask_raw(end: &mut End, channel: &mut Channel, request: &serde_json::Value) -> Reply {
+        let request = serde_json::to_vec(request).unwrap();
         channel.send(end, &request).await.unwrap();
-        serde_json::from_slice(&channel.receive(end).await.unwrap()).unwrap()
+        let answer: Answer = serde_json::from_slice(&channel.receive(end).await.unwrap()).unwrap();
+        assert_eq!(answer.version, Version::current().to_string());
+        answer.reply
     }
 
     /// スマホの側を `with` が動かす
@@ -287,6 +330,7 @@ mod tests {
         let state = Sync::load(&dir).state();
         assert_eq!(state.devices[0].name, "Pixel");
         assert!(state.devices[0].last_sync.is_some());
+        assert_eq!(state.devices[0].version_gap, None);
         assert!(sync.state().qr.is_none());
 
         // PC で削除すると、受け取ったと分かるまで伝え続け、分かったら記録を消す
@@ -344,6 +388,42 @@ mod tests {
         let view = posts.view();
         assert_eq!(view.tags.len(), 2);
         assert_eq!(view.posts[0].tags.len(), 2);
+    }
+
+    #[test]
+    fn a_phone_on_another_version_syncs_when_it_can_and_is_told_apart_when_it_cannot() {
+        let (sync, posts, _) = pc("versions");
+        let gap = || sync.state().devices[0].version_gap.clone();
+        // 1.3.0 までのスマホは名乗らない。同期はできる
+        run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            let request = json!({ "now": now(), "name": "Pixel", "posts": [post(URL, 100, None)], "deleted": [] });
+            let reply = ask_raw(&mut end, &mut c, &request).await;
+            assert!(matches!(reply, Reply::Merged { .. }));
+        });
+        assert_eq!(posts.view().posts.len(), 1);
+        assert!(gap()
+            .unwrap()
+            .ends_with("スマホの snacchi を更新してください"));
+
+        // 送るものの形が変わった、先のバージョンのスマホ
+        let changed = run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            let request = json!({ "version": "999.0.0", "something": "new" });
+            let reply = ask_raw(&mut end, &mut c, &request).await;
+            assert!(matches!(reply, Reply::Unreadable));
+        });
+        assert!(!changed);
+        let told = gap().unwrap();
+        assert!(
+            told.contains("スマホ：999.0.0") && told.ends_with("PC の snacchi を更新してください")
+        );
+
+        run(&sync, &posts, |mut end| async move {
+            let mut c = call(&mut end, &KEY).await.unwrap();
+            ask(&mut end, &mut c, now(), Shared::default()).await;
+        });
+        assert_eq!(gap(), None);
     }
 
     #[test]

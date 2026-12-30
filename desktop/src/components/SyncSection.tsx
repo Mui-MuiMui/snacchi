@@ -68,7 +68,7 @@ function DeviceRow({ device }: { device: SyncDevice }) {
   const date = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
   const remove = () => void getBackend().then((b) => b.removeSyncDevice(device.id));
   return (
-    <li className="profile-row">
+    <li className="profile-row sync-device">
       <span className="profile-name">{device.name}</span>
       <span className="hint">{device.last_sync === null ? tr("まだ同期していません", "Not synced yet") : tr("最後の同期：", "Last synced: ") + date.format(device.last_sync * 1000)}</span>
       {confirming ? (
@@ -79,6 +79,7 @@ function DeviceRow({ device }: { device: SyncDevice }) {
       ) : (
         <button type="button" className="secondary" onClick={() => setConfirming(true)}>{tr("削除", "Remove")}</button>
       )}
+      {device.version_gap && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{device.version_gap}</span></div>}
     </li>
   );
 }

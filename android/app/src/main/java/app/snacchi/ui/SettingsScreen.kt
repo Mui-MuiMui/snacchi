@@ -63,6 +63,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
             UpdateItem(app)
+            UpdateCheck(app)
             UpdateProgress(app, Modifier.fillMaxWidth())
             Section(tr("保存", "Saving")) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -159,6 +160,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     Text(pairing.pc, fontWeight = FontWeight.Bold)
     pairing.syncedAt?.let { Text(tr("最後の同期：", "Last synced: ") + dateTime(it), color = p.textMuted, fontSize = 13.sp) }
     sync.problem?.let { Text(it, color = p.danger, fontSize = 13.sp) }
+    sync.versionGap?.let { Warning(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SyncButton(app)
         OutlinedButton({ stopping = true }) { Text(tr("同期をやめる", "Stop syncing")) }

@@ -90,6 +90,8 @@ export interface Backend {
   getOsLang(): Promise<Lang>;
   getVersion(): Promise<string>;
   getUpdate(): Promise<UpdateState>;
+  /** 新しいバージョンがあれば `true` で、`update` も届く。確認できなければ、理由の文を投げる */
+  checkUpdate(): Promise<boolean>;
   /** 新しい版に入れ替えて起動し直す。書きかけの文があれば `draft` で止まり、`loseDrafts` で続ける */
   startUpdate(loseDrafts: boolean): Promise<void>;
   /** 見つけた版を後回しにする。その版は、もうダイアログで知らせない */
@@ -135,6 +137,7 @@ async function tauriBackend(): Promise<Backend> {
     getOsLang: () => invoke<Lang>("get_os_lang"),
     getVersion,
     getUpdate: () => invoke<UpdateState>("get_update"),
+    checkUpdate: () => invoke<boolean>("check_update"),
     startUpdate: (loseDrafts) => invoke("start_update", { loseDrafts }),
     postponeUpdate: () => invoke("postpone_update"),
     getAutostart: () => invoke<boolean>("get_autostart"),

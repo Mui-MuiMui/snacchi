@@ -160,10 +160,10 @@ export function createMockBackend(): Backend {
 
   const later = mockReadLater(params, sampleThumb, (list) => emit("read_later", list));
 
-  // `?sync=on`、`?sync=error`
+  // `?sync=on`、`?sync=on&gap`、`?sync=error`
   const syncParam = params.get("sync");
   let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null };
-  if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000 }];
+  if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000, version_gap: params.has("gap") ? tr("バージョンが違います（PC：1.4.0、スマホ：1.3.0 以前）。スマホの snacchi を更新してください", "Versions don’t match (PC: 1.4.0, phone: 1.3.0 or earlier). Update snacchi on your phone.") : null }];
   if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
   const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
 
@@ -240,6 +240,14 @@ export function createMockBackend(): Backend {
     getOsLang: async () => "ja",
     getVersion: async () => "0.1.0",
     getUpdate: async () => updates()[params.get("update") ?? ""] ?? { type: "none" },
+    // `?check=found`、`?check=failed`
+    checkUpdate: async () => {
+      await new Promise((done) => setTimeout(done, 600));
+      if (params.get("check") === "failed") throw tr("サーバーが 403 を返しました", "The server returned 403");
+      if (params.get("check") !== "found") return false;
+      emit("update", updates().later ?? { type: "none" });
+      return true;
+    },
     startUpdate: async (loseDrafts) => emit("update", (loseDrafts ? updates().downloading : updates().draft) ?? { type: "none" }),
     postponeUpdate: async () => emit("update", updates().later ?? { type: "none" }),
     getAutostart: async () => false,

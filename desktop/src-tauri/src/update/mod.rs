@@ -17,7 +17,7 @@ use crate::paths;
 use crate::state::AppState;
 use exe::ExePaths;
 use fetch::Source;
-use release::Version;
+pub use release::Version;
 
 /// 新しい版が起動してすぐ落ちたとき、手で戻せるように、前の exe をしばらく残す
 const KEEP_OLD: Duration = Duration::from_secs(60);
@@ -25,6 +25,14 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
+    #[error(
+        "{}",
+        tr(
+            "開発用のビルドでは確認できません",
+            "Development builds can’t check for updates"
+        )
+    )]
+    NoSource,
     #[error("{}", tr!("サーバーが {0} を返しました", "The server returned {0}", .0))]
     Status(u16),
     #[error("{}", tr!("通信に失敗しました（{0}）", "Network error ({0})", .0))]
@@ -89,15 +97,8 @@ pub fn init(app: &AppHandle) {
             let _ = exe::remove(&p.new); // 前の起動の書きかけ
         }
         if let Ok(Some(version)) = source.latest(Version::current()) {
-            app.state::<Updater>().lock().found = Some(version);
             let postponed = later_path(&app).and_then(|p| later::load(&p));
-            set(
-                &app,
-                UpdateState::Available {
-                    version: version.to_string(),
-                    ask: postponed != Some(version),
-                },
-            );
+            offer(&app, version, postponed != Some(version));
         }
         std::thread::sleep(KEEP_OLD);
         if let Ok(p) = &paths {
@@ -105,6 +106,37 @@ pub fn init(app: &AppHandle) {
             let _ = exe::remove(&p.old);
         }
     });
+}
+
+/// 見つけた版を出す。先に見つけた版の更新が始まっているか、ダイアログの答えを待っていれば、変えない
+fn offer(app: &AppHandle, version: Version, ask: bool) {
+    let state = {
+        let updater = app.state::<Updater>();
+        let mut g = updater.lock();
+        if !matches!(
+            g.state,
+            UpdateState::None | UpdateState::Available { ask: false, .. }
+        ) {
+            return;
+        }
+        g.found = Some(version);
+        g.state = UpdateState::Available {
+            version: version.to_string(),
+            ask,
+        };
+        g.state.clone()
+    };
+    let _ = app.emit(event::UPDATE, state);
+}
+
+/// 設定の「更新を確認」。見つけたら、ダイアログは出さずに更新のボタンを出し、`true` を返す。通信が終わるまで戻らない
+pub fn check_now(app: &AppHandle) -> Result<bool, UpdateError> {
+    let source = Source::from_env().ok_or(UpdateError::NoSource)?;
+    let found = source.latest(Version::current())?;
+    if let Some(version) = found {
+        offer(app, version, false);
+    }
+    Ok(found.is_some())
 }
 
 fn later_path(app: &AppHandle) -> Option<PathBuf> {

@@ -1,21 +1,29 @@
 package app.snacchi
 
+import app.snacchi.sync.Channel
 import app.snacchi.sync.Lan
 import app.snacchi.sync.Pairing
+import app.snacchi.sync.Reply
+import app.snacchi.sync.Request
 import app.snacchi.sync.SyncClient
+import app.snacchi.sync.Unreadable
 import app.snacchi.sync.Wire
+import app.snacchi.sync.versionGap
+import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
 import app.snacchi.workspace.LaterPost
 import app.snacchi.workspace.ReadLater
 import app.snacchi.workspace.SiteId
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
@@ -148,5 +156,47 @@ class SyncTest {
             Thread.sleep(2000)
             assertEquals(3, seen.get())
         }
+    }
+
+    /** 1 回だけ、鍵の合う返事をしてから `answer` を送る PC */
+    private fun answering(answer: String, ask: (SyncClient) -> Unit) = ServerSocket(0, 1, loopback).use { server ->
+        val secret = ByteArray(32) { 7 }
+        val thread = Thread {
+            server.accept().use { s ->
+                val input = DataInputStream(s.getInputStream())
+                val theirs = ByteArray(Wire.GREETING).also(input::readFully).copyOfRange(4, 20)
+                val mine = Wire.random()
+                s.getOutputStream().write("SNC1".toByteArray() + mine + Wire.mac(Wire.mac(secret, "auth".toByteArray()), "here".toByteArray(), theirs, mine))
+                input.readFully(ByteArray(input.readInt()))
+                // PC から見ると、送る鍵と受ける鍵が逆になる
+                Channel(Wire.mac(secret, "down".toByteArray(), theirs, mine), Wire.mac(secret, "up".toByteArray(), theirs, mine)).send(s.getOutputStream(), answer.toByteArray())
+            }
+        }.apply { start() }
+        ask(SyncClient(Lan(loopback, 32, { DatagramSocket() }, { Socket() }), Pairing(server.localPort, key, listOf("127.0.0.1"))))
+        thread.join()
+    }
+
+    private val request = Request(1, "Pixel", "1.4.0", emptyList(), emptyList())
+
+    @Test fun anAnswerThatCannotBeReadStillTellsThePcVersion() {
+        for ((answer, version) in listOf("""{"type":"unreadable","version":"1.5.0"}""" to "1.5.0", """{"type":"merged","posts":"new shape"}""" to "")) answering(answer) { client ->
+            client.connect(loopback).use { assertEquals(version, assertThrows(Unreadable::class.java) { it.ask(request) }.pcVersion) }
+        }
+    }
+
+    @Test fun aPcOnAnotherVersionCanStillSync() {
+        for ((extra, version) in listOf("" to "", ""","version":"1.5.0"""" to "1.5.0")) answering("""{"type":"merged","name":"PC","posts":[],"deleted":[],"want":[]$extra}""") { client ->
+            val answer = client.connect(loopback).use { it.ask(request) }
+            assertEquals(version, answer.pcVersion)
+            assertTrue(answer.reply is Reply.Merged)
+        }
+    }
+
+    @Test fun theOlderSideIsToldToUpdate() {
+        val phone = Version(1, 4, 0)
+        assertNull(versionGap("1.4.0", phone))
+        assertNull(versionGap("?", phone))
+        assertTrue(versionGap("1.10.0", phone)!!.endsWith("スマホの snacchi を更新してください"))
+        for (old in listOf("", "1.3.9")) assertTrue(versionGap(old, phone)!!.endsWith("PC の snacchi を更新してください"))
     }
 }

@@ -1,5 +1,7 @@
 package app.snacchi.sync
 
+import app.snacchi.tr
+import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
 import java.io.Closeable
 import java.io.DataInputStream
@@ -28,6 +30,8 @@ data class Pairing(
     val syncedAt: Long? = null,
     /** 前に見つからなかった時刻。見つかったら消す */
     val missedAt: Long? = null,
+    /** 前の通信で PC が名乗ったバージョン。空は、名乗らない 1.3.0 以前。1.4.0 にしてから通信していなければ null */
+    val pcVersion: String? = null,
 ) {
     val keyBytes: ByteArray get() = Base64.getUrlDecoder().decode(key)
 
@@ -68,7 +72,7 @@ class Lan(private val mine: Inet4Address, private val prefix: Int, val udp: () -
 }
 
 @Serializable
-class Request(val now: Long, val name: String, val posts: List<JsonElement>, val deleted: List<Gone>)
+class Request(val now: Long, val name: String, val version: String, val posts: List<JsonElement>, val deleted: List<Gone>)
 
 @Serializable
 sealed interface Reply {
@@ -80,6 +84,23 @@ sealed interface Reply {
     @Serializable
     @SerialName("clock_gap")
     class ClockGap(val now: Long) : Reply
+}
+
+/** 読めない返事からも、PC のバージョンだけは読む */
+@Serializable
+private class Named(val version: String = "")
+
+class Answer(val pcVersion: String, val reply: Reply)
+
+/** PC に断られたか、返事を読めない。どちらかのバージョンが古い */
+class Unreadable(val pcVersion: String) : IOException()
+
+/** PC とバージョンが違えば、どちらを更新すればよいか。Windows 版の `sync::version_gap` と同じ決まり */
+fun versionGap(pc: String, phone: Version): String? {
+    val known = if (pc.isEmpty()) null else Version.parse(pc)?.takeIf { it != phone } ?: return null
+    val shown = known ?: tr("1.3.0 以前", "1.3.0 or earlier")
+    return if (known == null || known < phone) tr("バージョンが違います（PC：$shown、スマホ：$phone）。PC の snacchi を更新してください", "Versions don’t match (PC: $shown, phone: $phone). Update snacchi on your PC.")
+    else tr("バージョンが違います（PC：$shown、スマホ：$phone）。スマホの snacchi を更新してください", "Versions don’t match (PC: $shown, phone: $phone). Update snacchi on your phone.")
 }
 
 @Serializable
@@ -138,12 +159,18 @@ class SyncClient(private val lan: Lan, private val pairing: Pairing) {
         private val input = socket.getInputStream()
         private val output = socket.getOutputStream()
 
-        fun ask(request: Request): Reply {
+        fun ask(request: Request): Answer {
             channel.send(output, SyncJson.encodeToString(request).toByteArray())
-            return try {
-                SyncJson.decodeFromString<Reply>(channel.receive(input).decodeToString())
+            val text = channel.receive(input).decodeToString()
+            val version = try {
+                SyncJson.decodeFromString<Named>(text).version
             } catch (e: IllegalArgumentException) {
                 throw IOException(e)
+            }
+            return try {
+                Answer(version, SyncJson.decodeFromString<Reply>(text))
+            } catch (_: IllegalArgumentException) {
+                throw Unreadable(version)
             }
         }
 

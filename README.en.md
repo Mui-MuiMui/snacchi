@@ -78,7 +78,7 @@ Download snacchi from the [releases page](https://github.com/Mui-MuiMui/snacchi/
 - **Windows**: put `snacchi.exe` in any folder and run it. There’s nothing to install. The first time, you may see “Windows protected your PC” because `snacchi.exe` isn’t signed. Select “More info”, then “Run anyway”. Only run a copy you downloaded from the releases page above
 - **Android**: open `snacchi.apk` to install it. The first time, allow installs from the app you downloaded it with
 
-Press “+”, choose a site, and log in inside the column. snacchi tells you when a new version is out. You can also update later with the “Update to x.y.z” button at the top of Settings.
+Press “+”, choose a site, and log in inside the column. snacchi tells you when a new version is out. You can also update later with the “Update to x.y.z” button at the top of Settings, or select “Check for updates” there to check right away.
 
 For help with the warnings during installation, and for how to use each feature, see the [manual](https://mui-muimui.github.io/snacchi/en/), which has screenshots.
 
