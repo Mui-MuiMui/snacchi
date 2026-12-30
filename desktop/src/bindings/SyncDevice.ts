@@ -7,4 +7,8 @@ export type SyncDevice = { id: string, name: string,
 /**
  * 最後に同期した時刻（UNIX 時間の秒）
  */
-last_sync: number | null, };
+last_sync: number | null, 
+/**
+ * スマホとバージョンが違うときに、どちらを更新すればよいか
+ */
+version_gap: string | null, };

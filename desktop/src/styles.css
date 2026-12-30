@@ -290,6 +290,8 @@ fieldset { border: 0; min-width: 0; }
 .profile-list, .setting-columns { display: flex; flex-direction: column; gap: var(--space-6); }
 .profile-row, .setting-columns li:not(.setting-set) { display: flex; align-items: center; gap: var(--space-8); min-height: 40px; padding: 0 var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-button); }
 .profile-row .profile-name, .setting-column-name { flex: 1; min-width: 0; font-weight: 600; display: flex; align-items: center; gap: var(--space-8); }
+.sync-device { flex-wrap: wrap; }
+.sync-device .refresh-warning { flex-basis: 100%; padding: 0 0 var(--space-8); }
 .sync-qr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-16); }
 .sync-qr svg { flex: none; width: 200px; border-radius: var(--radius-button); }
 .sync-qr > div { flex: 1; min-width: 200px; }

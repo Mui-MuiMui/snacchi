@@ -4,10 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.snacchi.AppState
@@ -36,6 +39,22 @@ val UpdateState.busy get() = progress != null
 fun UpdateItem(app: AppState, modifier: Modifier = Modifier, onPressed: () -> Unit = {}) {
     val version = app.updater.state.offered ?: return
     Button({ onPressed(); app.updater.start() }, modifier.fillMaxWidth()) { Text(tr("アプリを $version に更新", "Update to $version")) }
+}
+
+/** すぐに新しい版を確認する。見つかると、ここは消えて `UpdateItem` が出る */
+@Composable
+fun UpdateCheck(app: AppState) {
+    if (app.updater.state != UpdateState.None) return
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton({
+            checking = true
+            result = null
+            app.updater.checkNow { checking = false; result = it }
+        }, enabled = !checking) { Text(if (checking) tr("確認中…", "Checking…") else tr("更新を確認", "Check for updates")) }
+        result?.let { Text(it, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
+    }
 }
 
 @Composable

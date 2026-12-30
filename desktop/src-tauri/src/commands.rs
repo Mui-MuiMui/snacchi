@@ -386,6 +386,16 @@ pub fn get_update(updater: State<update::Updater>) -> UpdateState {
     updater.state()
 }
 
+/// 設定の「更新を確認」。新しい版があれば `true` で、`update` イベントも届く
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Result<bool, String> {
+    let checked = tauri::async_runtime::spawn_blocking(move || update::check_now(&app)).await;
+    match checked {
+        Ok(result) => result.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// 新しい版に入れ替えて起動し直す。`lose_drafts` は、書きかけの文が消えてよいと利用者が答えたとき
 #[tauri::command]
 pub fn start_update(app: AppHandle, lose_drafts: bool) {
