@@ -64,7 +64,7 @@ jobs:
   android:
     needs: version
     runs-on: ubuntu-latest
-    # 署名鍵はこの Environment に置く。承認されるまで、このジョブは始まらず、鍵も読めない
+    # 署名鍵はこの Environment に置く。dev・main のブランチと v* のタグから始めたときだけ読める
     environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
