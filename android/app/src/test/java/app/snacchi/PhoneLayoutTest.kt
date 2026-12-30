@@ -17,9 +17,10 @@ class PhoneLayoutTest {
         assertEquals("$start Mobile Safari/537.36", phoneUserAgent("$start Mobile Safari/537.36"))
     }
 
-    @Test fun xStaysNarrowerThanItsSideMenuLayout() {
+    @Test fun wideColumnsStayNarrowerThanTheSideMenuLayout() {
         assertNull(pageWidth(399f, 100, x)) // 開いた Fold に 2 本。サイトに何もしない
         assertEquals(499, pageWidth(600f, 100, x))
+        assertEquals(599, pageWidth(600f, 100, SiteId.Chiact.phoneWidth))
         assertNull(pageWidth(600f, 100, SiteId.Bluesky.phoneWidth))
     }
 
