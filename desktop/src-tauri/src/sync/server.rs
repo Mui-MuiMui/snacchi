@@ -72,7 +72,7 @@ enum Reply {
 }
 
 impl Reply {
-    fn to_bytes(self) -> serde_json::Result<Vec<u8>> {
+    fn into_bytes(self) -> serde_json::Result<Vec<u8>> {
         serde_json::to_vec(&Answer {
             version: Version::current().to_string(),
             reply: self,
@@ -163,12 +163,12 @@ async fn session(
         let phone: Named = serde_json::from_slice(&asked).unwrap_or_default();
         sync.heard_version(&id, &phone.version)?;
         tell(Told::Devices);
-        let reply = Reply::Unreadable.to_bytes()?;
+        let reply = Reply::Unreadable.into_bytes()?;
         channel.send(&mut stream, &reply).await?;
         return stream.shutdown().await;
     };
     if request.now.abs_diff(now()) > MAX_CLOCK_GAP_SECS {
-        let reply = Reply::ClockGap { now: now() }.to_bytes()?;
+        let reply = Reply::ClockGap { now: now() }.into_bytes()?;
         channel.send(&mut stream, &reply).await?;
         return stream.shutdown().await;
     }
@@ -187,7 +187,7 @@ async fn session(
         list: merged.reply,
         want: merged.want.clone(),
     };
-    channel.send(&mut stream, &reply.to_bytes()?).await?;
+    channel.send(&mut stream, &reply.into_bytes()?).await?;
 
     let done: Done = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
     list.delivered(&id, &sent)?;
