@@ -20,11 +20,10 @@
 1. `Cargo.toml` の `version` を上げ、`cargo check` で `Cargo.lock` にも反映する。同梱する部品が変わっていたら、`THIRD-PARTY-LICENSES.txt` も作り直す（下の「同梱部品のライセンス」）。dev にマージする
 2. dev を main にマージする。**毎回、先にユーザーの許可をもらう**
 3. main のコミットにタグを付けて push する（`git tag v0.2.0`、`git push origin v0.2.0`）
-4. Actions の「Release」の実行ページで、署名鍵の使用を承認する（下の「署名鍵の使用を承認する」）
-5. 「Release」が終わると、リリースが公開される。説明文を、使う人向けの日本語に書き換える
-6. 使い方サイトのリリースノートにも、新しいバージョンを足す（`site/README.md` の「リリースノートに新しいバージョンを足す」）
+4. Actions の「Release」が終わると、リリースが公開される。説明文を、使う人向けの日本語に書き換える
+5. 使い方サイトのリリースノートにも、新しいバージョンを足す（`site/README.md` の「リリースノートに新しいバージョンを足す」）
 
-リリースを作らずにビルドだけ試すときは、Actions の「Release」を、dev か main を選んで手で開始します。このときも承認が要ります。できたファイルは、実行結果の画面から 7 日間ダウンロードできます。
+リリースを作らずにビルドだけ試すときは、Actions の「Release」を、dev か main を選んで手で開始します。できたファイルは、実行結果の画面から 7 日間ダウンロードできます。
 
 ## 同梱部品のライセンス
 
@@ -50,14 +49,13 @@ keytool -genkeypair -keystore "<鍵のファイル>" -alias snacchi -keyalg RSA 
 
 ### GitHub に登録する
 
-鍵とパスワードは、リポジトリの Secrets ではなく、Environment `release` の Secrets に置きます。承認されるまで、どのワークフローからも読めません。
+鍵とパスワードは、リポジトリの Secrets ではなく、Environment `release` の Secrets に置きます。読めるのは、`dev`・`main` のブランチと `v*` のタグから始めたビルドのうち、`environment: release` を付けたジョブだけです。
 
 先に、リポジトリの Settings → Environments で `release` を作り、次のように設定します。
 
 | 項目 | 設定 |
 |---|---|
-| Required reviewers | Mui-MuiMui |
-| Prevent self-review | オフ（オンにすると、自分で始めたビルドを承認できない） |
+| Required reviewers | オフ（ビルドのたびに承認するのが手間なため。2026-12-30 ユーザーの判断） |
 | Deployment branches and tags | ブランチの `dev` と `main`、タグの `v*` |
 
 次に、鍵とパスワードを登録します。パスワードは、2 つ目のコマンドを実行すると聞かれます。
@@ -69,17 +67,6 @@ keytool -genkeypair -keystore "<鍵のファイル>" -alias snacchi -keyalg RSA 
 ```powershell
 gh secret set ANDROID_KEYSTORE_PASSWORD --env release --repo Mui-MuiMui/snacchi
 ```
-
-### 署名鍵の使用を承認する
-
-「Release」は、APK を作るジョブ（android）の前で止まり、承認を待ちます。実行ページの **Review deployments** を押し、`release` にチェックを入れて **Approve and deploy** を押すと進みます。自分で始めた覚えのないビルドは、承認せずに **Reject** を押します。
-
-承認の操作は、Claude が代わりに行います（2026-12-28 ユーザーの判断）。承認の設定は、知らない人が始めたビルドを止めるために残します。Claude が承認するのは、次の両方を満たすときだけです。
-
-- Claude 自身が始めたビルドで、実行ページのブランチかタグとコミットが、始めたものと同じ
-- リリースのビルドなら、そのリリースにユーザーの OK が出ている
-
-どちらかを満たさないビルドが承認待ちになっていたら、承認せずにユーザーに知らせます。
 
 ### 手元のビルドでも同じ鍵を使う（任意）
 
