@@ -255,7 +255,7 @@ const run = {
       post("x", "https://x.com/sample/status/100", "sample", tr("サンプル太郎", "Sample Taro"), 27, tr("来月のイベントのお知らせです。会場の地図と、当日の時間割をまとめました", "Next month’s event: here are the venue map and the schedule for the day"), "blue.jpg", "1"),
       post("bluesky", "https://bsky.app/profile/sample.example.com/post/3n5j4wsbv622a", "sample.example.com", tr("見本の色えんぴつ", "Pencil Sample"), 26, tr("色えんぴつの塗り方を 5 つの手順で書きました", "How I color with pencils, in five steps"), null, "2"),
       post("pommu", "https://ch.dlsite.com/pommu/posts/abc", "sample_art", null, 25, null, "orange.jpg"),
-      post("crepu", "https://crepu.net/post/100", null, tr("見本サークル", "Sample Circle"), 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), null, "1"),
+      post("crepu", "https://crepu.net/post/100", "sample_circle", tr("見本サークル", "Sample Circle"), 23, tr("新刊のサンプルを公開しました", "Preview pages of my new book are up"), null, "1"),
       tag("1", tr("イベント", "Events"), "red"), tag("2", tr("お絵かき", "Drawing"), "blue"), tag("3", tr("あとで読む", "To read"), null),
     ];
     await launchWith({
