@@ -63,6 +63,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
         }
         Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
             UpdateItem(app)
+            UpdateCheck(app)
             UpdateProgress(app, Modifier.fillMaxWidth())
             Section(tr("保存", "Saving")) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -131,6 +132,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Section(tr("「あとで見る」の同期", "Sync saved posts")) { SyncItems(app) }
             Section(tr("ほかのアプリのリンク", "Links from other apps")) {
                 Text(tr("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", "Pick sites in your phone’s settings to open their links, such as posts, in snacchi."), color = p.textMuted, fontSize = 13.sp)
+                Text(tr("X などの公式アプリをインストールしている場合は、先にスマホの設定で、公式アプリの「デフォルトで開く」をリンクを開かない設定に変更してください。変更しないと、リンクは公式アプリで開きます。サイトを選ぶ一覧に、そのサイトが表示されないこともあります。", "If you have a site’s official app, such as X, first go to your phone’s settings and turn off links on that app’s “Open by default” screen. Otherwise, links keep opening in that app, and the site may not appear in the list for snacchi."), color = p.textMuted, fontSize = 13.sp)
                 OutlinedButton({ app.pickLinks() }) { Text(tr("スマホの設定を開く", "Open phone settings")) }
             }
             Section(tr("カラムと設定のファイル", "Columns and settings file")) {
@@ -159,6 +161,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     Text(pairing.pc, fontWeight = FontWeight.Bold)
     pairing.syncedAt?.let { Text(tr("最後の同期：", "Last synced: ") + dateTime(it), color = p.textMuted, fontSize = 13.sp) }
     sync.problem?.let { Text(it, color = p.danger, fontSize = 13.sp) }
+    sync.versionGap?.let { Warning(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SyncButton(app)
         OutlinedButton({ stopping = true }) { Text(tr("同期をやめる", "Stop syncing")) }

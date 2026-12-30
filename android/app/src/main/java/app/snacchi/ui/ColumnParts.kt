@@ -199,10 +199,13 @@ fun RefreshChoices(column: Column, onPick: (Int?) -> Unit) {
 
 /** カラムをたくさん更新しているときの注意。選ぶのは止めない */
 @Composable
-fun RefreshWarning() {
+fun RefreshWarning() = Warning(tr("短い間隔でたくさんのカラムを更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many columns at short intervals can get your account limited or suspended."))
+
+@Composable
+fun Warning(text: String) {
     Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
         GlyphIcon(Glyph.Warn, null, Modifier.size(16.dp), LocalPalette.current.textMuted)
-        Text(tr("短い間隔でたくさんのカラムを更新すると、アカウントが制限や凍結を受けることがあります。", "Refreshing many columns at short intervals can get your account limited or suspended."), fontSize = 13.sp)
+        Text(text, fontSize = 13.sp)
     }
 }
 

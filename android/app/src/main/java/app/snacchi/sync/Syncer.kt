@@ -13,7 +13,9 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.snacchi.BuildConfig
 import app.snacchi.tr
+import app.snacchi.update.Version
 import app.snacchi.workspace.ReadLater
 import app.snacchi.workspace.writeAtomically
 import java.io.File
@@ -56,6 +58,9 @@ class Syncer(private val app: Application, private val list: LaterList) {
     /** 前の同期がうまくいかなかった理由 */
     var problem by mutableStateOf<String?>(null)
         private set
+
+    /** PC とバージョンが違うときに、どちらを更新すればよいか */
+    val versionGap: String? get() = pairing?.pcVersion?.let { versionGap(it, CURRENT) }
 
     /** 同期している間に、一覧が変わった */
     private var changedMeanwhile = false
@@ -125,6 +130,9 @@ class Syncer(private val app: Application, private val list: LaterList) {
         worker.execute {
             val result = try {
                 sync(SyncClient(lan, p), before)
+            } catch (e: Unreadable) {
+                Log.w("snacchi", "sync", e)
+                Result.Unreadable(e.pcVersion)
             } catch (e: IOException) {
                 Log.w("snacchi", "sync", e)
                 Result.Failed
@@ -137,8 +145,9 @@ class Syncer(private val app: Application, private val list: LaterList) {
     }
 
     private sealed interface Result {
-        class Synced(val pc: String, val host: String) : Result
+        class Synced(val pc: String, val host: String, val pcVersion: String) : Result
         class ClockGap(val minutes: Long) : Result
+        class Unreadable(val pcVersion: String) : Result
         data object NotFound : Result
         data object Failed : Result
     }
@@ -146,7 +155,8 @@ class Syncer(private val app: Application, private val list: LaterList) {
     private fun sync(client: SyncClient, before: ReadLater): Result {
         val host = client.find() ?: return Result.NotFound
         client.connect(host).use { session ->
-            val reply = when (val r = session.ask(Request(now(), Build.MODEL, before.shared, before.deleted))) {
+            val answer = session.ask(Request(now(), Build.MODEL, BuildConfig.VERSION_NAME, before.shared, before.deleted))
+            val reply = when (val r = answer.reply) {
                 is Reply.ClockGap -> return Result.ClockGap(maxOf(1, abs(r.now - now()) / 60))
                 is Reply.Merged -> r
             }
@@ -160,7 +170,7 @@ class Syncer(private val app: Application, private val list: LaterList) {
             session.finish(reply.want, want, { url -> here[url]?.thumb?.let { list.laterThumb(it) }?.takeIf(File::exists)?.readBytes() }) { url, jpeg ->
                 main.post { list.keepSyncedThumb(url, jpeg) }
             }
-            return Result.Synced(reply.name, host.hostAddress.orEmpty())
+            return Result.Synced(reply.name, host.hostAddress.orEmpty(), answer.pcVersion)
         }
     }
 
@@ -178,19 +188,25 @@ class Syncer(private val app: Application, private val list: LaterList) {
         val why = when (result) {
             is Result.Synced -> null
             is Result.ClockGap -> tr("PC とスマホの時計が ${result.minutes} 分ずれているので、同期できません。時計を合わせてください", "Can’t sync because the clocks on your PC and phone are ${result.minutes} min apart. Set them to the correct time.")
+            is Result.Unreadable -> tr("同期できませんでした", "Couldn’t sync")
             Result.NotFound -> tr("PC が見つかりません。PC で snacchi を起動し、同じ Wi-Fi につないでください", "Couldn’t find your PC. Open snacchi on your PC and use the same Wi-Fi.")
             Result.Failed -> tr("同期が途中で止まりました", "Syncing stopped partway")
         }
         when {
-            result is Result.Synced -> keep(p.copy(pc = result.pc, hosts = listOf(result.host), syncedAt = now(), missedAt = null))
-            !new -> keep(p.copy(missedAt = now()))
+            result is Result.Synced -> keep(p.copy(pc = result.pc, hosts = listOf(result.host), syncedAt = now(), missedAt = null, pcVersion = result.pcVersion))
+            !new -> keep(p.copy(missedAt = now(), pcVersion = if (result is Result.Unreadable) result.pcVersion else p.pcVersion))
         }
         problem = why.takeIf { !new }
-        if (asked) { if (why == null) list.tellDone(tr("同期しました", "Synced")) else list.tell(why) }
+        val gap = (result as? Result.Unreadable)?.let { versionGap(it.pcVersion, CURRENT) }
+        if (asked) { if (why == null) list.tellDone(tr("同期しました", "Synced")) else list.tell(if (gap == null) why else why + tr("。", ". ") + gap) }
         if (result is Result.Synced && changedMeanwhile) auto()
     }
 
     private fun now() = System.currentTimeMillis() / 1000
+
+    private companion object {
+        val CURRENT = Version.parse(BuildConfig.VERSION_NAME)!!
+    }
 
     /** いまつないでいる Wi-Fi（有線を含む）。VPN を使っていても、その外側の Wi-Fi を使う */
     private fun wifi(): Lan? {

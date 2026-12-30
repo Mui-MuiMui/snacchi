@@ -260,6 +260,8 @@ pub struct SyncDevice {
     /// 最後に同期した時刻（UNIX 時間の秒）
     #[ts(type = "number | null")]
     pub last_sync: Option<u64>,
+    /// スマホとバージョンが違うときに、どちらを更新すればよいか
+    pub version_gap: Option<String>,
 }
 
 /// QR コード。`size` × `size` のマスのうち、暗いところを SVG のパスにしたもの

@@ -327,7 +327,8 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         val adapter = app.assets.open("${column.site.id}.js").bufferedReader().use { it.readText() }
         val pages = if (column.site == SiteId.Web) "*" else "https://${column.site.postHost}"
         WebViewCompat.addDocumentStartJavaScript(w, adapter, setOf(pages))
-        zoom = PageZoom(w).also { it.set(column.zoomPercent) }
+        if (column.site == SiteId.X) WebViewCompat.addDocumentStartJavaScript(w, COLUMN_AS_SCREEN, setOf(pages))
+        zoom = PageZoom(w, column.site.phoneWidth).also { it.set(column.zoomPercent) }
         w.webViewClient = Client()
         w.webChromeClient = Chrome()
         w.setOnLongClickListener { longPressed(w) }

@@ -21,12 +21,13 @@ use crate::ipc::{event, SyncDevice, SyncQr, SyncState};
 use crate::lang::tr;
 use crate::read_later::{now, ReadLater};
 use crate::state::set_aside;
+use crate::update::Version;
 use crate::workspace;
 use wire::{Channel, Greeting, Key};
 
 /// 最初に試すポート。使われていれば、空いているものを選ぶ
 const PORT: u16 = 47615;
-/// スマホから届く名前の長さの上限
+/// スマホから届く名前とバージョンの長さの上限
 const MAX_NAME: usize = 40;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,6 +38,9 @@ struct Device {
     key: Key,
     /// UNIX 時間の秒
     last_sync: Option<u64>,
+    /// 前の通信でスマホが名乗ったバージョン。空は、名乗らない 1.3.0 以前。1.4.0 にしてから通信していなければ `None`
+    #[serde(default)]
+    version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,6 +130,7 @@ impl Sync {
             id: d.id.clone(),
             name: d.name.clone(),
             last_sync: d.last_sync,
+            version_gap: d.version.as_deref().and_then(version_gap),
         });
         SyncState {
             on: g.saved.on,
@@ -155,7 +160,7 @@ impl Sync {
     }
 
     /// 端末と話が通じた。QR コードを読み取った端末なら、つないだ端末に加える。もうつないでいない端末なら `false`
-    fn met(&self, id: &str, name: &str) -> io::Result<bool> {
+    fn met(&self, id: &str, name: &str, version: &str) -> io::Result<bool> {
         let mut g = self.lock();
         let name: String = name.chars().take(MAX_NAME).collect();
         if let Some(p) = g.pending.take_if(|p| p.id == id) {
@@ -164,10 +169,29 @@ impl Sync {
                 name,
                 key: p.key,
                 last_sync: None,
+                version: None,
             };
             self.change(&mut g, |s| s.devices.push(device))?;
         }
-        Ok(g.saved.devices.iter().any(|d| d.id == id))
+        drop(g);
+        self.heard_version(id, version)
+    }
+
+    /// つないだ端末がいま使っているバージョンを覚える。もうつないでいない端末なら `false`
+    fn heard_version(&self, id: &str, version: &str) -> io::Result<bool> {
+        let mut g = self.lock();
+        let version: String = version.chars().take(MAX_NAME).collect();
+        let Some(old) = g.saved.devices.iter().find(|d| d.id == id) else {
+            return Ok(false);
+        };
+        if old.version.as_ref() != Some(&version) {
+            self.change(&mut g, |s| {
+                for d in s.devices.iter_mut().filter(|d| d.id == id) {
+                    d.version = Some(version.clone());
+                }
+            })?;
+        }
+        Ok(true)
     }
 
     fn finished(&self, id: &str) -> io::Result<()> {
@@ -294,6 +318,28 @@ fn addresses() -> Vec<Ipv4Addr> {
         _ => None,
     });
     v4.take(4).collect()
+}
+
+/// スマホとバージョンが違えば、どちらを更新すればよいか。Android 版の `versionGap` と同じ決まり
+fn version_gap(phone: &str) -> Option<String> {
+    let pc = Version::current();
+    let (phone, phone_is_old) = if phone.is_empty() {
+        (tr("1.3.0 以前", "1.3.0 or earlier").to_string(), true)
+    } else {
+        let v = Version::parse(phone).filter(|v| *v != pc)?;
+        (v.to_string(), v < pc)
+    };
+    Some(if phone_is_old {
+        tr!(
+            "バージョンが違います（PC：{pc}、スマホ：{phone}）。スマホの snacchi を更新してください",
+            "Versions don’t match (PC: {pc}, phone: {phone}). Update snacchi on your phone."
+        )
+    } else {
+        tr!(
+            "バージョンが違います（PC：{pc}、スマホ：{phone}）。PC の snacchi を更新してください",
+            "Versions don’t match (PC: {pc}, phone: {phone}). Update snacchi on your PC."
+        )
+    })
 }
 
 fn computer_name() -> String {

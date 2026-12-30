@@ -77,13 +77,35 @@ class Updater(
             }
             if (newer != null) {
                 val ask = later.read() != newer
-                main.post {
-                    if (!idle) return@post // 待っている間に、ボタンが押された
-                    found = newer
-                    state = UpdateState.Available(newer, ask)
-                }
+                main.post { offer(newer, ask) }
             }
         }
+    }
+
+    /** 設定の「更新を確認」。見つけたら、ダイアログは出さずに更新のボタンを出す。`answer` は、見つからなかったときと、確かめられなかったときの文を受け取る */
+    fun checkNow(answer: (String?) -> Unit) {
+        worker.execute {
+            var newer: Version? = null
+            val text = try {
+                if (!ENABLED) throw UpdateException(tr("開発用のビルドでは確認できません", "Development builds can’t check for updates"))
+                newer = Release.newer(text(Release.LATEST), CURRENT, Release.APK)
+                if (newer == null) tr("最新のバージョンです", "You’re up to date") else null
+            } catch (e: UpdateException) {
+                tr("確認できませんでした：${e.message}", "Couldn’t check for updates: ${e.message}")
+            } catch (e: IOException) {
+                tr("確認できませんでした：通信に失敗しました（${e.message}）", "Couldn’t check for updates: Network error (${e.message})")
+            }
+            main.post {
+                newer?.let { offer(it, ask = false) }
+                answer(text)
+            }
+        }
+    }
+
+    private fun offer(newer: Version, ask: Boolean) {
+        if (!idle) return // 待っている間に、ボタンが押された
+        found = newer
+        state = UpdateState.Available(newer, ask)
     }
 
     /** 「あとで」。この版は、もうダイアログで知らせない。更新のボタンは残る */

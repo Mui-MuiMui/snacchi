@@ -128,6 +128,7 @@ pub fn run() {
             commands::pick_settings_file,
             commands::get_os_lang,
             commands::get_update,
+            commands::check_update,
             commands::start_update,
             commands::postpone_update,
             commands::get_autostart,
