@@ -66,7 +66,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     var column = column
         private set
     val state = ColumnState().apply { url = column.url }
-    var web: WebView? = null
+    var web: SiteWebView? = null
         private set
     private var context: MutableContextWrapper? = null
 
@@ -177,6 +177,9 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     fun forward() { web?.goForward() }
+
+    /** いまの指の動きを、離すまでサイトに任せる。カラムの列の横スクロールにも取らせない */
+    fun leaveTouchToSite() { web?.leaveTouchToSite() }
 
     fun destroy() {
         val w = web ?: return
@@ -365,7 +368,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         LinkTarget.External -> byUser.also { if (it) openOutside(url) }
     }
 
-    private inner class SiteWebView(context: Context) : WebView(context) {
+    inner class SiteWebView(context: Context) : WebView(context) {
         private var touch = 0f to 0f
         private val swipe = SwipeTracker()
         private var velocity: VelocityTracker? = null
@@ -376,6 +379,11 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             @Suppress("DEPRECATION")
             val s = scale.takeIf { it > 0f } ?: 1f
             return touch.first / s to touch.second / s
+        }
+
+        fun leaveTouchToSite() {
+            swipe.leaveToSite()
+            parent?.requestDisallowInterceptTouchEvent(true)
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -399,7 +407,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
                     val (x, y) = touchedCss()
                     if (events.canSwipe()) evaluateJavascript(Adapter.swipeFreeScript(x, y)) { if (mine == gesture) swipe.free = it == "true" }
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> swipe.secondFinger()
+                MotionEvent.ACTION_POINTER_DOWN -> swipe.leaveToSite() // 拡大の操作
             }
             // 指に付いて画面が動くので、画面の上の位置で速さを測る
             velocity?.addMovement(MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) })

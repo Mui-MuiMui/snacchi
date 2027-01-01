@@ -1,5 +1,6 @@
 package app.snacchi
 
+import app.snacchi.site.DragAxis
 import app.snacchi.site.SwipeTracker
 import app.snacchi.site.SwipeTracker.Step
 import org.junit.Assert.assertEquals
@@ -30,7 +31,7 @@ class SwipeTest {
         val vertical = swipe()
         vertical.move(195f, 370f)
         assertEquals(Step.Site, vertical.move(100f, 300f)) // 縦に始めたら、あとで横に振れても引き取らない
-        val pinch = swipe().apply { secondFinger() }
+        val pinch = swipe().apply { leaveToSite() }
         assertEquals(Step.Site, pinch.move(100f, 400f))
         for (x in listOf(10f, 390f)) assertEquals(Step.Site, swipe(x).move(200f, 400f))
         assertNull(vertical.up(400f, -900f))
@@ -42,5 +43,15 @@ class SwipeTest {
         assertEquals(Step.Site, late.move(150f, 400f)) // 返事を待つ間はサイトに渡す
         late.free = true
         assertEquals(Step.Claim, late.move(140f, 400f))
+    }
+
+    @Test fun theFirstClearMoveDecidesTheAxis() {
+        assertEquals(DragAxis.Undecided, DragAxis.of(-8f, 8f))
+        assertEquals(DragAxis.Undecided, DragAxis.of(19f, 2f)) // 横はまだ短い
+        assertEquals(DragAxis.Vertical, DragAxis.of(-3f, -12f))
+        assertEquals(DragAxis.Vertical, DragAxis.of(-40f, -40f)) // 斜めは縦
+        assertEquals(DragAxis.Vertical, DragAxis.of(15f, -40f)) // 速い指は、1 回の動きが大きい
+        assertEquals(DragAxis.Sideways, DragAxis.of(-20f, 4f))
+        assertEquals(DragAxis.Sideways, DragAxis.of(60f, 25f))
     }
 }
