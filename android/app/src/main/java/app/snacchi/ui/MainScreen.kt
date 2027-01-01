@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,8 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +41,8 @@ import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
 import app.snacchi.plural
+import app.snacchi.site.ColumnHost
+import app.snacchi.site.DragAxis
 import app.snacchi.site.MediaKind
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
@@ -346,9 +353,12 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
     SideEffect { app.overflowing = scroll.maxValue in 1 until Int.MAX_VALUE }
     LaunchedEffect(app.nudge) { if (app.nudge.second != 0) scroll.animateScrollTo(((scroll.value / step).roundToInt() + app.nudge.second).coerceAtLeast(0).let { (it * step).toInt() }) }
     LaunchedEffect(app.reveal, width) { scroll.animateScrollTo((columns.indexOfFirst { it.id == app.currentId }.coerceAtLeast(0) * step).toInt()) }
+    val touch = LocalViewConfiguration.current
+    val firm = with(LocalDensity.current) { DragAxis.SIDEWAYS.dp.toPx() }.let { remember(touch, it) { FirmTouch(touch, it) } }
+    CompositionLocalProvider(LocalViewConfiguration provides firm) {
     Row(Modifier.fillMaxSize().horizontalScroll(scroll), Arrangement.spacedBy(GAP)) {
         columns.forEach { c ->
-            key(c.id) {
+            key(c.id) { CompositionLocalProvider(LocalViewConfiguration provides touch) {
                 val host = app.host(c)
                 Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
                     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -358,10 +368,28 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, tr("メニュー", "Menu")) }
                     }
                     NoticeBar(host)
-                    bodies(c)(true, Modifier.fillMaxSize())
+                    bodies(c)(true, Modifier.fillMaxSize().leaveVerticalDragsTo(host))
                 }
-            }
+            } }
         }
     }
+    }
+    }
+}
+
+/** 指がはっきり動くまで、スクロールを始めない */
+private class FirmTouch(base: ViewConfiguration, override val touchSlop: Float) : ViewConfiguration by base
+
+/** 縦に動き始めた指は、離すまでサイトに任せる。カラムの列より先に決めるため、`Initial` で見る */
+private fun Modifier.leaveVerticalDragsTo(host: ColumnHost) = pointerInput(host) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var axis = DragAxis.Undecided
+        while (axis == DragAxis.Undecided) {
+            val now = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id && it.pressed } ?: break
+            val moved = now.position - down.position
+            axis = DragAxis.of(moved.x.toDp().value, moved.y.toDp().value)
+        }
+        if (axis == DragAxis.Vertical) host.leaveTouchToSite()
     }
 }
