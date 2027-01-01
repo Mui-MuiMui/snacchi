@@ -1,6 +1,6 @@
 import type { MediaRef, PostRef, ResolveResult } from "../protocol";
 import { nameOf, textOf } from "../common/post-text";
-import { ACCOUNT, photoFromUrl, type PostId, type PostStore, type StoredMedia } from "./store";
+import { ACCOUNT, imageKeys, photoFromUrl, type PostId, type PostStore, type StoredMedia } from "./store";
 
 function parseStatusHref(href: string | null): PostId | null {
   if (!href) return null;
@@ -20,19 +20,37 @@ function parseStatusHref(href: string | null): PostId | null {
 const isOwn = (article: Element, e: Element): boolean => e.parentElement?.closest('article, [role="link"]') === article;
 
 // article の中の投稿の status リンク。引用の中のものは後に回し、日時のリンクを優先する（引用や返信先のリンクと区別するため）
-function postLinkOf(article: Element): PostId | null {
+function postLinkOf(store: PostStore, article: Element): PostId | null {
   const all = Array.from(article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]'));
-  const links = [...all.filter((l) => isOwn(article, l)), ...all.filter((l) => !isOwn(article, l))];
-  for (const a of links.filter((l) => l.querySelector("time"))) {
-    const link = parseStatusHref(a.getAttribute("href"));
-    if (link) return link;
-  }
-  for (const a of links) {
+  const own = all.filter((l) => isOwn(article, l));
+  const account = accountOf(article);
+  return (
+    firstLink(own) ??
+    // 広告には日時のリンクがない。投稿者が分かるのに、引用の中のリンクを使うと、別の投稿になる
+    (account ? store.find(account, shownText(article), shownImages(article)) : firstLink(all))
+  );
+}
+
+function firstLink(links: HTMLAnchorElement[]): PostId | null {
+  for (const a of [...links.filter((l) => l.querySelector("time")), ...links]) {
     const link = parseStatusHref(a.getAttribute("href"));
     if (link) return link;
   }
   return null;
 }
+
+const nameLinkOf = (article: Element): Element | null =>
+  ownOf(article, '[data-testid="User-Name"]')?.querySelector("a") ?? null;
+
+const accountOf = (article: Element): string | null => {
+  const account = nameLinkOf(article)?.getAttribute("href")?.replace(/^(?:https:\/\/x\.com)?\//, "");
+  return account && ACCOUNT.test(account) ? account : null;
+};
+
+const shownImages = (article: Element): string[] =>
+  Array.from(article.querySelectorAll("img, video"))
+    .filter((e) => e.closest('article, div[role="link"]') === article)
+    .flatMap((e) => imageKeys(e.getAttribute(e.tagName === "VIDEO" ? "poster" : "src") ?? ""));
 
 // 応答を取り込めていないときの代わりに、画面に出ている画像から作る
 // ownOnly: 引用された投稿（div の role="link" か、入れ子の article）の画像を除く。自分の画像は a の role="link" に入っている
@@ -59,9 +77,10 @@ function hitIndex(el: Element, article: Element, media: MediaRef[]): number | nu
   if (el.closest('video, [data-testid="videoPlayer"]')) {
     return media.find((m) => m.kind === "video")?.index ?? null;
   }
-  const photo = el.closest('[data-testid="tweetPhoto"]');
+  // 広告の画像は、カード（card.wrapper）に入っていることがある。並んだ画像のどれかは、押した画像で決める
+  const photo = el.closest('[data-testid="tweetPhoto"], [data-testid="card.wrapper"]');
   if (!photo || !article.contains(photo)) return null;
-  const src = photo.querySelector("img")?.getAttribute("src") ?? "";
+  const src = (el.tagName === "IMG" ? el : photo.querySelector("img"))?.getAttribute("src") ?? "";
   const id = photoFromUrl(src)?.mediaId;
   return media.find((m) => m.kind === "image" && m.mediaId === id)?.index ?? null;
 }
@@ -69,7 +88,7 @@ function hitIndex(el: Element, article: Element, media: MediaRef[]): number | nu
 function postOf(store: PostStore, el: Element | null): { el: Element; article: Element; link: PostId } | null {
   let article = el?.closest("article");
   for (let outer = article; outer; outer = outer.parentElement?.closest("article")) article = outer;
-  const link = article ? postLinkOf(article) : null;
+  const link = article ? postLinkOf(store, article) : null;
   // リポストの番号なら、元の投稿に直す
   return el && article && link ? { el, article, link: store.original(link.postId) ?? link } : null;
 }
@@ -84,7 +103,7 @@ const shownText = (article: Element): string | null =>
 // 名前、@ID、日時のリンクが、この順に並ぶ
 export function nameAt(doc: Document, store: PostStore, x: number, y: number): string | null {
   const at = postOf(store, doc.elementFromPoint(x, y));
-  const name = nameOf(textOf(at && ownOf(at.article, '[data-testid="User-Name"]')?.querySelector("a")));
+  const name = nameOf(textOf(at && nameLinkOf(at.article)));
   return name === `@${at?.link.account}` ? null : name;
 }
 

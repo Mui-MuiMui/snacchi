@@ -82,18 +82,45 @@ function textOf(rec: Record<string, unknown>, legacy: Record<string, unknown>): 
   return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&").trim() || null;
 }
 
+function authorOf(post: Record<string, unknown>): string | null {
+  const users = isRecord(post.core) && isRecord(post.core.user_results) ? post.core.user_results.result : null;
+  if (!isRecord(users)) return null;
+  for (const u of [users.core, users.legacy]) {
+    if (isRecord(u) && typeof u.screen_name === "string" && ACCOUNT.test(u.screen_name)) return u.screen_name;
+  }
+  return null;
+}
+
 // リポストなら、元の投稿の番号と投稿者
 function originalOf(legacy: Record<string, unknown>): PostId | null {
   const found = isRecord(legacy.retweeted_status_result) ? legacy.retweeted_status_result.result : null;
   const post = isRecord(found) && isRecord(found.tweet) ? found.tweet : found; // 表示に制限のある投稿は、もう 1 段深い
   if (!isRecord(post) || typeof post.rest_id !== "string" || !/^\d+$/.test(post.rest_id)) return null;
-  const users = isRecord(post.core) && isRecord(post.core.user_results) ? post.core.user_results.result : null;
-  if (!isRecord(users)) return null;
-  for (const u of [users.core, users.legacy]) {
-    if (isRecord(u) && typeof u.screen_name === "string" && ACCOUNT.test(u.screen_name)) return { postId: post.rest_id, account: u.screen_name };
-  }
-  return null;
+  const account = authorOf(post);
+  return account ? { postId: post.rest_id, account } : null;
 }
+
+// 広告の画像や動画は、投稿のメディアではなく、カードの中の JSON に入っていることがある
+function cardMedia(card: unknown): unknown[] {
+  const values = isRecord(card) && isRecord(card.legacy) ? records(card.legacy.binding_values) : [];
+  const unified = values.find((v) => v.key === "unified_card")?.value;
+  if (!isRecord(unified) || typeof unified.string_value !== "string") return [];
+  try {
+    const data: unknown = JSON.parse(unified.string_value);
+    return isRecord(data) && isRecord(data.media_entities) ? Object.values(data.media_entities) : [];
+  } catch {
+    return [];
+  }
+}
+
+// 画像の URL から、大きさや拡張子によらない部分を取り出す。アイコンは投稿の見分けに使えない
+export function imageKeys(text: string): string[] {
+  return Array.from(text.matchAll(/pbs\.twimg\.com\/([\w/-]+)/g), (m) => m[1] as string).filter((k) => !k.startsWith("profile_images/"));
+}
+
+const squash = (text: string): string => text.replace(/\s+/g, "");
+
+interface Look { account: string; images: Set<string> }
 
 function put<T>(map: Map<string, T>, key: string, value: T): void {
   map.delete(key); // 入れ直して新しい順に保つ
@@ -105,6 +132,7 @@ export class PostStore {
   private posts = new Map<string, StoredMedia[]>();
   private texts = new Map<string, string>();
   private originals = new Map<string, PostId>();
+  private looks = new Map<string, Look>();
 
   original(repostId: string): PostId | undefined {
     return this.originals.get(repostId);
@@ -112,6 +140,17 @@ export class PostStore {
 
   text(postId: string): string | undefined {
     return this.texts.get(postId);
+  }
+
+  // 画面に投稿の番号が書かれていないとき（広告）に、投稿者・本文・画像から投稿を探す。決めきれなければ null
+  find(account: string, shownText: string | null, shownImages: string[]): PostId | null {
+    const shown = shownText && squash(shownText);
+    const same = Array.from(this.looks)
+      .filter(([id, look]) => look.account.toLowerCase() === account.toLowerCase() && (!shown || squash(this.texts.get(id) ?? "").startsWith(shown)))
+      .reverse(); // 新しく届いた順
+    const byImage = same.find(([, look]) => shownImages.some((i) => look.images.has(i)));
+    const found = byImage ?? (shown && same.length === 1 ? same[0] : undefined);
+    return found ? { postId: found[0], account: found[1].account } : null;
   }
 
   get(postId: string): StoredMedia[] | undefined {
@@ -141,7 +180,12 @@ export class PostStore {
     }
     const rec = node as Record<string, unknown>;
     if (typeof rec.rest_id === "string" && /^\d+$/.test(rec.rest_id) && isRecord(rec.legacy)) {
-      this.remember(rec.rest_id, rec.legacy);
+      this.remember(rec.rest_id, rec.legacy, rec.card);
+      const account = authorOf(rec);
+      if (account && !rec.legacy.retweeted_status_result) {
+        const images = imageKeys(JSON.stringify([rec.legacy.extended_entities, rec.legacy.entities, rec.card]).replaceAll("\\", ""));
+        put(this.looks, rec.rest_id, { account, images: new Set(images) });
+      }
       const original = originalOf(rec.legacy);
       if (original) put(this.originals, rec.rest_id, original);
       // リポスト自身の本文は「RT @…」で始まり、途中で切れている
@@ -151,11 +195,11 @@ export class PostStore {
     for (const k in rec) this.walk(rec[k], depth + 1);
   }
 
-  private remember(postId: string, legacy: Record<string, unknown>): void {
+  private remember(postId: string, legacy: Record<string, unknown>, card: unknown): void {
     const entities = isRecord(legacy.extended_entities) ? legacy.extended_entities : legacy.entities;
     const list = isRecord(entities) && Array.isArray(entities.media) ? entities.media : [];
     const media: StoredMedia[] = [];
-    for (const m of list) {
+    for (const m of [...list, ...cardMedia(card)]) {
       const s = mediaOf(m);
       if (s) media.push(s);
     }

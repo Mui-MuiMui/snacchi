@@ -193,6 +193,71 @@ describe("resolveAt", () => {
   });
 });
 
+// 広告には、日時のリンクも投稿の番号もない。作りは推定で、合成データを使う
+describe("広告の投稿", () => {
+  const ad = (id: string, text: string, rest: { media?: unknown[]; card?: unknown } = {}) => ({
+    rest_id: id,
+    core: { user_results: { result: { core: { screen_name: "Sample_Ad" } } } },
+    legacy: { full_text: text, extended_entities: { media: rest.media ?? [] } },
+    card: rest.card,
+  });
+  const unified = (media: Record<string, unknown>) => ({
+    legacy: { name: "unified_card", binding_values: [{ key: "unified_card", value: { string_value: JSON.stringify({ media_entities: media }).replaceAll("/", "\\/") } }] },
+  });
+  const show = (text: string, inner = "") => {
+    document.body.innerHTML =
+      `<article><div data-testid="User-Name"><a href="/Sample_Ad">広告の人</a></div>` +
+      `<div data-testid="tweetText"><p id="t">${text}</p></div>${inner}<span>広告</span></article>`;
+    at(document.getElementById("t"));
+  };
+  const storeOf = (...tweets: unknown[]): PostStore => {
+    const s = new PostStore();
+    s.ingest(wrap(...tweets));
+    return s;
+  };
+  const url = (id: string) => ({ ok: true, post: { account: "Sample_Ad", url: `https://x.com/Sample_Ad/status/${id}` } });
+
+  it("本文から投稿を見つけ、URL・本文・名前・画像を返す", () => {
+    const s = storeOf(ad("80", "買って ね", { media: [photo("AAA")] }), ad("81", "別の広告"));
+    show("買って\nね", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: null });
+    expect(textAt(document, s, 1, 1)).toBe("買って ね");
+    expect(nameAt(document, s, 1, 1)).toBe("広告の人");
+    at(document.querySelector("img"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 0 });
+  });
+
+  it("同じ本文の広告は、画像で見分ける。見分けられなければ no_post", () => {
+    const s = storeOf(ad("80", "同じ", { media: [photo("AAA")] }), ad("81", "同じ", { media: [photo("BBB")] }));
+    show("同じ", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject(url("80"));
+    show("同じ");
+    expect(resolveAt(document, s, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("本文のない広告は、画像が同じときだけ見つける", () => {
+    const s = storeOf(ad("80", "", { media: [photo("AAA")] }));
+    show("", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject(url("80"));
+    show("", photoHtml("ZZZ"));
+    expect(resolveAt(document, s, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("カードに入った画像と動画も保存できる", () => {
+    const s = storeOf(ad("80", "カード", { card: unified({ a: photo("CCC"), b: video("13_8", [mp4(1, "v")]) }) }));
+    show("カード", `<div data-testid="card.wrapper"><img src="https://pbs.twimg.com/media/CCC?format=jpg&name=small"></div>`);
+    at(document.querySelector("img"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 0 });
+    const r = resolveAt(document, s, 1, 1);
+    if (r.ok) expect(r.post.media.map((m) => m.kind)).toEqual(["image", "video"]);
+  });
+
+  it("見つからないとき、引用された投稿と取り違えない", () => {
+    show("知らない広告", '<div role="link"><a href="/other/status/9"><time>1h</time></a></div>');
+    expect(resolveAt(document, new PostStore(), 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+});
+
 describe("textAt", () => {
   const press = (store: PostStore, inner: string): string | null => {
     document.body.innerHTML = article("u", "1", `<p id="t">x</p>${inner}`);
