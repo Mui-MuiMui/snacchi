@@ -193,6 +193,95 @@ describe("resolveAt", () => {
   });
 });
 
+// 広告には、日時のリンクも投稿の番号もない。画像はカードの中にあり、リンクは広告主のサイトへ行く
+describe("広告の投稿", () => {
+  const ad = (id: string, text: string, rest: { media?: unknown[]; card?: unknown } = {}) => ({
+    rest_id: id,
+    core: { user_results: { result: { core: { screen_name: "Sample_Ad" } } } },
+    legacy: { full_text: text, extended_entities: { media: rest.media ?? [] } },
+    card: rest.card,
+  });
+  const unified = (media: Record<string, unknown>) => ({
+    legacy: { name: "unified_card", binding_values: [{ key: "unified_card", value: { string_value: JSON.stringify({ media_entities: media }).replaceAll("/", "\\/") } }] },
+  });
+  const show = (text: string, inner = "") => {
+    document.body.innerHTML =
+      `<article><a href="/Sample_Ad" role="link"><img src="https://pbs.twimg.com/profile_images/1/a.jpg"></a>` +
+      `<div data-testid="User-Name"><a href="/Sample_Ad" role="link">広告の人</a><a href="/Sample_Ad" role="link">@Sample_Ad</a></div>` +
+      `<div data-testid="tweetText"><p id="t">${text}</p></div>${inner}<span>広告</span></article>`;
+    at(document.getElementById("t"));
+  };
+  // 画像の上には、背景画像の div（id を付けたもの）が重なっている
+  const cardHtml = (...ids: string[]) =>
+    `<div data-testid="card.wrapper">${ids.map((i) => `<a role="link" href="https://ad.example/"><div><div id="${i}"></div><img src="https://pbs.twimg.com/media/${i}?format=jpg&name=small"></div></a>`).join("")}</div>`;
+  const storeOf = (...tweets: unknown[]): PostStore => {
+    const s = new PostStore();
+    s.ingest(wrap(...tweets));
+    return s;
+  };
+  const url = (id: string) => ({ ok: true, post: { account: "Sample_Ad", url: `https://x.com/Sample_Ad/status/${id}` } });
+
+  it("本文から投稿を見つけ、URL・本文・名前・画像を返す", () => {
+    const s = storeOf(ad("80", "買って ね", { media: [photo("AAA")] }), ad("81", "別の広告"));
+    show("買って\nね", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: null });
+    expect(textAt(document, s, 1, 1)).toBe("買って ね");
+    expect(nameAt(document, s, 1, 1)).toBe("広告の人");
+    at(document.querySelector('[data-testid="tweetPhoto"] img'));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 0 });
+  });
+
+  it("同じ本文の広告は、画像で見分ける。見分けられなければ no_post", () => {
+    const s = storeOf(ad("80", "同じ", { media: [photo("AAA")] }), ad("81", "同じ", { media: [photo("BBB")] }));
+    show("同じ", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject(url("80"));
+    show("同じ");
+    expect(resolveAt(document, s, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("本文のない広告は、画像が同じときだけ見つける", () => {
+    const s = storeOf(ad("80", "", { media: [photo("AAA")] }));
+    show("", photoHtml("AAA"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject(url("80"));
+    show("", photoHtml("ZZZ"));
+    expect(resolveAt(document, s, 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+
+  it("カードに入った画像と動画も保存できる", () => {
+    const s = storeOf(ad("80", "カード", { card: unified({ a: photo("CCC"), b: video("13_8", [mp4(1, "v")]) }) }));
+    show("カード", cardHtml("CCC"));
+    at(document.getElementById("CCC"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 0 });
+    const r = resolveAt(document, s, 1, 1);
+    if (r.ok) expect(r.post.media.map((m) => m.kind)).toEqual(["image", "video"]);
+  });
+
+  it("カードの JSON を読めなくても、画面の画像から返す。並んだ画像は、押したものを選ぶ", () => {
+    const s = storeOf(ad("80", "カード", { card: { legacy: { binding_values: "?" } } }));
+    show("カード", cardHtml("CCC", "DDD"));
+    at(document.getElementById("DDD"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 1 });
+    expect(thumbAt(document, s, 1, 1)).toContain("/media/CCC");
+  });
+
+  it("カルーセル：絵文字入りの本文でも見つけ、画像がまだ入っていない枠では画像を選ばない", () => {
+    const s = storeOf(ad("80", "新色🎨が\n登場❤\uFE0F https://t.co/card", { card: unified({ a: photo("CCC"), b: photo("DDD"), c: photo("EEE") }) }));
+    show('<span>新色</span><img alt="🎨" src="https://abs.twimg.com/emoji/v2/svg/1f3a8.svg"><span>が\n登場</span><img alt="❤">',
+      cardHtml("CCC", "DDD").replace(/<\/div>$/, '<div id="empty"></div></div>'));
+    at(document.getElementById("DDD"));
+    expect(resolveAt(document, s, 1, 1)).toMatchObject({ ...url("80"), hit: 1 });
+    at(document.getElementById("empty"));
+    const r = resolveAt(document, s, 1, 1);
+    expect(r).toMatchObject({ ...url("80"), hit: null });
+    if (r.ok) expect(r.post.media).toHaveLength(3);
+  });
+
+  it("見つからないとき、引用された投稿と取り違えない", () => {
+    show("知らない広告", '<div role="link"><a href="/other/status/9"><time>1h</time></a></div>');
+    expect(resolveAt(document, new PostStore(), 1, 1)).toEqual({ ok: false, reason: "no_post" });
+  });
+});
+
 describe("textAt", () => {
   const press = (store: PostStore, inner: string): string | null => {
     document.body.innerHTML = article("u", "1", `<p id="t">x</p>${inner}`);
