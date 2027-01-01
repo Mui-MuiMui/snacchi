@@ -118,7 +118,8 @@ export function imageKeys(text: string): string[] {
   return Array.from(text.matchAll(/pbs\.twimg\.com\/([\w/-]+)/g), (m) => m[1] as string).filter((k) => !k.startsWith("profile_images/"));
 }
 
-const squash = (text: string): string => text.replace(/\s+/g, "");
+// 空白と、絵文字に付く見えない文字の違いは気にしない
+const squash = (text: string): string => text.replace(/[\s\u200B\uFE0E\uFE0F]/gu, "");
 
 interface Look { account: string; images: Set<string> }
 

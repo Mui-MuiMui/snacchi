@@ -52,11 +52,14 @@ const shownImages = (article: Element): string[] =>
     .filter((e) => e.closest('article, div[role="link"]') === article)
     .flatMap((e) => imageKeys(e.getAttribute(e.tagName === "VIDEO" ? "poster" : "src") ?? ""));
 
+// 広告の画像は、カード（card.wrapper）に入っている
+const PHOTO = '[data-testid="tweetPhoto"], [data-testid="card.wrapper"]';
+
 // 応答を取り込めていないときの代わりに、画面に出ている画像から作る
 // ownOnly: 引用された投稿（div の role="link" か、入れ子の article）の画像を除く。自分の画像は a の role="link" に入っている
 function imagesFromDom(article: Element, ownOnly: boolean): StoredMedia[] {
   const out: StoredMedia[] = [];
-  for (const img of Array.from(article.querySelectorAll<HTMLImageElement>('[data-testid="tweetPhoto"] img'))) {
+  for (const img of Array.from(article.querySelectorAll<HTMLImageElement>(`:is(${PHOTO}) img`))) {
     if (ownOnly && img.closest('article, div[role="link"]') !== article) continue;
     const p = photoFromUrl(img.getAttribute("src") ?? "");
     if (p && !out.some((o) => o.kind === "image" && o.mediaId === p.mediaId)) out.push(p);
@@ -77,10 +80,13 @@ function hitIndex(el: Element, article: Element, media: MediaRef[]): number | nu
   if (el.closest('video, [data-testid="videoPlayer"]')) {
     return media.find((m) => m.kind === "video")?.index ?? null;
   }
-  // 広告の画像は、カード（card.wrapper）に入っていることがある。並んだ画像のどれかは、押した画像で決める
-  const photo = el.closest('[data-testid="tweetPhoto"], [data-testid="card.wrapper"]');
+  const photo = el.closest(PHOTO);
   if (!photo || !article.contains(photo)) return null;
-  const src = (el.tagName === "IMG" ? el : photo.querySelector("img"))?.getAttribute("src") ?? "";
+  // カードには画像が並び、まだ画像が入っていない枠もある。押したところの画像が 1 枚に決まらなければ、選ばない
+  let near = el;
+  while (near !== photo && near.tagName !== "IMG" && !near.querySelector("img")) near = near.parentElement as Element;
+  const imgs = near.tagName === "IMG" ? [near] : near.querySelectorAll("img");
+  const src = (imgs.length === 1 && imgs[0]?.getAttribute("src")) || "";
   const id = photoFromUrl(src)?.mediaId;
   return media.find((m) => m.kind === "image" && m.mediaId === id)?.index ?? null;
 }
