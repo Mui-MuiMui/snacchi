@@ -154,6 +154,11 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
   const listHint = list?.url === null ? tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.") : undefined;
   const setStart = (page: string | null) => onApply({ type: "set_start_page", id: column.id, url: page });
   const ref = useRef<HTMLDivElement>(null);
+  // 端で一部だけ見えているカラムでも、メニューが切れないようにカラムの列を動かす
+  useEffect(() => {
+    // 値を返さない。新しい WebView2 では Promise が返り、後始末の関数と間違えられる
+    void ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest("[data-menu-button]")) onClose();
