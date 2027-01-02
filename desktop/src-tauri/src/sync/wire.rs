@@ -4,6 +4,8 @@
 //! 2. PC → スマホ：`here`（乱数と、鍵を持つ証明）。鍵が合わなければ、何も返さない
 //! 3. TCP では、2 つの乱数から作った、その回だけの鍵で暗号化した `frame` を送り合う
 //!
+//! PC で何かを変えたときは、開いているスマホに UDP で `news` を送る。スマホはそれを見て、1 から始める
+//!
 //! Android 版の `Wire.kt` と同じで、`adapters/fixtures/sync/wire.json` で突き合わせる。
 
 use std::io;
@@ -53,6 +55,13 @@ fn check(key: &Key, bytes: &[u8], label: &[u8], before: &[u8]) -> Option<[u8; RA
     let auth = hmac::Key::new(hmac::HMAC_SHA256, &mac(key, &[b"auth"]));
     hmac::verify(&auth, &[label, before, random].concat(), proof).ok()?;
     (bytes.len() == GREETING).then(|| random.try_into().expect("長さは上で決めた"))
+}
+
+/// PC で変わったことを知らせる。古いものを送り直されても分かるように、乱数のはじめの 8 バイトを時刻（UNIX 時間の秒）にする
+pub fn news(key: &Key, now: u64, random: [u8; RANDOM]) -> Greeting {
+    let mut stamp = random;
+    stamp[..8].copy_from_slice(&now.to_be_bytes());
+    greeting(key, &stamp, b"news", b"")
 }
 
 /// PC の側。`hello` が正しければ、返す `here` と、このあとの通信に使う鍵を作る
@@ -176,7 +185,7 @@ mod tests {
         let mut up = phone::open(&key, &phone, &here).unwrap();
         let written = json!({
             "key": hex(&key), "phone_random": hex(&phone), "pc_random": hex(&pc),
-            "hello": hex(&hello), "here": hex(&here),
+            "hello": hex(&hello), "here": hex(&here), "news": hex(&news(&key, 1_798_800_000, pc)),
             "up": [hex(&up.seal("一覧".as_bytes())), hex(&up.seal(b""))],
             "down": [hex(&down.seal("一覧".as_bytes())), hex(&down.seal(b""))],
         });

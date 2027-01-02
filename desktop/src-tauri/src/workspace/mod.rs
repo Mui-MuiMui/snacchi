@@ -12,7 +12,7 @@ mod transfer;
 pub use apply::{Change, WorkspaceError};
 pub use kept::{Kept, KeptItem};
 pub use model::*;
-pub use share::{read_shared, SharedProfile};
+pub use share::{read_shared, ProfileChoice, SharedProfile, SyncChoices, SyncFeature};
 pub use site::LoginEntrance;
 pub use store::{load, save, workspace_path, write_atomically, LoadError, SaveError};
 pub use transfer::SettingsFile;

@@ -3,6 +3,7 @@
 //! 同期のコマンドは Tauri がメインスレッドで動かす。`site_host` はメインスレッド専用なので、
 //! WebView に触るコマンドは `async` にしない。
 
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Component, Path, Prefix};
 use std::time::Duration;
@@ -26,13 +27,11 @@ use crate::post_link;
 use crate::read_later::{LaterList, ReadLater, TagEdit, TagError};
 use crate::site_host;
 use crate::state::AppState;
-use crate::sync::{self, Sync};
+use crate::sync::{self, Sync, Theirs};
 use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
-use crate::workspace::{
-    self, Change, ColumnId, SettingsFile, SharedProfile, SiteId, Workspace, WorkspaceCommand,
-};
+use crate::workspace::{self, Change, ColumnId, SettingsFile, SiteId, Workspace, WorkspaceCommand};
 
 /// ページの答えを待つ時間。重いページは、すぐには答えない
 const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -67,11 +66,31 @@ pub fn apply(app: AppHandle, state: State<AppState>, cmd: WorkspaceCommand) -> R
 /// 命令を適用して、WebView と枠の UI に知らせる。UI からの命令と、サイトの上の操作（拡大率）の両方が通る
 pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> Result<(), String> {
     let importing = matches!(cmd, WorkspaceCommand::Import { .. });
+    let shared = matches!(
+        cmd,
+        WorkspaceCommand::AddWebColumn { .. }
+            | WorkspaceCommand::SetColumnIcon { .. }
+            | WorkspaceCommand::CreateProfile { .. }
+            | WorkspaceCommand::RenameProfile { .. }
+            | WorkspaceCommand::DeleteProfile { .. }
+            | WorkspaceCommand::SetSyncFeature { .. }
+            | WorkspaceCommand::SetProfileSync { .. }
+            | WorkspaceCommand::Import { .. }
+    );
     let sent = match &cmd {
         WorkspaceCommand::MoveColumnToSet { set, .. } => Some((set.clone(), true)),
         WorkspaceCommand::CopyColumnToSet { set, .. } => Some((set.clone(), false)),
         _ => None,
     };
+    // 同期していない間の削除は、あとでつないだスマホに伝えない
+    if let WorkspaceCommand::DeleteProfile { id } = &cmd {
+        let profiles = state.snapshot().profiles;
+        let gone = profiles.into_iter().find(|p| &p.id == id);
+        if let Some(p) = gone.filter(|_| app.state::<Sync>().devices().is_empty()) {
+            let (site, name, on) = (p.site, p.name, false);
+            let _ = state.apply(WorkspaceCommand::SetProfileSync { site, name, on });
+        }
+    }
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);
@@ -83,6 +102,10 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
             }
             if !changes.is_empty() {
                 let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
+            }
+            choices_changed(app, &workspace, &changes);
+            if shared && !changes.is_empty() {
+                sync::tell_phones(app);
             }
             if let Some((set, moved)) = sent.filter(|_| !changes.is_empty()) {
                 if let Some(set) = workspace.sets.iter().find(|s| s.id == set) {
@@ -110,17 +133,39 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
     }
 }
 
-/// 同期した端末の、あとから変えたアイコンに合わせて、この PC のプロファイルを返す。メインスレッドで呼ぶ
-pub(crate) fn share_profiles(app: &AppHandle, theirs: &[SharedProfile]) -> Vec<SharedProfile> {
-    let (workspace, changes, save_error) = app.state::<AppState>().take_icons(theirs);
+/// 同期した端末で、あとから変えたものに合わせて、この PC のものを返す。`None` は、送ってこない 1.3.1 までのスマホ。メインスレッドで呼ぶ
+pub(crate) fn take_shared(app: &AppHandle, theirs: Option<Theirs>) -> Theirs {
+    let state = app.state::<AppState>();
+    let Some((choices, profiles)) = theirs else {
+        let workspace = state.snapshot();
+        return (workspace.sync.clone(), workspace.shared_profiles());
+    };
+    let (workspace, changes, save_error) = state.take_shared(&choices, &profiles);
     site_host::apply_changes(&changes);
+    choices_changed(app, &workspace, &changes);
     if !changes.is_empty() {
         let _ = app.emit(event::WORKSPACE_CHANGED, &workspace);
     }
     if let Some(e) = save_error {
         notify(app, e.to_string());
     }
-    workspace.shared_profiles()
+    (workspace.sync.clone(), workspace.shared_profiles())
+}
+
+/// 「あとで見る」の同期をオフにしたら、スマホに伝えるための削除の記録を捨てる
+fn choices_changed(app: &AppHandle, workspace: &Workspace, changes: &[Change]) {
+    if changes.contains(&Change::SyncUpdated) && !workspace.sync.later.on {
+        let _ = app.state::<ReadLater>().forget_deleted();
+    }
+}
+
+/// 「あとで見る」の削除を伝えるスマホ
+fn later_devices(app: &AppHandle) -> BTreeSet<String> {
+    if app.state::<AppState>().snapshot().sync.later.on {
+        app.state::<Sync>().devices()
+    } else {
+        BTreeSet::new()
+    }
 }
 
 /// 各カラム本体の位置と大きさ。ResizeObserver とスクロールのたびに送られる
@@ -314,9 +359,10 @@ pub fn open_read_later(app: AppHandle, url: String) -> CopiedUrl {
 }
 
 #[tauri::command]
-pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, sync: State<Sync>, url: String) {
-    match list.remove(&url, sync.devices()) {
+pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, url: String) {
+    match list.remove(&url, later_devices(&app)) {
         Ok(view) => {
+            sync::tell_phones(&app);
             let _ = app.emit(event::READ_LATER, view);
         }
         Err(e) => notify(
@@ -328,9 +374,10 @@ pub fn remove_read_later(app: AppHandle, list: State<ReadLater>, sync: State<Syn
 
 /// 「あとで見る」のタグを変える。変わったら `read_later` が届く
 #[tauri::command]
-pub fn edit_later_tags(app: AppHandle, list: State<ReadLater>, sync: State<Sync>, edit: TagEdit) {
-    let message = match list.edit_tags(&edit, sync.devices()) {
+pub fn edit_later_tags(app: AppHandle, list: State<ReadLater>, edit: TagEdit) {
+    let message = match list.edit_tags(&edit, later_devices(&app)) {
         Ok(view) => {
+            sync::tell_phones(&app);
             let _ = app.emit(event::READ_LATER, view);
             return;
         }

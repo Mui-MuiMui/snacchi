@@ -3,6 +3,7 @@ import "./mock.css";
 import fixture from "../../../adapters/fixtures/ipc/workspace.json";
 import type { Column } from "../bindings/Column";
 import type { ColumnStatus } from "../bindings/ColumnStatus";
+import type { SyncChoices } from "../bindings/SyncChoices";
 import type { SyncState } from "../bindings/SyncState";
 import type { UpdateState } from "../bindings/UpdateState";
 import type { Workspace } from "../bindings/Workspace";
@@ -41,7 +42,14 @@ function sampleWorkspace(params: URLSearchParams): Workspace {
   const settings = { ...base.settings, language: english ? ("en" as const) : base.settings.language, theme: theme === "dark" || theme === "light" ? theme : base.settings.theme };
   const sets = many ? [{ id: "s1", name: "絵を見る用" }, { id: "s2", name: "交流用" }] : base.sets;
   const named = <T extends { name: string }>(list: T[]): T[] => (english ? list.map((x) => ({ ...x, name: ENGLISH_NAMES[x.name] ?? x.name })) : list);
-  return { columns, sets: named(sets), current_set: "s1", profiles: named(profiles), profile_seq: 5, settings };
+  return { columns, sets: named(sets), current_set: "s1", profiles: named(profiles), profile_seq: 5, settings, sync: sampleChoices(params) };
+}
+
+/** `?sync=on&phone` で、プロファイルも同期しているところを見せる */
+function sampleChoices(params: URLSearchParams): SyncChoices {
+  const on = params.has("phone");
+  const items = ["X 本アカ", "X main", "X メイン"].map((name) => ({ site: "x" as const, name, state: "on" as const, at: 1 }));
+  return { later: { on: true, at: 0 }, profiles: { on, at: 0 }, items: on ? items : [] };
 }
 
 /** 使い方のサイトに載せる画面（`site/scripts/shots-windows.mjs`）。知らせを出さず、URL は本物のサイトの最初のページにする */
@@ -63,7 +71,7 @@ function guideWorkspace(base: Workspace, params: URLSearchParams): Workspace {
   ];
   const sets = many ? [{ id: "s1", name: ja ? "ふだん用" : "Everyday" }, { id: "s2", name: ja ? "絵を見る用" : "Art" }] : [{ id: "s1", name: ja ? "セット 1" : "Set 1" }];
   const settings = { ...base.settings, save_root: "C:\\Users\\you\\Pictures\\snacchi", language: ja ? ("ja" as const) : ("en" as const), theme: "light" as const };
-  return { columns: columns.filter((c) => many || c.set === "s1"), sets, current_set: "s1", profiles: profiles.filter((p) => many || p.id !== "p4"), profile_seq: 4, settings };
+  return { columns: columns.filter((c) => many || c.set === "s1"), sets, current_set: "s1", profiles: profiles.filter((p) => many || p.id !== "p4"), profile_seq: 4, settings, sync: sampleChoices(params) };
 }
 
 /** `&list` で、X のホーム上部のタブでリストを見ているところにする */
@@ -150,12 +158,9 @@ export function createMockBackend(): Backend {
       }
       case "switch_set": return { ...ws, current_set: cmd.id };
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
-      case "add_shared_profile": {
-        const { site, name, icon } = cmd.profile;
-        const profile = { id: `p${++seq}`, name, site };
-        return { ...ws, profiles: [...ws.profiles, profile], columns: [...ws.columns, { id: `c${++seq}`, site, profile: profile.id, url: "", icon, width_px: 380, zoom_percent: 100, auto_refresh_secs: null, notify: false, set: cmd.set }] };
-      }
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
+      case "set_sync_feature": return { ...ws, sync: { ...ws.sync, [cmd.feature]: { on: cmd.on, at: 0 } } };
+      case "set_profile_sync": return { ...ws, sync: { ...ws.sync, items: [...ws.sync.items.filter((i) => i.site !== cmd.site || i.name !== cmd.name), { site: cmd.site, name: cmd.name, state: cmd.on ? "on" : "off", at: 0 }] } };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
       case "update_settings": return { ...ws, settings: cmd.settings };
       // 入れ替えの本物は `apply.rs`
@@ -168,9 +173,9 @@ export function createMockBackend(): Backend {
   // `?sync=on`、`?sync=on&gap`、`?sync=error`
   const syncParam = params.get("sync");
   let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null, profiles: [] };
-  if (syncParam === "on" && params.get("scenario") !== "guide") sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000, version_gap: params.has("gap") ? tr("バージョンが違います（PC：1.4.0、スマホ：1.3.0 以前）。スマホの snacchi を更新してください", "Versions don’t match (PC: 1.4.0, phone: 1.3.0 or earlier). Update snacchi on your phone.") : null }];
+  if (syncParam === "on" && (params.get("scenario") !== "guide" || params.has("phone"))) sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000, version_gap: params.has("gap") ? tr("バージョンが違います（PC：1.4.0、スマホ：1.3.0 以前）。スマホの snacchi を更新してください", "Versions don’t match (PC: 1.4.0, phone: 1.3.0 or earlier). Update snacchi on your phone.") : null }];
   // `&phone` で、この PC にないプロファイルがスマホにあるところを見せる
-  if (syncParam === "on" && params.has("phone")) sync.profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
+  if (syncParam === "on" && params.has("phone")) sync.profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: params.get("lang") === "en" ? "Misskey hobby" : "Misskey 趣味" }];
   if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
   const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
 

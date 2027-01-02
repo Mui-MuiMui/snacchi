@@ -85,11 +85,11 @@
       "name": "同じ名前が 2 つ、知らないサイト、URL を指定したカラム、使えないアイコン、壊れたもの",
       "profiles": [{"site": "x", "name": "本アカ"}, {"site": "web", "name": "example.com"}],
       "columns": [{"profile": "p1", "icon": "a"}, {"profile": "p2", "icon": "a"}],
-      "sent": [{"site": "x", "name": "本アカ", "icon": "a"}],
-      "theirs": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 5}, {"site": "x", "name": "本アカ ", "icon": "c", "icon_at": 6}, {"site": "future_a", "name": "a"}, {"site": "web", "name": "example.com", "icon": "b", "icon_at": 9}, {"site": "pommu", "name": "絵", "icon": "https://example.com/a.webp", "icon_at": 3}, {"site": "pommu", "name": " "}, {"name": "x"}, 1],
-      "read": [{"site": "pommu", "name": "絵"}],
-      "after_on_pc": ["a", "a"],
-      "after_on_phone": ["a", "a"]
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a"}, {"site": "web", "name": "example.com", "url": "https://example.com/", "icon": "a"}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 5}, {"site": "x", "name": "本アカ ", "icon": "c", "icon_at": 6}, {"site": "future_a", "name": "a"}, {"site": "web", "name": "example.com", "url": "javascript:alert(1)", "icon": "b", "icon_at": 9}, {"site": "pommu", "name": "絵", "url": "https://example.com/", "icon": "https://example.com/a.webp", "icon_at": 3}, {"site": "pommu", "name": " "}, {"name": "x"}, 1],
+      "read": [{"site": "web", "name": "example.com", "icon": "b", "icon_at": 9}, {"site": "pommu", "name": "絵"}],
+      "after_on_pc": ["a", "b"],
+      "after_on_phone": ["a", "b"]
     }
   ]
 }

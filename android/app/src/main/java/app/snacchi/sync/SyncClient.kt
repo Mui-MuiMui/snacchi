@@ -4,6 +4,7 @@ import app.snacchi.tr
 import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
 import app.snacchi.workspace.SharedProfile
+import app.snacchi.workspace.SyncChoices
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
@@ -75,7 +76,7 @@ class Lan(private val mine: Inet4Address, private val prefix: Int, val udp: () -
 }
 
 @Serializable
-class Request(val now: Long, val name: String, val version: String, val posts: List<JsonElement>, val deleted: List<Gone>, val profiles: List<SharedProfile>)
+class Request(val now: Long, val name: String, val version: String, val posts: List<JsonElement>, val deleted: List<Gone>, val profiles: List<SharedProfile>, val sync: SyncChoices, val listen: Int?)
 
 @Serializable
 sealed interface Reply {
@@ -88,6 +89,7 @@ sealed interface Reply {
         val want: List<String>,
         /** 1.3.1 までの PC は送らない */
         val profiles: List<JsonElement>? = null,
+        val sync: SyncChoices? = null,
     ) : Reply
 
     /** 時計が合っていないので、PC は何もしなかった */

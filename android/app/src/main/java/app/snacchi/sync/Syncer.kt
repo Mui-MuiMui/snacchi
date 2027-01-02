@@ -18,6 +18,7 @@ import app.snacchi.tr
 import app.snacchi.update.Version
 import app.snacchi.workspace.ReadLater
 import app.snacchi.workspace.SharedProfile
+import app.snacchi.workspace.SyncChoices
 import app.snacchi.workspace.writeAtomically
 import java.io.File
 import java.io.IOException
@@ -26,14 +27,16 @@ import java.net.Inet4Address
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /** 一覧とプロファイルの持ち主（`AppState`）に頼むこと。どれもメインスレッドで呼ぶ */
 interface Synced {
     val readLater: ReadLater
     val sharedProfiles: List<SharedProfile>
+    val syncChoices: SyncChoices
 
-    /** PC で、あとから変えたアイコンに合わせる */
-    fun takeIcons(theirs: List<SharedProfile>)
+    /** PC で、あとから変えたものに合わせる。変わったものがあれば true */
+    fun takeShared(choices: SyncChoices, theirs: List<SharedProfile>): Boolean
 
     /** 合わせた一覧に変えて保存する。`saved` は、書けたかどうかを、別のスレッドで受け取る */
     fun replaceLater(next: ReadLater, saved: (Boolean) -> Unit)
@@ -46,8 +49,9 @@ interface Synced {
 }
 
 /**
- * 「あとで見る」（docs/architecture.md §4.11）と、プロファイルの名前とアイコン（§4.13）を、同じ Wi-Fi にいる PC とそろえる。メインスレッドで使う。
- * PC を探すのは、アプリか一覧を開いたとき、一覧かプロファイルを変えたとき、「今すぐ同期」を押したときだけ。タイマーや Wi-Fi の変化では動かさない
+ * 「あとで見る」（docs/architecture.md §4.11）と、プロファイル（§4.13）を、同じ Wi-Fi にいる PC とそろえる。メインスレッドで使う。
+ * PC を探すのは、アプリか一覧を開いたとき、一覧かプロファイルを変えたとき、PC から知らせが届いたとき、「今すぐ同期」を押したときだけ。
+ * タイマーや Wi-Fi の変化では動かさない
  */
 class Syncer(private val app: Application, private val list: Synced) {
     private val file = File(app.filesDir, "sync.json")
@@ -69,6 +73,14 @@ class Syncer(private val app: Application, private val list: Synced) {
 
     /** 同期している間に、一覧が変わった */
     private var changedMeanwhile = false
+
+    /** PC に合わせて、この端末のプロファイルなどが変わった。それを PC に伝えるために、もう 1 回だけ同期する */
+    private var tookFromPc = false
+    private var tellingBack = false
+
+    /** アプリを開いている間だけ、PC の知らせを待つ */
+    private var open = false
+    private var news: News? = null
 
     val connected: Boolean get() = pairing != null
 
@@ -92,7 +104,41 @@ class Syncer(private val app: Application, private val list: Synced) {
         }
     }
 
-    /** アプリか一覧を開いた */
+    /** アプリを開いた */
+    fun appOpened() {
+        open = true
+        auto()
+        listen()
+    }
+
+    fun appClosed() {
+        open = false
+        listen()
+    }
+
+    private fun listen() {
+        // はじめてつなぐときから待つ。次の同期まで、PC が知らせを送れなくならないように
+        val wanted = open && allowed && (connected || running)
+        if (!wanted) {
+            news?.close()
+            news = null
+        } else if (news == null) {
+            news = try {
+                News({ pairing?.keyBytes }, ::now) { main.post(::heard) }
+            } catch (e: IOException) {
+                Log.w("snacchi", "news", e)
+                null
+            }
+        }
+    }
+
+    /** PC で何かが変わった。PC がいると分かっているので、前に見つからなかったばかりでも探す */
+    private fun heard() {
+        val p = pairing ?: return
+        if (running) changedMeanwhile = true else if (open) start(p, asked = false, new = false)
+    }
+
+    /** 一覧を開いた */
     fun opened() = auto()
 
     /** 利用者が、一覧かプロファイルを変えた */
@@ -119,6 +165,7 @@ class Syncer(private val app: Application, private val list: Synced) {
     fun disconnect() {
         keep(null)
         problem = null
+        listen()
         list.replaceLater(list.readLater.forgetDeleted()) {}
     }
 
@@ -131,11 +178,16 @@ class Syncer(private val app: Application, private val list: Synced) {
         }
         running = true
         changedMeanwhile = false
+        tookFromPc = false
+        listen()
         val before = list.readLater.forgetOld(now())
-        val profiles = list.sharedProfiles
+        val choices = list.syncChoices
+        // 1.3.1 までの PC はオフにしたことが分からないので、送らない
+        val (posts, deleted) = if (choices.later.on) before.shared to before.deleted else emptyList<JsonElement>() to emptyList()
+        val request = Request(now(), Build.MODEL, BuildConfig.VERSION_NAME, posts, deleted, list.sharedProfiles, choices, news?.port)
         worker.execute {
             val result = try {
-                sync(SyncClient(lan, p), before, profiles)
+                sync(SyncClient(lan, p), request)
             } catch (e: Unreadable) {
                 Log.w("snacchi", "sync", e)
                 Result.Unreadable(e.pcVersion)
@@ -158,10 +210,10 @@ class Syncer(private val app: Application, private val list: Synced) {
         data object Failed : Result
     }
 
-    private fun sync(client: SyncClient, before: ReadLater, mine: List<SharedProfile>): Result {
+    private fun sync(client: SyncClient, request: Request): Result {
         val host = client.find() ?: return Result.NotFound
         client.connect(host).use { session ->
-            val answer = session.ask(Request(now(), Build.MODEL, BuildConfig.VERSION_NAME, before.shared, before.deleted, mine))
+            val answer = session.ask(request)
             val reply = when (val r = answer.reply) {
                 is Reply.ClockGap -> return Result.ClockGap(maxOf(1, abs(r.now - now()) / 60))
                 is Reply.Merged -> r
@@ -169,9 +221,13 @@ class Syncer(private val app: Application, private val list: Synced) {
             val profiles = SharedProfile.read(reply.profiles.orEmpty())
             // 通信している間に変わった分も合わせて、保存し終えるまで待つ
             val merged = onMain<ReadLater?> { done ->
-                list.takeIcons(profiles)
-                val next = list.readLater.merge(reply.posts, reply.deleted).delivered(before.deleted)
-                list.replaceLater(next) { saved -> done(next.takeIf { saved }) }
+                reply.sync?.let { tookFromPc = list.takeShared(it, profiles) }
+                if (list.syncChoices.later.on) {
+                    val next = list.readLater.merge(reply.posts, reply.deleted).delivered(request.deleted)
+                    list.replaceLater(next) { saved -> done(next.takeIf { saved }) }
+                } else {
+                    done(ReadLater())
+                }
             } ?: return Result.Failed
             val here = merged.posts.associateBy { it.url }
             val want = ReadLater(reply.posts).posts.filter { it.thumb != null && here[it.url]?.let { p -> p.thumb == null } == true }.map { it.url }
@@ -207,7 +263,10 @@ class Syncer(private val app: Application, private val list: Synced) {
         problem = why.takeIf { !new }
         val gap = (result as? Result.Unreadable)?.let { versionGap(it.pcVersion, CURRENT) }
         if (asked) { if (why == null) list.tellDone(tr("同期しました", "Synced")) else list.tell(if (gap == null) why else why + tr("。", ". ") + gap) }
-        if (result is Result.Done && changedMeanwhile) auto()
+        tellingBack = result is Result.Done && tookFromPc && !tellingBack
+        // 同期している間にアプリを閉じたら、次に開いたときに続ける
+        if (open && result is Result.Done && (changedMeanwhile || tellingBack)) auto()
+        listen()
     }
 
     private fun now() = System.currentTimeMillis() / 1000

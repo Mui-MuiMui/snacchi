@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Profile } from "../bindings/Profile";
-import type { SharedProfile } from "../bindings/SharedProfile";
 import type { SiteId } from "../bindings/SiteId";
 import { freeName } from "../columnView";
 import { getBackend } from "../ipc";
@@ -12,12 +11,10 @@ import { SiteMark } from "./SiteMark";
 const NEW = "__new__";
 
 /** `address` は、URL を指定したカラム（`web`）だけが持つ */
-export type AddColumnChoice = ({ site: Exclude<SiteId, "web"> } | { site: "web"; address: string }) & ({ profile: string } | { newProfileName: string } | { shared: SharedProfile });
+export type AddColumnChoice = ({ site: Exclude<SiteId, "web"> } | { site: "web"; address: string }) & ({ profile: string } | { newProfileName: string });
 
 type Props = {
   profiles: Profile[];
-  /** スマホにあって、この PC にないプロファイル */
-  phone: SharedProfile[];
   initialSite?: SiteId;
   onSubmit: (c: AddColumnChoice) => void;
   /** 入れた URL が対応サイトのものだった。そのサイトのカラムとして追加し直す */
@@ -28,26 +25,19 @@ type Props = {
 };
 
 /** 最初に選んでおくプロファイル。`web` は、別のサイトのログインに混ぜないように、新しいものにする */
-const firstProfile = (profiles: Profile[], phone: SharedProfile[], site: SiteId): string => {
-  if (site === "web") return NEW;
-  const shared = phone.find((p) => p.site === site);
-  return profiles.find((p) => p.site === site)?.id ?? (shared ? phoneKey(shared) : NEW);
-};
-const phoneKey = (p: SharedProfile): string => `phone:${p.name}`;
+const firstProfile = (profiles: Profile[], site: SiteId): string => (site === "web" ? undefined : profiles.find((p) => p.site === site)?.id) ?? NEW;
 
 /** サイトとプロファイルを 1 画面で選ぶ。開いている間はサイトのページを隠す */
-export function AddColumnDialog({ profiles, phone, initialSite = "x", onSubmit, onSupported, onReuse, onClose }: Props) {
+export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSupported, onReuse, onClose }: Props) {
   useOverlay(true);
   const titleId = useId();
   const [site, setSite] = useState<SiteId>(initialSite);
   const mine = profiles.filter((p) => p.site === site);
-  const shared = phone.filter((p) => p.site === site);
-  const [picked, setPicked] = useState<string>(firstProfile(profiles, phone, initialSite));
+  const [picked, setPicked] = useState<string>(firstProfile(profiles, initialSite));
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [badAddress, setBadAddress] = useState(false);
-  const chosenShared = shared.find((p) => phoneKey(p) === picked);
-  const choice = chosenShared || mine.some((p) => p.id === picked) ? picked : NEW;
+  const choice = mine.some((p) => p.id === picked) ? picked : NEW;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -57,7 +47,7 @@ export function AddColumnDialog({ profiles, phone, initialSite = "x", onSubmit, 
 
   const pickSite = (s: SiteId) => {
     setSite(s);
-    setPicked(firstProfile(profiles, phone, s));
+    setPicked(firstProfile(profiles, s));
   };
   const reading = useRef(false);
   const web = site === "web";
@@ -65,7 +55,6 @@ export function AddColumnDialog({ profiles, phone, initialSite = "x", onSubmit, 
   const submit = async () => {
     if (!canSubmit || reading.current) return;
     const profile = (fallback: string) => (choice === NEW ? { newProfileName: name.trim() || freeName(fallback, mine) } : { profile: choice });
-    if (chosenShared && site !== "web") return onSubmit({ site, shared: chosenShared });
     if (!web) return onSubmit({ site, ...profile("") });
     reading.current = true;
     const read = await (await getBackend()).parseWebAddress(address).finally(() => (reading.current = false));
@@ -106,13 +95,6 @@ export function AddColumnDialog({ profiles, phone, initialSite = "x", onSubmit, 
               <label key={p.id} className="radio-row">
                 <input type="radio" name="profile" checked={choice === p.id} onChange={() => setPicked(p.id)} />
                 <span>{p.name}</span>
-              </label>
-            ))}
-            {shared.map((p) => (
-              <label key={phoneKey(p)} className="radio-row">
-                <input type="radio" name="profile" checked={choice === phoneKey(p)} onChange={() => setPicked(phoneKey(p))} />
-                <span>{p.name}</span>
-                <span className="hint">{tr("スマホにあります", "On your phone")}</span>
               </label>
             ))}
             <label className="radio-row">

@@ -271,6 +271,8 @@ data class Workspace(
     val profiles: List<Profile> = emptyList(),
     @SerialName("profile_seq") val profileSeq: Int = 0,
     val settings: Settings = Settings(),
+    /** 何を PC と同期するか。書き出すファイルには入れない */
+    val sync: SyncChoices = SyncChoices(),
     /** 知らないサイトのカラムとプロファイル */
     @Transient val kept: Kept = Kept(),
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */

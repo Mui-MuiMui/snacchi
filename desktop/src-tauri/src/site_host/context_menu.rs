@@ -12,6 +12,7 @@ use crate::ipc::event;
 use crate::lang::tr;
 use crate::media::{request_save, request_thumb, SaveRequest};
 use crate::read_later::{ReadLater, Saved};
+use crate::sync;
 use crate::workspace::ColumnId;
 
 use super::menu::{css_point, items_for, MenuAction, MenuItem};
@@ -186,12 +187,14 @@ fn dispatch(id: &ColumnId, post: &PostRef, preview: &Preview, action: &MenuActio
             let message = match app.state::<ReadLater>().add(later) {
                 Ok(view) => {
                     let _ = app.emit(event::READ_LATER, view);
+                    sync::tell_phones(&app);
                     if let Some(thumb) = &preview.thumb {
                         request_thumb(&app, id, post, thumb.clone(), move |app, jpeg| {
                             // 置けなければ、画像なしで出す
                             if let Ok(Some(view)) = app.state::<ReadLater>().set_thumb(&url, &jpeg)
                             {
                                 let _ = app.emit(event::READ_LATER, view);
+                                sync::tell_phones(app);
                             }
                         });
                     }

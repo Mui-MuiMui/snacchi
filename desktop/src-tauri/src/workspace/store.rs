@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::icon::is_icon;
 use super::kept::{put_back, take_unknown_sites};
 use super::{
-    clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, Workspace,
+    clamp_column_width, clamp_zoom, ColumnSet, Kept, SetId, Settings, SyncChoices, Workspace,
     COLUMN_WIDTH_DEFAULT,
 };
 use crate::lang::tr;
@@ -129,6 +129,11 @@ pub(super) fn to_json(ws: &Workspace) -> serde_json::Result<serde_json::Value> {
             if let Some(c) = c.as_object_mut() {
                 c.remove("set");
             }
+        }
+    }
+    if ws.sync == SyncChoices::default() {
+        if let Some(all) = value.as_object_mut() {
+            all.remove("sync");
         }
     }
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない

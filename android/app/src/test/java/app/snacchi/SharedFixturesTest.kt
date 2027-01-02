@@ -181,7 +181,7 @@ class SharedFixturesTest {
 
     @Test fun settingsFileImports() {
         // Windows 版だけの項目は、Android の保存ファイルにはない
-        val sample = read("ipc/workspace.json").jsonObject.let { JsonObject(it + ("settings" to JsonObject(it["settings"]!!.jsonObject - "close_to_tray"))) }
+        val sample = read("ipc/workspace.json").jsonObject.let { JsonObject(it + ("settings" to JsonObject(it["settings"]!!.jsonObject - "close_to_tray")) - "sync") }
         for (c in read("settings-file/import-cases.json").jsonArray.map { it.jsonObject }) {
             val base = workspaceFrom(c["base"] ?: sample)
             val got = runCatching { base.apply(Command.Import(SettingsFile.parse(c["input"].toString()))) }

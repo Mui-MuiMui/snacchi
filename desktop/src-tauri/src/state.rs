@@ -8,7 +8,8 @@ use std::sync::Mutex;
 
 use crate::lang::{self, tr};
 use crate::workspace::{
-    self, Change, ColumnId, SaveError, SharedProfile, Workspace, WorkspaceCommand, WorkspaceError,
+    self, Change, ColumnId, SaveError, SharedProfile, SyncChoices, Workspace, WorkspaceCommand,
+    WorkspaceError,
 };
 
 pub struct AppState {
@@ -80,9 +81,11 @@ impl AppState {
         self.edit(|ws| ws.apply(cmd))
     }
 
-    /// 同期した端末で、あとから変えたアイコンに合わせる
-    pub fn take_icons(&self, theirs: &[SharedProfile]) -> Applied {
-        let edited = self.edit(|ws| Ok::<_, std::convert::Infallible>(ws.take_icons(theirs)));
+    /// 同期した端末で、あとから変えたものに合わせる
+    pub fn take_shared(&self, choices: &SyncChoices, theirs: &[SharedProfile]) -> Applied {
+        let now = crate::read_later::now();
+        let take = |ws: &mut Workspace| Ok(ws.take_shared(choices, theirs, now));
+        let edited = self.edit::<std::convert::Infallible>(take);
         edited.unwrap_or_else(|never| match never {})
     }
 

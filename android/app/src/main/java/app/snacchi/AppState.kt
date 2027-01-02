@@ -61,9 +61,12 @@ import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
-import app.snacchi.workspace.onlyOnPc
+import app.snacchi.workspace.SyncChoices
+import app.snacchi.workspace.SyncRow
 import app.snacchi.workspace.sharedProfiles
-import app.snacchi.workspace.takeIcons
+import app.snacchi.workspace.syncRows
+import app.snacchi.workspace.syncs
+import app.snacchi.workspace.takeShared
 import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
 import app.snacchi.workspace.withDefaultSetNamed
@@ -266,25 +269,46 @@ class AppState(private val app: Application) : HostEvents, Synced {
 
     override val sharedProfiles: List<SharedProfile> get() = workspace.sharedProfiles
 
-    override fun takeIcons(theirs: List<SharedProfile>) {
-        val next = workspace.takeIcons(theirs)
-        if (next != workspace) commit(next)
+    override val syncChoices: SyncChoices get() = workspace.sync
+
+    override fun takeShared(choices: SyncChoices, theirs: List<SharedProfile>): Boolean {
+        val before = workspace
+        val next = before.takeShared(choices, theirs, System.currentTimeMillis() / 1000)
+        if (next == before) return false
+        commit(next)
+        (before.profiles.map { it.id } - next.profiles.map { it.id }.toSet()).forEach(::clearProfile)
+        forgetUnsentDeletions()
+        return true
     }
 
-    /** PC にあって、この端末にないプロファイル。カラムを追加するときに選べる */
-    val pcProfiles: List<SharedProfile> get() = workspace.onlyOnPc(syncer.pairing?.profiles.orEmpty())
+    /** 「あとで見る」の削除を PC に伝えるか */
+    private val tellsLater: Boolean get() = syncer.connected && workspace.sync.later.on
+
+    /** 「あとで見る」の同期をオフにしたら、PC に伝えるための削除の記録を捨てる */
+    private fun forgetUnsentDeletions() {
+        if (!workspace.sync.later.on) readLater.forgetDeleted().let { if (it != readLater) keepLater(it) }
+    }
+
+    /** 同期するかを選べるプロファイル */
+    val syncRows: List<SyncRow> get() = workspace.syncRows(syncer.pairing?.profiles.orEmpty())
+
+    /** 削除すると、PC からも削除されるか */
+    fun deletesOnPc(profile: app.snacchi.workspace.Profile): Boolean = syncer.connected && workspace.syncs(profile)
 
     fun dispatch(cmd: Command): Boolean {
+        // 同期していない間の削除は、あとでつないだ PC に伝えない
+        val gone = (cmd as? Command.DeleteProfile)?.takeIf { !syncer.connected }?.let { c -> workspace.profiles.find { it.id == c.id } }
         val next = try {
-            workspace.apply(cmd)
+            (if (gone != null) workspace.apply(Command.SetProfileSync(gone.site, gone.name, false)) else workspace).apply(cmd)
         } catch (e: WorkspaceException) {
             message = e.message
             return false
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.SetSyncFeature) forgetUnsentDeletions()
         when (cmd) {
-            is Command.SetColumnIcon, is Command.CreateProfile, is Command.AddSharedProfile, is Command.RenameProfile, is Command.DeleteProfile, is Command.Import -> syncer.changed()
+            is Command.SetColumnIcon, is Command.AddWebColumn, is Command.CreateProfile, is Command.RenameProfile, is Command.DeleteProfile, is Command.SetSyncFeature, is Command.SetProfileSync, is Command.Import -> syncer.changed()
             else -> Unit
         }
         if (cmd is Command.UpdateSettings || cmd is Command.Import) {
@@ -306,18 +330,10 @@ class AppState(private val app: Application) : HostEvents, Synced {
         return true
     }
 
-    /** PC にあるプロファイルを、この端末にも作ってカラムを足す。`set` は足す先で、なければ今のセット */
-    fun addFromPc(profile: SharedProfile, set: String? = null): Boolean {
-        if (!dispatch(Command.AddSharedProfile(profile, set ?: workspace.currentSet))) return false
-        workspace.columns.last().let { if (it.set == workspace.currentSet) show(it.id) }
-        return true
-    }
-
-    /** ほかのセットのカラムのコピー、カラムを閉じたプロファイルのカラム、PC にあるプロファイルのカラムを、セットに足す */
-    fun addReused(picked: List<Reusable>, fromPc: List<SharedProfile>, set: String) {
+    /** ほかのセットのカラムのコピーと、カラムを閉じたプロファイルのカラムを、セットに足す */
+    fun addReused(picked: List<Reusable>, set: String) {
         val had = workspace.columns.size
         for (r in picked) if (!dispatch(if (r.column != null) Command.CopyColumnToSet(r.column.id, set) else Command.AddColumn(r.profile.site, r.profile.id, set))) return
-        for (p in fromPc) if (!dispatch(Command.AddSharedProfile(p, set))) return
         workspace.columns.getOrNull(had)?.let { if (it.set == workspace.currentSet) show(it.id) }
     }
 
@@ -383,14 +399,14 @@ class AppState(private val app: Application) : HostEvents, Synced {
     }
 
     fun removeLater(post: LaterPost) {
-        keepLater(readLater.without(post.url, System.currentTimeMillis() / 1000, record = syncer.connected))
+        keepLater(readLater.without(post.url, System.currentTimeMillis() / 1000, record = tellsLater))
         writer.execute { laterFile.removeThumb(post.url) }
         syncer.changed()
     }
 
     /** 利用者がタグを変えた。`record` は、削除を PC に伝えるか。変わらなければ何もしない */
     fun editLater(change: (list: ReadLater, now: Long, record: Boolean) -> ReadLater) {
-        val next = change(readLater, System.currentTimeMillis() / 1000, syncer.connected)
+        val next = change(readLater, System.currentTimeMillis() / 1000, tellsLater)
         if (next == readLater) return
         keepLater(next)
         syncer.changed()
@@ -561,13 +577,14 @@ class AppState(private val app: Application) : HostEvents, Synced {
     fun activityStarted() {
         started++
         updateVisibility()
-        if (started == 1) syncer.opened()
+        if (started == 1) syncer.appOpened()
         updater.check()
     }
 
     fun activityStopped() {
         started--
         if (!foreground) {
+            syncer.appClosed()
             hosts.values.forEach { it.setVisible(false); it.appHidden() }
             flush()
         }

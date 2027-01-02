@@ -510,7 +510,7 @@ pub fn apply_changes(changes: &[Change]) {
                     drive(&id, LifecycleEvent::Hidden(now));
                 }
             }
-            Change::ColumnMoved { .. } | Change::ProfileRenamed { .. } => {}
+            Change::ColumnMoved { .. } | Change::ProfileRenamed { .. } | Change::SyncUpdated => {}
         }
     }
 }

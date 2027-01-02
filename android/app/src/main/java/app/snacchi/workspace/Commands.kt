@@ -84,16 +84,19 @@ sealed interface Command {
     @Serializable @SerialName("create_profile")
     data class CreateProfile(val site: SiteId, val name: String) : Command
 
-    /** 同期した PC のプロファイルを、この端末にも作り、カラムを足す */
-    @Serializable @SerialName("add_shared_profile")
-    data class AddSharedProfile(val profile: SharedProfile, val set: String) : Command
-
     @Serializable @SerialName("rename_profile")
     data class RenameProfile(val id: String, val name: String) : Command
 
     /** 使っているカラムも閉じ、ログイン情報も消す */
     @Serializable @SerialName("delete_profile")
     data class DeleteProfile(val id: String) : Command
+
+    @Serializable @SerialName("set_sync_feature")
+    data class SetSyncFeature(val feature: SyncFeature, val on: Boolean) : Command
+
+    /** この端末になく、つないだ PC にだけあるプロファイルも選べる */
+    @Serializable @SerialName("set_profile_sync")
+    data class SetProfileSync(val site: SiteId, val name: String, val on: Boolean) : Command
 
     @Serializable @SerialName("update_settings")
     data class UpdateSettings(val settings: Settings) : Command
@@ -106,6 +109,8 @@ sealed interface Command {
 class WorkspaceException(message: String) : Exception(message)
 
 private const val MAX_NAME = 64
+
+private fun now() = System.currentTimeMillis() / 1000
 
 /** 検査に通らなければ例外を投げ、ワークスペースは変わらない */
 fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
@@ -139,9 +144,8 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
     }
     is Command.SetColumnIcon -> {
         if (cmd.icon != null && !isIcon(cmd.icon)) fail(tr("この画像は、アイコンにできません", "This image can’t be used as an icon"))
-        val now = System.currentTimeMillis() / 1000
         // 時計を戻しても、前の変更より後にする
-        update(cmd.id) { if (it.icon == cmd.icon) it else it.copy(icon = cmd.icon, iconAt = maxOf(now, (it.iconAt ?: -1) + 1)) }
+        update(cmd.id) { if (it.icon == cmd.icon) it else it.copy(icon = cmd.icon, iconAt = maxOf(now(), (it.iconAt ?: -1) + 1)) }
     }
     is Command.MoveColumnToSet -> {
         val c = column(cmd.id)
@@ -178,22 +182,22 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
         val seq = lastProfileNumber + 1 // 消した番号は使い回さない
         copy(profiles = profiles + Profile("p$seq", name, cmd.site), profileSeq = seq)
     }
-    is Command.AddSharedProfile -> {
-        val (site, name, icon, iconAt) = cmd.profile
-        if (icon != null && !isIcon(icon)) fail(tr("この画像は、アイコンにできません", "This image can’t be used as an icon"))
-        val made = apply(Command.CreateProfile(site, name))
-        val added = made.apply(Command.AddColumn(site, made.profiles.last().id, cmd.set))
-        added.copy(columns = added.columns.dropLast(1) + added.columns.last().copy(icon = icon, iconAt = iconAt))
-    }
     is Command.RenameProfile -> {
         val p = profile(cmd.id)
         val name = checkedName(p.site, cmd.name, p.id)
-        copy(profiles = profiles.map { if (it.id == p.id) it.copy(name = name) else it })
+        copy(profiles = profiles.map { if (it.id == p.id) it.copy(name = name) else it }).renamed(p.site, p.name, name, now())
     }
     is Command.DeleteProfile -> {
-        profile(cmd.id)
-        copy(profiles = profiles.filter { it.id != cmd.id }, columns = columns.filter { it.profile != cmd.id })
+        val p = profile(cmd.id)
+        without(p).deleted(p.site, p.name, now())
     }
+    is Command.SetSyncFeature -> copy(
+        sync = when (cmd.feature) {
+            SyncFeature.Later -> sync.copy(later = sync.later.turned(cmd.on, now()))
+            SyncFeature.Profiles -> sync.copy(profiles = sync.profiles.turned(cmd.on, now()))
+        },
+    )
+    is Command.SetProfileSync -> setProfileSync(cmd.site, trimmedName(cmd.name) ?: fail(BAD_PROFILE_NAME), cmd.on, now())
     is Command.UpdateSettings -> {
         copy(settings = cmd.settings.checked()).withDefaultSetNamed()
     }
@@ -395,7 +399,8 @@ private fun Workspace.checkedSetName(raw: String, except: String?): String {
 
 private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): String {
     val name = trimmedName(raw) ?: fail(BAD_PROFILE_NAME)
-    if (profiles.any { it.site == site && it.id != except && it.name.equals(name, ignoreCase = true) }) fail(tr("同じ名前のプロファイルがあります", "A profile with this name already exists"))
+    // 比べ方は Windows 版と同じにする。違うと、同期で同じ名前かどうかが食い違う
+    if (profiles.any { it.site == site && it.id != except && it.name.lowercase() == name.lowercase() }) fail(tr("同じ名前のプロファイルがあります", "A profile with this name already exists"))
     return name
 }
 

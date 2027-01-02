@@ -1,29 +1,19 @@
 import { useEffect, useState } from "react";
+import type { SharedProfile } from "../bindings/SharedProfile";
 import type { SyncDevice } from "../bindings/SyncDevice";
 import type { SyncState } from "../bindings/SyncState";
+import type { Workspace } from "../bindings/Workspace";
+import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
+import { syncRows } from "../columnView";
 import { getBackend } from "../ipc";
 import { tr } from "../lang";
 import { IconWarn } from "./Icons";
+import { SiteMark } from "./SiteMark";
 
-/** 「あとで見る」と、プロファイルの名前とアイコンを、同じ Wi-Fi にいるスマホとそろえる */
-export function SyncSection() {
-  const [sync, setSync] = useState<SyncState | null>(null);
-  useEffect(() => {
-    let disposed = false;
-    let unlisten = () => {};
-    void (async () => {
-      const b = await getBackend();
-      unlisten = await b.listen("sync", setSync);
-      if (disposed) return unlisten();
-      setSync(await b.getSync());
-    })();
-    return () => {
-      disposed = true;
-      unlisten();
-      // 設定を閉じたら、出していたコードではつなげなくする
-      void getBackend().then((b) => b.showSyncQr(false));
-    };
-  }, []);
+/** 「あとで見る」とプロファイルを、同じ Wi-Fi にいるスマホとそろえる */
+export function SyncSection({ sync, workspace, onApply }: { sync: SyncState | null; workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void }) {
+  // 設定を閉じたら、出していたコードではつなげなくする
+  useEffect(() => () => void getBackend().then((b) => b.showSyncQr(false)), []);
   const showQr = (show: boolean) => void getBackend().then((b) => b.showSyncQr(show));
 
   return (
@@ -36,13 +26,13 @@ export function SyncSection() {
       {sync?.error && <div className="refresh-warning" role="alert"><IconWarn size={14} /><span>{sync.error}</span></div>}
       {sync?.on && (
         <>
-          <div className="hint">{tr("「あとで見る」と、プロファイルの名前とアイコンが同じになります。ログインは、PC とスマホのそれぞれで必要です。", "Keeps your saved posts and the names and icons of your profiles the same. You still log in on each device.")}</div>
           <div className="hint">{tr("Windows のファイアウォールの確認が表示されたら、許可してください。", "If Windows Firewall asks, allow access.")}</div>
           {sync.devices.length > 0 && (
             <ul className="profile-list">
               {sync.devices.map((d) => <DeviceRow key={d.id} device={d} />)}
             </ul>
           )}
+          {sync.devices.length > 0 && <SyncChoices workspace={workspace} phone={sync.profiles} onApply={onApply} />}
           {sync.qr ? (
             <div className="sync-qr">
               {/* 読み取れるように、ダークでも白地に黒 */}
@@ -61,6 +51,36 @@ export function SyncSection() {
         </>
       )}
     </section>
+  );
+}
+
+/** 何を同期するか。スマホの設定の画面と共通で、どちらで変えてもよい */
+function SyncChoices({ workspace, phone, onApply }: { workspace: Workspace; phone: SharedProfile[]; onApply: (cmd: WorkspaceCommand) => void }) {
+  const { later, profiles } = workspace.sync;
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={later.on} onChange={(e) => onApply({ type: "set_sync_feature", feature: "later", on: e.target.checked })} />
+        {tr("あとで見る", "Saved posts")}
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={profiles.on} onChange={(e) => onApply({ type: "set_sync_feature", feature: "profiles", on: e.target.checked })} />
+        {tr("プロファイル", "Profiles")}
+      </label>
+      {profiles.on && (
+        <div className="sync-profiles">
+          <div className="hint">{tr("オンにしたプロファイルは PC とスマホの両方に追加され、名前、アイコン、削除も同期されます。ログインは、それぞれで必要です。", "Profiles you turn on are added on both your PC and phone, and their names, icons, and deletion are synced. You log in on each device.")}</div>
+          {syncRows(workspace, phone).map((r) => (
+            <label key={`${r.site}:${r.name}`} className="check">
+              <input type="checkbox" checked={r.on} onChange={(e) => onApply({ type: "set_profile_sync", site: r.site, name: r.name, on: e.target.checked })} />
+              <SiteMark site={r.site} size={22} />
+              <span className="sync-profile-name">{r.name}</span>
+              {r.onlyOnPhone && <span className="hint">{tr("スマホにあります", "On your phone")}</span>}
+            </label>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
