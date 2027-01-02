@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -360,15 +362,16 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
         columns.forEach { c ->
             key(c.id) { CompositionLocalProvider(LocalViewConfiguration provides touch) {
                 val host = app.host(c)
+                val othersScroll = { app.workspace.shown.any { it.id != c.id && app.host(it).scrollsVertically } }
                 Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
-                    Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(44.dp).ignoreDragsWhile(c.id, othersScroll).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, tr("メニュー", "Menu")) }
                     }
                     NoticeBar(host)
-                    bodies(c)(true, Modifier.fillMaxSize().leaveVerticalDragsTo(host))
+                    bodies(c)(true, Modifier.fillMaxSize().leaveVerticalDragsTo(host, othersScroll))
                 }
             } }
         }
@@ -380,16 +383,40 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
 /** 指がはっきり動くまで、スクロールを始めない */
 private class FirmTouch(base: ViewConfiguration, override val touchSlop: Float) : ViewConfiguration by base
 
-/** 縦に動き始めた指は、離すまでサイトに任せる。カラムの列より先に決めるため、`Initial` で見る */
-private fun Modifier.leaveVerticalDragsTo(host: ColumnHost) = pointerInput(host) {
+/**
+ * 縦に動き始めた指は、離すまでサイトに任せる。カラムの列より先に決めるため、`Initial` で見る。
+ * ほかのカラムが縦に動いている間（`othersScroll`）に触れた指では、そのあと止まっても、離すまでカラムの列を動かさない
+ */
+private fun Modifier.leaveVerticalDragsTo(host: ColumnHost, othersScroll: () -> Boolean) = pointerInput(host) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var axis = DragAxis.Undecided
-        while (axis == DragAxis.Undecided) {
-            val now = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id && it.pressed } ?: break
-            val moved = now.position - down.position
-            axis = DragAxis.of(moved.x.toDp().value, moved.y.toDp().value)
+        val busy = othersScroll()
+        when (awaitAxis(down)) {
+            DragAxis.Vertical -> host.dragVertically()
+            DragAxis.Sideways -> if (busy || othersScroll()) host.leaveTouchToSite()
+            DragAxis.Undecided -> Unit
         }
-        if (axis == DragAxis.Vertical) host.leaveTouchToSite()
+    }
+}
+
+/** カラムの名前の行。ほかのカラムが縦に動いている間に触れた指では、カラムの列を動かさない */
+private fun Modifier.ignoreDragsWhile(key: String, othersScroll: () -> Boolean) = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val busy = othersScroll()
+        if (awaitAxis(down) == DragAxis.Undecided || !(busy || othersScroll())) return@awaitEachGesture
+        do {
+            currentEvent.changes.forEach { it.consume() }
+        } while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
+    }
+}
+
+/** 指の動きの向きが決まるまで待つ。決まる前に離れたら `Undecided` */
+private suspend fun AwaitPointerEventScope.awaitAxis(down: PointerInputChange): DragAxis {
+    while (true) {
+        val now = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id && it.pressed } ?: return DragAxis.Undecided
+        val moved = now.position - down.position
+        val axis = DragAxis.of(moved.x.toDp().value, moved.y.toDp().value)
+        if (axis != DragAxis.Undecided) return axis
     }
 }
