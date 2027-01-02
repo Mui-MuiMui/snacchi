@@ -40,7 +40,7 @@ const shots = (tr) => {
     },
     "column-menu": {
       query: "scenario=guide&sets=2", size: [1240, 680], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
-      marks: (p) => [p.locator(".menu-row.wrap").first(), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
+      marks: (p) => [p.locator(".menu-segments"), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
     },
     "column-icon": {
       query: "scenario=guide", size: [1240, 560], crop: (p) => p.locator(".column").first(),

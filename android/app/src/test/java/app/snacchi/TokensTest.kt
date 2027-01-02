@@ -18,7 +18,8 @@ class TokensTest {
         for ((mode, p) in listOf("light" to LightPalette, "dark" to DarkPalette)) {
             val got = mapOf(
                 "bg" to p.bg, "surface" to p.surface, "chip" to p.chip, "border" to p.border, "border-strong" to p.borderStrong,
-                "text" to p.text, "text-muted" to p.textMuted, "accent" to p.accent, "success-bg" to p.successBg, "danger" to p.danger,
+                "text" to p.text, "text-muted" to p.textMuted, "accent" to p.accent, "accent-soft" to p.accentSoft, "on-accent-soft" to p.onAccentSoft,
+                "success-bg" to p.successBg, "danger" to p.danger, "danger-soft" to p.dangerSoft,
             ).mapValues { hex(it.value) }
             assertEquals(tokens["color"]!!.jsonObject.mapValues { it.value.jsonObject[mode]!!.jsonPrimitive.content }, got)
             for (s in SiteId.entries) {

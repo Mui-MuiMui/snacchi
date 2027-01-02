@@ -15,7 +15,7 @@ import { getBackend } from "../ipc";
 import type { Language } from "../bindings/Language";
 import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, columnCount, isSynced, notifyLabel, refreshesOften, refreshOptions, refreshWarning, sharedProfile } from "../columnView";
 import { plural, tr } from "../lang";
-import { IconWarn } from "./Icons";
+import { IconBell, IconClock, IconCopy, IconGlobe, IconImage, IconPerson, IconPower, IconSave, IconSwap, IconWarn } from "./Icons";
 import { useOverlay } from "../state/useOverlay";
 import { useSync } from "../state/useSync";
 import { siteName } from "../theme";
@@ -85,7 +85,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
       <div className="settings-grid">
         <div className="settings-col">
           <section aria-labelledby="s-save">
-            <h2 id="s-save">{tr("保存", "Saving")}</h2>
+            <h2 id="s-save"><IconSave />{tr("保存", "Saving")}</h2>
             <label className="field">
               <span>{tr("保存先フォルダ", "Save to")}</span>
               <span className="input-row">
@@ -106,22 +106,22 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
           </section>
           <StartAndCloseSection settings={s} onChange={update} />
           <section aria-labelledby="s-mem">
-            <h2 id="s-mem">{tr("メモリ", "Memory")}</h2>
+            <h2 id="s-mem"><IconClock size={16} />{tr("メモリ", "Memory")}</h2>
             <Select label={tr("見ていないカラムを休止するまで", "Pause columns not in view after")} value={s.suspend_after_secs} options={SUSPEND} onChange={(v) => update({ suspend_after_secs: v })} />
             <Select label={tr("休止したカラムを閉じる（破棄する）まで", "Unload paused columns after")} value={s.discard_after_secs} options={DISCARD} onChange={(v) => update({ discard_after_secs: v })} />
           </section>
           <section aria-labelledby="s-look">
-            <h2 id="s-look">{tr("外観", "Appearance")}</h2>
+            <h2 id="s-look"><IconImage />{tr("外観", "Appearance")}</h2>
             <Segmented label={tr("外観", "Appearance")} options={themes()} value={s.theme} onChange={(theme) => update({ theme })} />
           </section>
           <section aria-labelledby="s-lang">
-            <h2 id="s-lang">{tr("言語", "Language")}</h2>
+            <h2 id="s-lang"><IconGlobe />{tr("言語", "Language")}</h2>
             <Segmented label={tr("言語", "Language")} options={languages()} value={s.language} onChange={(language) => update({ language })} />
           </section>
           <SyncSection sync={sync} workspace={workspace} onApply={onApply} />
           <ShortcutsSection />
           <section aria-labelledby="s-file">
-            <h2 id="s-file">{tr("カラムと設定のファイル", "Columns and settings file")}</h2>
+            <h2 id="s-file"><IconCopy />{tr("カラムと設定のファイル", "Columns and settings file")}</h2>
             <div className="input-row">
               <button type="button" className="secondary" onClick={() => void getBackend().then((b) => b.exportSettings())}>{tr("書き出す", "Export")}</button>
               <button type="button" className="secondary" onClick={onImport}>{tr("読み込む", "Import")}</button>
@@ -131,7 +131,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
         <div className="settings-col">
           <SetsSection workspace={workspace} statuses={statuses} onApply={onApply} onAddTo={onAddTo} />
           <section aria-labelledby="s-prof">
-            <h2 id="s-prof">{tr("プロファイル", "Profiles")}</h2>
+            <h2 id="s-prof"><IconPerson />{tr("プロファイル", "Profiles")}</h2>
             <ul className="profile-list">
               {workspace.profiles.map((p) => (
                 <ProfileRow key={p.id} profile={p} shared={sharedProfile(workspace, p)} synced={syncing && isSynced(workspace, p)} columns={workspace.columns.filter((c) => c.profile === p.id).length} onApply={onApply} />
@@ -141,7 +141,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
           </section>
           {workspace.columns.length > 0 && (
             <section aria-labelledby="s-width">
-              <h2 id="s-width">{tr("カラムの幅", "Column width")}</h2>
+              <h2 id="s-width"><IconSwap />{tr("カラムの幅", "Column width")}</h2>
               <ul className="setting-columns">
                 <BySet workspace={workspace}>
                   {(c, name) => <WidthInput label={tr(`${name} の幅`, `${name} width`)} value={c.width_px} onCommit={(px) => setWidth(c.id, px)} />}
@@ -154,7 +154,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
             </section>
           )}
           <section aria-labelledby="s-auto">
-            <h2 id="s-auto">{tr("自動更新と通知", "Auto-refresh and notifications")}</h2>
+            <h2 id="s-auto"><IconBell />{tr("自動更新と通知", "Auto-refresh and notifications")}</h2>
             <QuietHoursRow hours={s.quiet_hours} onChange={(quiet_hours) => update({ quiet_hours })} />
             {workspace.columns.some((c) => refreshesOften(c, workspace.columns)) && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{refreshWarning()}</span></div>}
             {workspace.columns.length === 0 && <div className="hint">{tr("カラムがありません", "No columns")}</div>}
@@ -215,7 +215,7 @@ function StartAndCloseSection({ settings, onChange }: { settings: Settings; onCh
   useEffect(() => void getBackend().then((b) => b.getAutostart()).then(setAutostart), []);
   return (
     <section aria-labelledby="s-start">
-      <h2 id="s-start">{tr("起動と終了", "Startup and closing")}</h2>
+      <h2 id="s-start"><IconPower />{tr("起動と終了", "Startup and closing")}</h2>
       <label className="check"><input type="checkbox" checked={autostart ?? false} disabled={autostart === null} onChange={(e) => { const on = e.target.checked; void getBackend().then((b) => b.setAutostart(on)).then(setAutostart); }} />{tr("PC の起動時に開く", "Open when the PC starts")}</label>
       <label className="check"><input type="checkbox" checked={settings.close_to_tray} onChange={(e) => onChange({ close_to_tray: e.target.checked })} />{tr("ウィンドウを閉じてもタスクトレイに残す", "Keep running in the system tray when closed")}</label>
     </section>
@@ -321,12 +321,12 @@ function ProfileRow({ profile, shared, synced, columns, onApply }: { profile: Pr
       {confirming ? (
         <>
           <button type="button" className="danger" onClick={() => onApply({ type: "delete_profile", id: profile.id })}>{tr("ログイン情報ごと削除", "Delete and log out")}</button>
-          <button type="button" className="secondary" onClick={() => setConfirming(false)}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={() => setConfirming(false)}>{tr("キャンセル", "Cancel")}</button>
         </>
       ) : (
         <>
           <button type="button" className="secondary" onClick={() => setEditing(true)}>{tr("名前を変更", "Rename")}</button>
-          <button type="button" className="secondary" onClick={() => setConfirming(true)}>{tr("削除", "Delete")}</button>
+          <button type="button" className="danger" onClick={() => setConfirming(true)}>{tr("削除", "Delete")}</button>
         </>
       )}
       {confirming && synced && <div className="refresh-warning" role="alert"><IconWarn size={14} /><span>{tr("同期しているので、スマホからも削除され、スマホでのログイン情報も消えます。", "It’s synced, so it’s also deleted from your phone and logged out there.")}</span></div>}

@@ -46,8 +46,15 @@ const tap = async (text, nth) => { const [l, t, r, b] = (await find(text, nth)).
 const shot = async (name, ...marks) => saveShot(lang, `android-${name}`, adb("exec-out", "screencap", "-p"), marks, 0.7);
 const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`); await sleep(700); };
 
-/** カラムのメニューの下のほうを出す */
-const menuEnd = () => swipe(1900, 700);
+/** メニューの項目 1 行。`last` があれば、その文字まで */
+const menuRow = async (text, last = text) => [40, (await find(text)).box[1] - 40, 1040, (await find(last)).box[3] + 40];
+/** 文字を含む、いちばん内側のボタン */
+const buttonOf = async (text) => {
+  const [l, t, r, b] = (await find(text)).box;
+  const area = ([x1, y1, x2, y2]) => (x2 - x1) * (y2 - y1);
+  const outer = nodes().map((n) => n.box).filter((o) => o[0] < l && o[1] < t && o[2] > r && o[3] > b).sort((p, q) => area(p) - area(q));
+  return grow(outer[0], 8);
+};
 
 function setUp() {
   sh(`cmd locale set-device-locale ${tr("ja-JP", "en-US")}`);
@@ -183,16 +190,10 @@ const run = {
     await shot("main", await around(tr("メニュー", "Menu"), 20, 20));
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
-    const [, refresh] = (await find(tr("自動更新", "Auto-refresh"))).box;
-    const [, notify, , notifyEnd] = (await find(tr("新着を通知する", "Notify me"))).box;
-    const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
-    const [, icon] = (await find(tr("アイコン", "Icon"))).box;
-    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, icon - 70]);
+    await shot("column-menu", await menuRow(tr("自動更新", "Auto-refresh")), await menuRow(tr("新着を通知する", "Notify me")), await menuRow(tr("ホームを最初に開く", "Set Home as start page"), tr("上のタブで", "To start on a list")));
     const save = tr("いいねした画像・動画を保存", "Save liked images and videos");
     await tapAt(970, (await find(save)).box[1] + 20);
-    const [, saveTop, , saveBottom] = (await find(save)).box;
-    await shot("save-liked", [40, saveTop - 34, 1040, saveBottom + 34]);
-    await menuEnd();
+    await shot("save-liked", await menuRow(save));
     await tap(tr("設定", "Settings"));
     const links = tr("スマホの設定を開く", "Open phone settings");
     for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);
@@ -228,9 +229,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("まとめて検索", "Search sites");
     await sleep(800);
-    await menuEnd();
-    const [l, t, r, b] = (await find(open)).box;
-    await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
+    await shot("search-menu", await buttonOf(open));
     // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
     const keyboards = sh("ime list -s").split(/\s+/);
     keyboards.forEach((id) => sh(`ime disable ${id}`));
@@ -265,8 +264,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("あとで見る", "Saved for later");
     await sleep(800);
-    await menuEnd();
-    await shot("read-later-menu", await around(open, 80, 30));
+    await shot("read-later-menu", await buttonOf(open));
     await tap(open);
     const [, top] = (await find(tr("サンプル太郎", "Sample Taro"))).box;
     const [, , , bottom] = (await find("2026")).box;
@@ -287,7 +285,6 @@ const run = {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
-    await menuEnd();
     await tap(tr("設定", "Settings"));
     const scan = tr("QR コードを読み取る", "Scan QR code");
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
@@ -301,7 +298,6 @@ const run = {
     await launchWith({ "workspace.json": { ...workspace(), sync }, "sync.json": { port: 47615, key: "A".repeat(43), hosts: [], pc: "PC", syncedAt: now - 3600, missedAt: now, pcVersion: null, profiles } });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
-    await menuEnd();
     await tap(tr("設定", "Settings"));
     const last = profiles[1].name;
     for (let i = 0; i < 16 && !nodes().some((n) => n.text === last && n.box[3] < 2000); i++) await swipe(1800, 1300);

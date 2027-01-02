@@ -71,14 +71,14 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             UpdateItem(app)
             UpdateCheck(app)
             UpdateProgress(app, Modifier.fillMaxWidth())
-            Section(tr("保存", "Saving")) {
+            Section(Glyph.Save, tr("保存", "Saving")) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr("保存先", "Save to"), color = p.textMuted, fontSize = 13.sp)
                         Text(folderName(s.saveRoot))
                     }
-                    if (s.saveRoot.isNotEmpty()) TextButton({ app.setSaveFolder(null) }) { Text(tr("元に戻す", "Reset")) }
-                    OutlinedButton({ app.pickSaveFolder() }) { Text(tr("選択", "Choose")) }
+                    if (s.saveRoot.isNotEmpty()) SoftButton({ app.setSaveFolder(null) }) { Text(tr("元に戻す", "Reset")) }
+                    SoftButton({ app.pickSaveFolder() }) { Text(tr("選択", "Choose")) }
                 }
                 var template by remember(s.filenameTemplate) { mutableStateOf(s.filenameTemplate) }
                 var problem: String? = null
@@ -96,8 +96,8 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VARS.forEach { v -> AssistChip({ template += v }, { Text(v) }) } }
                 if (template != s.filenameTemplate) Button({ update(s.copy(filenameTemplate = template)) }, enabled = example != null) { Text(tr("変更する", "Apply")) }
             }
-            Section(tr("カラムのセット", "Column sets")) { SetList(app) }
-            Section(tr("プロファイル", "Profiles")) {
+            Section(Glyph.Layers, tr("カラムのセット", "Column sets")) { SetList(app) }
+            Section(Glyph.Person, tr("プロファイル", "Profiles")) {
                 app.workspace.profiles.forEach { profile ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editing = profile }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         SiteMark(app.workspace.shared(profile), 28.dp)
@@ -106,7 +106,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                     }
                 }
             }
-            Section(tr("自動更新と通知", "Auto-refresh and notifications")) {
+            Section(Glyph.Bell, tr("自動更新と通知", "Auto-refresh and notifications")) {
                 QuietHoursRow(s.quietHours) { update(s.copy(quietHours = it)) }
                 if (app.workspace.columns.any { it.refreshesOften(app.workspace.columns) }) RefreshWarning()
                 val sets = app.workspace.sets
@@ -122,29 +122,29 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
                     NotifySwitch(c) { app.dispatch(Command.SetNotify(c.id, it)) }
                 }
             }
-            Section(tr("メモリ", "Memory")) {
+            Section(Glyph.Clock, tr("メモリ", "Memory")) {
                 Text(tr("見ていないカラムを休止するまで", "Pause columns not in view after"))
                 Choices(listOf(60 to tr("1 分", "1 min"), 300 to tr("5 分", "5 min"), 900 to tr("15 分", "15 min")), s.suspendAfterSecs) { update(s.copy(suspendAfterSecs = it, discardAfterSecs = maxOf(it, s.discardAfterSecs))) }
                 Text(tr("休止したカラムを閉じるまで", "Unload paused columns after"))
                 Choices(listOf(900 to tr("15 分", "15 min"), 1800 to tr("30 分", "30 min"), 7200 to tr("2 時間", "2 hours")), s.discardAfterSecs) { update(s.copy(discardAfterSecs = it, suspendAfterSecs = minOf(it, s.suspendAfterSecs))) }
             }
-            Section(tr("外観", "Appearance")) {
+            Section(Glyph.Image, tr("外観", "Appearance")) {
                 Choices(listOf(Theme.Light to tr("ライト", "Light"), Theme.Dark to tr("ダーク", "Dark"), Theme.System to tr("OS に合わせる", "System")), s.theme) { update(s.copy(theme = it)) }
             }
-            Section(tr("言語", "Language")) {
+            Section(Glyph.Globe, tr("言語", "Language")) {
                 // 読めない言語になっていても選び直せるように、言語の名前は訳さない
                 Choices(listOf(Language.System to tr("OS に合わせる", "System"), Language.Ja to "日本語", Language.En to "English"), s.language) { update(s.copy(language = it)) }
             }
-            Section(tr("PC との同期", "Sync with your PC")) { SyncItems(app) }
-            Section(tr("ほかのアプリのリンク", "Links from other apps")) {
+            Section(Glyph.Computer, tr("PC との同期", "Sync with your PC")) { SyncItems(app) }
+            Section(Glyph.Link, tr("ほかのアプリのリンク", "Links from other apps")) {
                 Text(tr("スマホの設定でサイトを選ぶと、そのサイトの投稿などのリンクを snacchi で開けます。", "Pick sites in your phone’s settings to open their links, such as posts, in snacchi."), color = p.textMuted, fontSize = 13.sp)
                 Text(tr("X などの公式アプリをインストールしている場合は、先にスマホの設定で、公式アプリの「デフォルトで開く」をリンクを開かない設定に変更してください。変更しないと、リンクは公式アプリで開きます。サイトを選ぶ一覧に、そのサイトが表示されないこともあります。", "If you have a site’s official app, such as X, first go to your phone’s settings and turn off links on that app’s “Open by default” screen. Otherwise, links keep opening in that app, and the site may not appear in the list for snacchi."), color = p.textMuted, fontSize = 13.sp)
-                OutlinedButton({ app.pickLinks() }) { Text(tr("スマホの設定を開く", "Open phone settings")) }
+                SoftButton({ app.pickLinks() }) { Text(tr("スマホの設定を開く", "Open phone settings")) }
             }
-            Section(tr("カラムと設定のファイル", "Columns and settings file")) {
+            Section(Glyph.Copy, tr("カラムと設定のファイル", "Columns and settings file")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ app.pickExport() }) { Text(tr("書き出す", "Export")) }
-                    OutlinedButton({ app.pickImport() }) { Text(tr("読み込む", "Import")) }
+                    SoftButton({ app.pickExport() }) { Text(tr("書き出す", "Export")) }
+                    SoftButton({ app.pickImport() }) { Text(tr("読み込む", "Import")) }
                 }
             }
             Text("snacchi ${BuildConfig.VERSION_NAME}", color = p.textMuted, fontSize = 12.sp)
@@ -160,7 +160,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     val pairing = sync.pairing
     if (pairing == null) {
         Text(tr("「あとで見る」とプロファイルを、同じ Wi-Fi にいる PC と同期できます。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Syncs your saved posts and profiles with a PC on the same Wi-Fi. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
-        OutlinedButton({ app.scanSyncCode() }, enabled = !sync.running) { Text(if (sync.running) tr("つないでいます…", "Connecting…") else tr("QR コードを読み取る", "Scan QR code")) }
+        SoftButton({ app.scanSyncCode() }, enabled = !sync.running) { Text(if (sync.running) tr("つないでいます…", "Connecting…") else tr("QR コードを読み取る", "Scan QR code")) }
         return
     }
     var stopping by remember { mutableStateOf(false) }
@@ -170,7 +170,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     sync.versionGap?.let { Warning(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SyncButton(app)
-        OutlinedButton({ stopping = true }) { Text(tr("同期をやめる", "Stop syncing")) }
+        SoftButton({ stopping = true }, danger = true) { Text(tr("同期をやめる", "Stop syncing")) }
     }
     val on = app.syncChoices
     SyncSwitchRow(tr("あとで見る", "Saved posts"), on.later.on) { app.dispatch(Command.SetSyncFeature(SyncFeature.Later, it)) }
@@ -180,8 +180,8 @@ private fun ColumnScope.SyncItems(app: AppState) {
         val rows = app.syncRows
         fun set(list: List<SyncRow>, on: Boolean) = app.dispatch(Command.SetProfileSync(list.map { ProfileName(it.profile.site, it.profile.name) }, on))
         if (rows.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ set(rows, true) }, enabled = rows.any { !it.on }) { Text(tr("全部オン", "Turn all on")) }
-            OutlinedButton({ set(rows, false) }, enabled = rows.any { it.on }) { Text(tr("全部オフ", "Turn all off")) }
+            SoftButton({ set(rows, true) }, enabled = rows.any { !it.on }) { Text(tr("全部オン", "Turn all on")) }
+            SoftButton({ set(rows, false) }, enabled = rows.any { it.on }) { Text(tr("全部オフ", "Turn all off")) }
         }
         rows.forEach { r ->
             Row(Modifier.fillMaxWidth().toggleable(r.on, role = Role.Switch) { set(listOf(r), it) }.padding(start = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -197,8 +197,8 @@ private fun ColumnScope.SyncItems(app: AppState) {
     if (stopping) AlertDialog(
         { stopping = false }, title = { Text(tr("同期をやめますか？", "Stop syncing?")) },
         text = { Text(tr("スマホと PC の「あとで見る」とプロファイルは、どちらもそのまま残ります。また同期するには、QR コードを読み取り直します。", "The saved posts and profiles on your phone and PC both stay as they are. To sync again, scan the QR code again.")) },
-        confirmButton = { TextButton({ stopping = false; sync.disconnect() }) { Text(tr("同期をやめる", "Stop syncing")) } },
-        dismissButton = { TextButton({ stopping = false }) { Text(tr("キャンセル", "Cancel")) } },
+        confirmButton = { DangerButton({ stopping = false; sync.disconnect() }) { Text(tr("同期をやめる", "Stop syncing")) } },
+        dismissButton = { PlainButton({ stopping = false }) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 
@@ -218,7 +218,7 @@ private fun dateTime(secs: Long): String {
 @Composable
 fun SyncButton(app: AppState) {
     val running = app.syncer.running
-    OutlinedButton({ app.syncNow() }, enabled = !running) { Text(if (running) tr("同期中…", "Syncing…") else tr("今すぐ同期", "Sync now")) }
+    SoftButton({ app.syncNow() }, enabled = !running) { Text(if (running) tr("同期中…", "Syncing…") else tr("今すぐ同期", "Sync now")) }
 }
 
 /** 選んだフォルダの、人が読める名前 */
@@ -231,10 +231,13 @@ private fun folderName(saveRoot: String): String {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun Section(glyph: Glyph, title: String, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface).padding(16.dp), Arrangement.spacedBy(10.dp)) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlyphIcon(glyph, null, Modifier.size(20.dp), p.accent)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
         content()
     }
 }
@@ -265,14 +268,14 @@ private fun QuietHoursRow(hours: QuietHours, onChange: (QuietHours) -> Unit) {
 private fun TimeButton(label: String, mins: Int, onPick: (Int) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     val time = "%d:%02d".format(mins / 60, mins % 60)
-    OutlinedButton({ picking = true }, Modifier.semantics { contentDescription = "$label $time" }) { Text(time) }
+    SoftButton({ picking = true }, Modifier.semantics { contentDescription = "$label $time" }) { Text(time) }
     if (!picking) return
     val state = rememberTimePickerState(mins / 60, mins % 60, is24Hour = true)
     AlertDialog(
         { picking = false }, title = { Text(label) },
         text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { TimeInput(state) } },
-        confirmButton = { TextButton({ picking = false; onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
-        dismissButton = { TextButton({ picking = false }) { Text(tr("キャンセル", "Cancel")) } },
+        confirmButton = { Button({ picking = false; onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { PlainButton({ picking = false }) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 
@@ -285,15 +288,15 @@ private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) 
         AlertDialog(
             onClose, title = { Text(tr("「${profile.name}」を削除しますか？", "Delete “${profile.name}”?")) },
             text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + (if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") + if (app.deletesOnPc(profile)) tr("同期しているので PC からも削除され、PC でのログイン情報も消えます。", " It’s synced, so it’s also deleted from your PC and logged out there.") else "") },
-            confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
-            dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
+            confirmButton = { DangerButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text(tr("削除", "Delete")) } },
+            dismissButton = { PlainButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
         )
     } else {
         AlertDialog(
             onClose, title = { Text(tr("プロファイル", "Profile")) },
             text = { OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true) },
-            confirmButton = { TextButton({ if (app.dispatch(Command.RenameProfile(profile.id, name))) onClose() }, enabled = name.isNotBlank()) { Text(tr("保存", "Save")) } },
-            dismissButton = { TextButton({ deleting = true }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
+            confirmButton = { Button({ if (app.dispatch(Command.RenameProfile(profile.id, name))) onClose() }, enabled = name.isNotBlank()) { Text(tr("保存", "Save")) } },
+            dismissButton = { SoftButton({ deleting = true }, danger = true) { Text(tr("削除", "Delete")) } },
         )
     }
 }

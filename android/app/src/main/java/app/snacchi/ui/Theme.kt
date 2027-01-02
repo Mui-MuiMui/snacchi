@@ -15,16 +15,19 @@ import app.snacchi.workspace.Theme
 /** 値は `design/tokens.json` と同じ（テストで突き合わせる） */
 data class Palette(
     val bg: Color, val surface: Color, val chip: Color, val border: Color, val borderStrong: Color,
-    val text: Color, val textMuted: Color, val accent: Color, val successBg: Color, val danger: Color,
+    val text: Color, val textMuted: Color, val accent: Color, val accentSoft: Color, val onAccentSoft: Color,
+    val successBg: Color, val danger: Color, val dangerSoft: Color,
 )
 
 val LightPalette = Palette(
     Color(0xFFEEEEEB), Color(0xFFFFFFFF), Color(0xFFF6F6F4), Color(0xFFDDDDD8), Color(0xFFB9B9B3),
-    Color(0xFF1B1B19), Color(0xFF5F5F5A), Color(0xFF2F4377), Color(0xFFEDF6F0), Color(0xFFB42318),
+    Color(0xFF1B1B19), Color(0xFF5F5F5A), Color(0xFF2457C5), Color(0xFFE1EAFC), Color(0xFF1D4AAE),
+    Color(0xFFEDF6F0), Color(0xFFB42318), Color(0xFFFBE6E3),
 )
 val DarkPalette = Palette(
     Color(0xFF141413), Color(0xFF1C1C1B), Color(0xFF232321), Color(0xFF2E2E2B), Color(0xFF4A4A46),
-    Color(0xFFEDEDE9), Color(0xFFA5A59F), Color(0xFF8295C9), Color(0xFF16261C), Color(0xFFF97066),
+    Color(0xFFEDEDE9), Color(0xFFA5A59F), Color(0xFFA3BFF5), Color(0xFF26365F), Color(0xFFC3D5FB),
+    Color(0xFF16261C), Color(0xFFF97066), Color(0xFF47211E),
 )
 
 fun siteColor(site: SiteId, dark: Boolean): Color = when (site) {

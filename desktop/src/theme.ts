@@ -16,6 +16,8 @@ function themeBlock(selector: string, mode: "light" | "dark"): string {
   for (const [name, v] of Object.entries(tokens.tag as Record<string, Themed>)) {
     lines.push(`--tag-${name}: ${v[mode]};`);
   }
+  // 淡い背景に混ぜる色の濃さ
+  lines.push(`--tint: ${mode === "light" ? 13 : 20}%;`);
   return `${selector} { ${lines.join(" ")} }`;
 }
 

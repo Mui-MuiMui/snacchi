@@ -50,10 +50,10 @@ export function Sidebar({ columns, profiles, statuses, pane, update, onJump, onA
       <div className="sidebar-actions">
         {update.type === "downloading" && <div className="sidebar-progress">{tr("更新中", "Updating")}<br />{update.percent}%</div>}
         <button className="sidebar-button sidebar-add" type="button" onClick={onAdd} aria-label={tr("カラムを追加", "Add column")} title={tr("カラムを追加", "Add column")}><IconPlus /></button>
-        <button className="sidebar-button" type="button" onClick={onSearch} disabled={!onSearch} aria-label={tr("まとめて検索", "Search sites")} title={tr("まとめて検索", "Search sites")}><IconSearch /></button>
-        <button className="sidebar-button" type="button" onClick={onOpenCopied} aria-label={tr("コピーした URL を開く", "Open copied URL")} title={tr("コピーした URL を開く", "Open copied URL")}><IconPaste /></button>
-        <button className="sidebar-button" type="button" onClick={onReadLater} aria-label={tr("あとで見る", "Saved for later")} aria-pressed={pane === "read_later"} title={tr("あとで見る", "Saved for later")}><IconBookmark /></button>
-        <button className="sidebar-button" type="button" onClick={onSettings} aria-label={settingsLabel} aria-pressed={pane === "settings"} title={settingsLabel}>
+        <button className="sidebar-button" type="button" data-action="search" onClick={onSearch} disabled={!onSearch} aria-label={tr("まとめて検索", "Search sites")} title={tr("まとめて検索", "Search sites")}><IconSearch /></button>
+        <button className="sidebar-button" type="button" data-action="open" onClick={onOpenCopied} aria-label={tr("コピーした URL を開く", "Open copied URL")} title={tr("コピーした URL を開く", "Open copied URL")}><IconPaste /></button>
+        <button className="sidebar-button" type="button" data-action="later" onClick={onReadLater} aria-label={tr("あとで見る", "Saved for later")} aria-pressed={pane === "read_later"} title={tr("あとで見る", "Saved for later")}><IconBookmark /></button>
+        <button className="sidebar-button" type="button" data-action="settings" onClick={onSettings} aria-label={settingsLabel} aria-pressed={pane === "settings"} title={settingsLabel}>
           <IconSettings />
           {offered && <span className="sidebar-dot" aria-hidden="true" />}
         </button>

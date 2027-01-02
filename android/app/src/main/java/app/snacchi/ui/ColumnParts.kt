@@ -187,13 +187,13 @@ fun SiteBody(host: ColumnHost, visible: Boolean, modifier: Modifier = Modifier) 
                 GlyphIcon(Glyph.Warn, null, Modifier.size(32.dp), LocalPalette.current.textMuted)
                 Text(tr("読み込めませんでした", "Couldn’t load"), fontWeight = FontWeight.Bold)
                 Text(error, color = LocalPalette.current.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
-                OutlinedButton({ host.reload() }) { Text(tr("再試行", "Try again")) }
+                SoftButton({ host.reload() }, glyph = Glyph.Reload) { Text(tr("再試行", "Try again")) }
             }
         }
     }
 }
 
-private fun refreshOptions() = listOf(null to tr("しない", "Off"), 60 to tr("1 分", "1 min"), 300 to tr("5 分", "5 min"), 900 to tr("15 分", "15 min"))
+internal fun refreshOptions() = listOf(null to tr("しない", "Off"), 60 to tr("1 分", "1 min"), 300 to tr("5 分", "5 min"), 900 to tr("15 分", "15 min"))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -217,165 +217,15 @@ fun Warning(text: String) {
     }
 }
 
+internal fun notifyLabel(column: Column) = column.site.unavailableNotify ?: tr("新着を通知する", "Notify me")
+
 @Composable
 fun NotifySwitch(column: Column, onChange: (Boolean) -> Unit) {
     if (column.site == SiteId.Web) return
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(column.site.unavailableNotify ?: tr("新着を通知する", "Notify me"), color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
+        Text(notifyLabel(column), color = if (column.canNotify) LocalPalette.current.text else LocalPalette.current.textMuted)
         Switch(column.notify && column.canNotify, onChange, enabled = column.canNotify)
     }
 }
 
-@Composable
-fun SaveLikedSwitch(column: Column, onChange: (Boolean) -> Unit) {
-    val label = column.site.saveLikedLabel ?: return
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(column.saveLiked, onChange)
-    }
-}
-
-private const val ZOOM_STEP = 10
-
-@Composable
-fun ZoomRow(column: Column, onChange: (Int) -> Unit) {
-    val z = column.zoomPercent
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(tr("拡大率", "Zoom"), Modifier.weight(1f))
-        TextButton({ onChange(z - ZOOM_STEP) }, Modifier.semantics { contentDescription = tr("縮小", "Zoom out") }, enabled = z > ZOOM_MIN) { Text("−", fontSize = 20.sp) }
-        TextButton({ onChange(ZOOM_DEFAULT) }, Modifier.semantics { contentDescription = tr("拡大率 $z%。押すと 100% に戻す", "Zoom $z%. Reset to 100%") }) { Text("$z%") }
-        TextButton({ onChange(z + ZOOM_STEP) }, Modifier.semantics { contentDescription = tr("拡大", "Zoom in") }, enabled = z < ZOOM_MAX) { Text("＋", fontSize = 20.sp) }
-    }
-}
-
 internal fun shortUrl(url: String) = url.removePrefix("https://").removeSuffix("/")
-
-/** ホームの上のタブ（おすすめ、固定したリストなど）を変えても URL が変わらないサイトで、ホームにいるときの説明 */
-private fun startPageHint(site: SiteId, url: String): String? {
-    val page = shortUrl(url.substringBefore('?').substringBefore('#'))
-    return when {
-        site == SiteId.X && page in setOf("x.com", "x.com/home") -> tr("上のタブでリストを選んでからこのメニューを開くと、そのリストを指定できます", "To start on a list, pick it in the tabs at the top, then open this menu.")
-        site == SiteId.Bluesky && page == "bsky.app" -> tr("ホーム上部で選んだタブは記憶できません。フィードやリストは、それぞれのページを開いてください", "The tab you pick at the top of Home can’t be remembered. To start on a feed or list, open its own page.")
-        site == SiteId.MisskeyIo && page in setOf("misskey.io", "misskey.io/timeline") -> tr("上のタブは、再読み込みすると、同じアカウントのほかのカラムで選んだタブに変わることがあります。リストやアンテナは、それぞれのページを開いてください", "After a reload, the tab at the top can switch to the one you last picked in another column with the same account. To start on a list or antenna, open its own page.")
-        else -> null
-    }
-}
-
-/** 起動したときと「ホーム」で開くページを選ぶ。`url` はいまのページ。ログインの途中のページは選べない */
-@Composable
-private fun StartPageChoice(column: Column, url: String, homeList: HomeList?, onPick: (String?) -> Unit) {
-    val start = column.startUrl
-    val hint = startPageHint(column.site, url)
-    val list = homeList.takeIf { hint != null }
-    Text(tr("最初に開くページ", "Start page"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
-    if (start != null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(shortUrl(start), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton({ onPick(null) }, Modifier.semantics { contentDescription = tr("最初に開くページの指定を解除", "Clear start page") }) { Text(tr("解除", "Clear")) }
-        }
-    }
-    if (list != null && (list.url == null || list.url != start)) {
-        TextButton({ onPick(list.url) }, enabled = list.url != null) { Text(tr("表示中のリストを最初に開く", "Set this list as start page")) }
-    }
-    if (list == null && (start == null || shortUrl(start) != shortUrl(url))) {
-        TextButton({ onPick(url) }, enabled = PostLink.normalize(url)?.let(::isLoginPage) != true) { Text(if (hint != null) tr("ホームを最初に開く", "Set Home as start page") else tr("このページを最初に開く", "Set as start page")) }
-    }
-    val note = when {
-        list == null -> hint
-        list.url == null -> tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")
-        else -> null
-    }
-    note?.let { Text(it, color = LocalPalette.current.textMuted, fontSize = 13.sp) }
-}
-
-/** サイトのマークの代わりに出すアイコン。画像を選ぶか、いまのページのファビコンにする */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IconChoice(app: AppState, column: Column, host: ColumnHost, onClose: () -> Unit) {
-    // `web` は画面が見る値ではないので、作り直しのたびに増える `generation` も読む
-    val page = host.state.generation >= 0 && host.web != null && host.state.error == null && !host.state.reconnecting
-    Text(tr("アイコン", "Icon"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 失敗の知らせはメニューの後ろに出るので、閉じてから始める
-        TextButton({ onClose(); app.pickIcon(column) }) { Text(tr("画像を選ぶ", "Choose image")) }
-        TextButton({ onClose(); app.setIconFromSite(column) }, enabled = page) { Text(tr("ファビコン", "Site favicon")) }
-        if (column.icon != null) TextButton({ app.resetIcon(column) }) { Text(tr("元に戻す", "Reset")) }
-    }
-}
-
-/** 「…」のメニュー。戻る・進む・再読み込み、自動更新、並べ替え、カラムの追加と設定 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ColumnMenu(app: AppState, column: Column, name: String, onClose: () -> Unit, onAdd: () -> Unit, onSettings: () -> Unit) {
-    val host = app.host(column)
-    val index = app.workspace.shown.indexOfFirst { it.id == column.id }
-    val last = app.workspace.shown.lastIndex
-    LaunchedEffect(host) { host.findHomeList() }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SiteMark(column, 36.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(name, fontWeight = FontWeight.Bold)
-                    Text(shortUrl(host.state.url), color = LocalPalette.current.textMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton({ host.back() }, enabled = host.state.canGoBack) { GlyphIcon(Glyph.Back, tr("戻る", "Back"), tint = LocalContentColor.current) }
-                IconButton({ host.forward() }, enabled = host.state.canGoForward) { GlyphIcon(Glyph.Forward, tr("進む", "Forward"), tint = LocalContentColor.current) }
-                IconButton({ host.reload(); onClose() }) { GlyphIcon(Glyph.Reload, tr("再読み込み", "Reload")) }
-                TextButton({ host.navigate(column.homeUrl); onClose() }) { Text(tr("ホーム", "Home")) }
-            }
-            HorizontalDivider()
-            Text(tr("自動更新", "Auto-refresh"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
-            RefreshChoices(column) { app.dispatch(Command.SetAutoRefresh(column.id, it)) }
-            if (column.refreshesOften(app.workspace.columns)) RefreshWarning()
-            NotifySwitch(column) { app.dispatch(Command.SetNotify(column.id, it)) }
-            SaveLikedSwitch(column) { app.dispatch(Command.SetSaveLiked(column.id, it)) }
-            ZoomRow(column) { app.dispatch(Command.SetColumnZoom(column.id, it)) }
-            HorizontalDivider()
-            StartPageChoice(column, host.state.url, host.state.homeList) { app.dispatch(Command.SetStartPage(column.id, it)) }
-            HorizontalDivider()
-            IconChoice(app, column, host, onClose)
-            HorizontalDivider()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ app.dispatch(Command.MoveColumn(column.id, index - 1)) }, enabled = index > 0) { Text(tr("左へ移動", "Move left")) }
-                TextButton({ app.dispatch(Command.MoveColumn(column.id, index + 1)) }, enabled = index < last) { Text(tr("右へ移動", "Move right")) }
-                Spacer(Modifier.weight(1f))
-                TextButton({ onClose(); app.dispatch(Command.RemoveColumn(column.id)) }) { Text(tr("閉じる", "Close"), color = LocalPalette.current.danger) }
-            }
-            val others = app.workspace.sets.filter { it.id != column.set }
-            if (others.isNotEmpty()) {
-                HorizontalDivider()
-                Text(tr("ほかのセット", "Other sets"), color = LocalPalette.current.textMuted, fontSize = 13.sp)
-                others.forEach { s ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton({ onClose(); app.moveToSet(column, s) }, Modifier.semantics { contentDescription = tr("${s.name} に移動", "Move to ${s.name}") }) { Text(tr("移動", "Move")) }
-                        TextButton({ onClose(); app.copyToSet(column, s) }, Modifier.semantics { contentDescription = tr("${s.name} にコピー", "Copy to ${s.name}") }) { Text(tr("コピー", "Copy")) }
-                    }
-                }
-            }
-            HorizontalDivider()
-            FlowRow(Modifier.fillMaxWidth(), Arrangement.Center) {
-                if (app.searchable.isNotEmpty()) TextButton({ onClose(); app.searchOpen = true }) {
-                    GlyphIcon(Glyph.Search, null, Modifier.size(18.dp), LocalContentColor.current)
-                    Text(tr("まとめて検索", "Search sites"), Modifier.padding(start = 8.dp))
-                }
-                TextButton({ onClose(); app.openCopied() }) {
-                    GlyphIcon(Glyph.Paste, null, Modifier.size(18.dp), LocalContentColor.current)
-                    Text(tr("コピーした URL を開く", "Open copied URL"), Modifier.padding(start = 8.dp))
-                }
-                TextButton({ onClose(); app.openReadLater() }) {
-                    GlyphIcon(Glyph.Bookmark, null, Modifier.size(18.dp), LocalContentColor.current)
-                    Text(tr("あとで見る", "Saved for later"), Modifier.padding(start = 8.dp))
-                }
-            }
-            UpdateItem(app, onPressed = onClose)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                Button({ onClose(); onAdd() }, Modifier.weight(1f)) { Text(tr("カラムを追加", "Add column")) }
-                OutlinedButton({ onClose(); onSettings() }, Modifier.weight(1f)) { Text(tr("設定", "Settings")) }
-            }
-        }
-    }
-}

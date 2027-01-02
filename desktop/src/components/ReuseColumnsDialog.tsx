@@ -62,7 +62,7 @@ export function ReuseColumnsDialog({ workspace, statuses, set, onSubmit, onNew, 
         <div className="dialog-actions">
           <button type="button" className="secondary" onClick={onNew}>{tr("新しいカラム", "New column")}</button>
           <span className="spacer" />
-          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
           <button type="submit" className="primary" disabled={chosen.length === 0}>{tr("追加", "Add")}</button>
         </div>
       </form>
