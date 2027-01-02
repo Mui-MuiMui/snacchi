@@ -7,7 +7,7 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { columnCount, columnPage, freeName } from "../columnView";
 import { plural, tr } from "../lang";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { IconClose, IconCopy, IconDown, IconUp } from "./Icons";
+import { IconClose, IconCopy, IconDown, IconLayers, IconUp } from "./Icons";
 import { ColumnMark } from "./SiteMark";
 
 type Props = { workspace: Workspace; statuses: Record<string, ColumnStatus>; onApply: (cmd: WorkspaceCommand) => void; onAddTo: (set: string) => void };
@@ -26,7 +26,7 @@ export function SetsSection({ workspace, statuses, onApply, onAddTo }: Props) {
 
   return (
     <section aria-labelledby="s-sets">
-      <h2 id="s-sets">{tr("カラムのセット", "Column sets")}</h2>
+      <h2 id="s-sets"><IconLayers />{tr("カラムのセット", "Column sets")}</h2>
       <ul className="profile-list">
         {sets.map((s, i) => (
           <Fragment key={s.id}>
@@ -62,7 +62,7 @@ export function SetsSection({ workspace, statuses, onApply, onAddTo }: Props) {
       )}
       {deleting && (
         <ConfirmDialog
-          title={tr(`「${deleting.name}」を削除しますか？`, `Delete “${deleting.name}”?`)} text={closing ? tr(`このセットの ${closing} カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。`, `This also closes ${plural(closing, "column")} in this set. Any unsent text will be lost. You’ll stay logged in.`) : undefined} action={tr("削除", "Delete")}
+          title={tr(`「${deleting.name}」を削除しますか？`, `Delete “${deleting.name}”?`)} text={closing ? tr(`このセットの ${closing} カラムも閉じます。入力中の文章があれば消えます。ログイン情報は残ります。`, `This also closes ${plural(closing, "column")} in this set. Any unsent text will be lost. You’ll stay logged in.`) : undefined} action={tr("削除", "Delete")} danger
           onConfirm={() => { onApply({ type: "delete_set", id: deleting.id }); setDeleting(null); setOpened(null); }} onClose={() => setDeleting(null)}
         />
       )}
@@ -133,7 +133,7 @@ function SetColumns({ workspace, statuses, set, onApply, onAdd, onRename, onDele
       </div>
       {closing && (
         <ConfirmDialog
-          title={tr(`「${nameOf(closing)}」のカラムを閉じますか？`, `Close the “${nameOf(closing)}” column?`)} text={tr("入力中の文章があれば消えます。ログイン情報は残ります。", "Any unsent text will be lost. You’ll stay logged in.")} action={tr("閉じる", "Close")}
+          title={tr(`「${nameOf(closing)}」のカラムを閉じますか？`, `Close the “${nameOf(closing)}” column?`)} text={tr("入力中の文章があれば消えます。ログイン情報は残ります。", "Any unsent text will be lost. You’ll stay logged in.")} action={tr("閉じる", "Close")} danger
           onConfirm={() => { onApply({ type: "remove_column", id: closing.id }); setClosing(null); }} onClose={() => setClosing(null)}
         />
       )}

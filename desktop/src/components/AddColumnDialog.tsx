@@ -106,7 +106,7 @@ export function AddColumnDialog({ profiles, initialSite = "x", onSubmit, onSuppo
         </fieldset>
         <div className="dialog-actions">
           {onReuse && <><button type="button" className="secondary" onClick={onReuse}>{tr("登録済みから選ぶ", "Choose existing")}</button><span className="spacer" /></>}
-          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
           <button type="submit" className="primary" disabled={!canSubmit}>{tr("カラムを追加", "Add column")}</button>
         </div>
       </form>

@@ -132,7 +132,7 @@ export function TagEditor({ tags, counts, manual, onSort, onReorder, onEdit }: P
         <ConfirmDialog
           title={tr(`「${removing.name}」を削除しますか？`, `Delete “${removing.name}”?`)}
           text={removingCount > 0 ? tr(`付けている ${removingCount} 件の投稿は残ります`, removingCount === 1 ? "The post that has this tag stays in your list" : `The ${removingCount} posts that have this tag stay in your list`) : undefined}
-          action={tr("削除", "Delete")} onClose={() => setRemoving(null)}
+          action={tr("削除", "Delete")} danger onClose={() => setRemoving(null)}
           onConfirm={() => { onEdit({ type: "remove", id: removing.id }); setRemoving(null); }}
         />
       )}

@@ -56,7 +56,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, set: String? = null, o
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("カラムを追加", "Add column"), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                if (onReuse != null && found == null) TextButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
+                if (onReuse != null && found == null) SoftButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
                 SiteId.entries.forEach { s ->
@@ -96,7 +96,7 @@ fun AddColumnSheet(app: AppState, link: PostLink? = null, set: String? = null, o
                     }
                 },
                 Modifier.fillMaxWidth(), enabled = if (web) address.isNotBlank() else picked != null || name.isNotBlank(),
-            ) { Text(tr("カラムを追加", "Add column")) }
+            ) { GlyphLabel(Glyph.Plus, tr("カラムを追加", "Add column")) }
         }
     }
 }
@@ -140,7 +140,7 @@ private fun ReuseSheet(app: AppState, set: String, groups: List<Pair<ColumnSet?,
                 }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onNew, Modifier.weight(1f)) { Text(tr("新しいカラム", "New column")) }
+                SoftButton(onNew, Modifier.weight(1f)) { Text(tr("新しいカラム", "New column")) }
                 Button({ app.addReused(chosen, set); onClose() }, Modifier.weight(1f), enabled = chosen.isNotEmpty()) { Text(tr("追加", "Add")) }
             }
         }

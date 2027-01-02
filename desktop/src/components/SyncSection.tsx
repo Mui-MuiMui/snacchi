@@ -7,7 +7,7 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { syncRows, type SyncRow } from "../columnView";
 import { getBackend } from "../ipc";
 import { tr } from "../lang";
-import { IconWarn } from "./Icons";
+import { IconPhone, IconWarn } from "./Icons";
 import { ProfileMark } from "./SiteMark";
 
 /** 「あとで見る」とプロファイルを、同じ Wi-Fi にいるスマホとそろえる */
@@ -18,7 +18,7 @@ export function SyncSection({ sync, workspace, onApply }: { sync: SyncState | nu
 
   return (
     <section aria-labelledby="s-sync">
-      <h2 id="s-sync">{tr("スマホとの同期", "Sync with your phone")}</h2>
+      <h2 id="s-sync"><IconPhone />{tr("スマホとの同期", "Sync with your phone")}</h2>
       <label className="check">
         <input type="checkbox" checked={sync?.on ?? false} disabled={sync === null} onChange={(e) => { const on = e.target.checked; void getBackend().then((b) => b.setSync(on)); }} />
         {tr("同じ Wi-Fi にいるスマホと同期する", "Sync with your phone on the same Wi-Fi")}
@@ -103,10 +103,10 @@ function DeviceRow({ device }: { device: SyncDevice }) {
       {confirming ? (
         <>
           <button type="button" className="danger" onClick={remove}>{tr("このスマホとの同期をやめる", "Stop syncing")}</button>
-          <button type="button" className="secondary" onClick={() => setConfirming(false)}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={() => setConfirming(false)}>{tr("キャンセル", "Cancel")}</button>
         </>
       ) : (
-        <button type="button" className="secondary" onClick={() => setConfirming(true)}>{tr("削除", "Remove")}</button>
+        <button type="button" className="danger" onClick={() => setConfirming(true)}>{tr("削除", "Remove")}</button>
       )}
       {device.version_gap && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{device.version_gap}</span></div>}
     </li>

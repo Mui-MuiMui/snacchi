@@ -38,7 +38,7 @@ export function ChooseColumnDialog({ reason, columns, profiles, statuses, onPick
           ))}
         </div>
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
         </div>
       </div>
     </div>

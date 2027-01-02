@@ -319,7 +319,7 @@ export function App() {
       )}
       {dialog?.kind === "import" && (
         <ConfirmDialog
-          title={tr("カラムと設定を入れ替えますか？", "Replace your columns and settings?")} text={importText(dialog.picked)} action={tr("入れ替える", "Replace")}
+          title={tr("カラムと設定を入れ替えますか？", "Replace your columns and settings?")} text={importText(dialog.picked)} action={tr("入れ替える", "Replace")} danger
           onConfirm={() => void importFile(dialog.picked.file)} onClose={() => setDialog(null)}
         />
       )}
