@@ -181,6 +181,17 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     /** いまの指の動きを、離すまでサイトに任せる。カラムの列の横スクロールにも取らせない */
     fun leaveTouchToSite() { web?.leaveTouchToSite() }
 
+    private val vertical = VerticalMotion()
+
+    /** 指の動きが縦に決まった。離すまでサイトに任せる */
+    fun dragVertically() {
+        vertical.dragged()
+        leaveTouchToSite()
+    }
+
+    /** 指で始めた縦スクロールが、慣性も含めて続いているか */
+    val scrollsVertically: Boolean get() = web != null && vertical.isMoving(SystemClock.uptimeMillis())
+
     fun destroy() {
         val w = web ?: return
         web = null
@@ -389,7 +400,13 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
             touch = event.x to event.y
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    vertical.touched()
+                    events.touched(column)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> vertical.released(SystemClock.uptimeMillis())
+            }
             return trackSwipe(event) || super.onTouchEvent(event)
         }
 
@@ -455,6 +472,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
+            vertical.scrolled((t - oldt) / resources.displayMetrics.density, SystemClock.uptimeMillis())
             events.scrolled(column, if (t <= 0) Int.MIN_VALUE else t - oldt)
         }
     }
