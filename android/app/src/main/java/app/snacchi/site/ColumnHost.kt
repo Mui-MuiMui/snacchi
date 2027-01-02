@@ -179,15 +179,19 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     fun forward() { web?.goForward() }
 
     /** いまの指の動きを、離すまでサイトに任せる。カラムの列の横スクロールにも取らせない */
-    fun leaveTouchToSite() { web?.leaveTouchToSite() }
+    fun leaveTouchToSite() {
+        if (vertical.touching) web?.leaveTouchToSite() // ページに届いていない指に使うと、次の操作まで効き続ける
+    }
 
     private val vertical = VerticalMotion()
 
     /** 指の動きが縦に決まった。離すまでサイトに任せる */
     fun dragVertically() {
-        vertical.dragged()
-        leaveTouchToSite()
+        if (vertical.dragged()) leaveTouchToSite()
     }
+
+    /** 画面に最初の指が触れるところ。前の操作の指は残っていない */
+    fun noFingers() = vertical.noFingers()
 
     /** 指で始めた縦スクロールが、慣性も含めて続いているか */
     val scrollsVertically: Boolean get() = web != null && vertical.isMoving(SystemClock.uptimeMillis())

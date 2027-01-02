@@ -810,6 +810,9 @@ class AppState(private val app: Application) : HostEvents, Synced {
         currentId = column.id
     }
 
+    /** 画面に最初の指が触れるところ */
+    fun firstTouch() = hosts.values.forEach { it.noFingers() }
+
     override fun canSwipe() = settling == null && workspace.shown.size > 1 && (!wide || overflowing)
 
     override fun swiping(dx: Float) {
