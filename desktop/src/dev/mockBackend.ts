@@ -175,7 +175,7 @@ export function createMockBackend(): Backend {
   let sync: SyncState = { on: syncParam !== null, error: null, devices: [], qr: null, profiles: [] };
   if (syncParam === "on" && (params.get("scenario") !== "guide" || params.has("phone"))) sync.devices = [{ id: "d1", name: "Pixel 10", last_sync: 1798340000, version_gap: params.has("gap") ? tr("バージョンが違います（PC：1.4.0、スマホ：1.3.0 以前）。スマホの snacchi を更新してください", "Versions don’t match (PC: 1.4.0, phone: 1.3.0 or earlier). Update snacchi on your phone.") : null }];
   // `&phone` で、この PC にないプロファイルがスマホにあるところを見せる
-  if (syncParam === "on" && params.has("phone")) sync.profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
+  if (syncParam === "on" && params.has("phone")) sync.profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: params.get("lang") === "en" ? "Misskey hobby" : "Misskey 趣味" }];
   if (syncParam === "error") sync.error = tr("スマホからの通信を受け取れません：ポートは使われています", "Can’t receive connections from your phone: the port is in use");
   const setSync = (next: Partial<SyncState>) => { sync = { ...sync, ...next }; emit("sync", sync); };
 

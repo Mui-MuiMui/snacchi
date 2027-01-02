@@ -54,7 +54,7 @@ What snacchi adds is the column layout, the Copy URL and Save items in the right
 - **Multiple accounts**: each profile has its own login, so you can keep two accounts on the same site next to each other
 - **Save with a right-click**: save one image, all images in a post, or a video. The table above shows what works on each site. File names include the account name and the image ID
 - **Save posts you like**: when you like a post, its images and videos are saved automatically. Turn this on in the column’s “…” menu. It works on X, Bluesky, Pommu, Chiact, and Misskey.io. On Chiact and Misskey.io, saving starts when you add a reaction
-- **Save for later**: right-click a post (long-press on Android) to add it to one list for all your sites. Each entry shows the start of the text and a small image (no image for Crepu), and you can search the list or filter it by site and tag. The list stays on your own PC and phone. You can sync it, along with your profile names and icons, between a PC and phone on the same Wi-Fi (off by default)
+- **Save for later**: right-click a post (long-press on Android) to add it to one list for all your sites. Each entry shows the start of the text and a small image (no image for Crepu), and you can search the list or filter it by site and tag. The list stays on your own PC and phone. You can sync it, along with the profiles you choose, between a PC and phone on the same Wi-Fi (off by default)
 - **Copy clean post URLs**: tracking parameters such as `?s=` are left out
 - **Copy post text** (Android): long-press a post to copy all of its text or just a part
 - **Keyboard shortcuts** (Windows): jump to a column with Ctrl+1–9, reload with Ctrl+R, and more. The full list is in Settings

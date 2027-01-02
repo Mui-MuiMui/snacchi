@@ -94,7 +94,7 @@ node scripts/shots-android.mjs ja download install update dialog add app
 | `search` | まとめて検索 |
 | `later` | 「あとで見る」の一覧 |
 | `sync` | PC との同期の設定 |
-| `profiles` | PC にあるプロファイルから選ぶ画面 |
+| `profiles` | 同期するプロファイルを選ぶ画面 |
 
 ## 公開する
 

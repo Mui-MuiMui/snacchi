@@ -93,12 +93,8 @@ const shots = (tr) => {
       marks: (p) => [section("s-sync")(p).locator(".check"), p.locator(".sync-qr svg")],
     },
     "profile-sync": {
-      query: "scenario=guide&sync=on&phone", size: [900, 620], crop: dialog,
-      go: async (p) => {
-        await button(p, "カラムを追加", "Add column").click();
-        await button(p, "登録済みから選ぶ", "Choose existing").click();
-      },
-      marks: (p) => [p.locator(".reuse-groups .radio-list").last()],
+      query: "scenario=guide&sync=on&phone", size: [1240, 1300], go: settings, crop: section("s-sync"),
+      marks: (p) => [section("s-sync")(p).locator(".check").nth(2), p.locator(".sync-profiles")],
     },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {

@@ -293,19 +293,23 @@ const run = {
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
     await shot("sync", await around(scan, 60, 24));
   },
-  /** PC にあるプロファイルから選ぶ画面。PC は見つからないので、前の同期で届いたことにする */
+  /** 同期するプロファイルを選ぶ画面。PC は見つからないので、前の同期で届いたことにする */
   async profiles() {
     const profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
-    await launchWith({ "workspace.json": workspace(), "sync.json": { port: 47615, key: "A".repeat(43), hosts: [], pc: "PC", profiles } });
+    const sync = { later: { on: true, at: 0 }, profiles: { on: true, at: 1 }, items: [{ site: "x", name: tr("X メイン", "X main"), state: "on", at: 1 }] };
+    const now = Math.floor(Date.now() / 1000);
+    await launchWith({ "workspace.json": { ...workspace(), sync }, "sync.json": { port: 47615, key: "A".repeat(43), hosts: [], pc: "PC", syncedAt: now - 3600, missedAt: now, pcVersion: null, profiles } });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
     await menuEnd();
-    await tap(tr("カラムを追加", "Add column"));
-    await tap(tr("登録済みから選ぶ", "Choose existing"));
+    await tap(tr("設定", "Settings"));
+    const last = profiles[1].name;
+    for (let i = 0; i < 16 && !nodes().some((n) => n.text === last && n.box[3] < 2000); i++) await swipe(1800, 1300);
     await sleep(600);
-    const [, top] = (await find("Pommu")).box;
-    const [, , , bottom] = (await find(profiles[1].name)).box;
-    await shot("profile-sync", [40, top - 50, 1040, bottom + 50]);
+    const [, , , bottom] = (await find(last)).box;
+    const text = nodes().filter((n) => n.text === tr("プロファイル", "Profiles")).at(-1).box;
+    const [, top] = nodes().filter((n) => n.text === sync.items[0].name).at(-1).box;
+    await shot("profile-sync", [60, text[1] - 30, 1020, text[3] + 30], [60, top - 40, 1020, bottom + 60]);
   },
 };
 /** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */
