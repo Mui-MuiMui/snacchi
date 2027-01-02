@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -363,11 +364,11 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
     val firm = with(LocalDensity.current) { DragAxis.SIDEWAYS.dp.toPx() }.let { remember(touch, it) { FirmTouch(touch, it) } }
     CompositionLocalProvider(LocalViewConfiguration provides firm) {
     Row(Modifier.fillMaxSize().horizontalScroll(scroll), Arrangement.spacedBy(GAP)) {
-        columns.forEach { c ->
+        columns.forEachIndexed { i, c ->
             key(c.id) { CompositionLocalProvider(LocalViewConfiguration provides touch) {
                 val host = app.host(c)
                 val othersScroll = { app.workspace.shown.any { it.id != c.id && app.host(it).scrollsVertically } }
-                Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
+                Column(Modifier.width(width).fillMaxHeight().skippedOffScreen(i, step, scroll).clip(RoundedCornerShape(10.dp)).background(p.surface)) {
                     Row(Modifier.fillMaxWidth().height(44.dp).ignoreDragsWhile(c.id, othersScroll).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
@@ -382,6 +383,22 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
     }
     }
     }
+}
+
+/**
+ * 横に動いている間、画面の外のカラムを描かない。描くと、1 コマごとに全カラムのページを描き直す。
+ * 止まっている間は描く。描かれないページは `requestAnimationFrame` が毎秒 4 回ほどに減り、更新や新着の確認に響くおそれがある
+ */
+@Composable
+private fun Modifier.skippedOffScreen(index: Int, step: Float, scroll: ScrollState): Modifier {
+    val seen by remember(index, step, scroll) {
+        derivedStateOf {
+            val left = index * step - scroll.value
+            val ahead = step / 2 // 速く動かしても間に合うように、見える少し前から描く
+            !scroll.isScrollInProgress || (left < scroll.viewportSize + ahead && left + step > -ahead)
+        }
+    }
+    return drawWithContent { if (seen) drawContent() }
 }
 
 /** 指がはっきり動くまで、スクロールを始めない */

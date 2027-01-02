@@ -47,4 +47,27 @@ class VerticalMotionTest {
         val tap = VerticalMotion().apply { touched(); released(1000) }
         assertEquals(false, tap.isMoving(tap.coast(20f, 1000, 10)))
     }
+
+    /** 動いているカラムの列に触れて止めた指は、ページに届かない。以前は、縦に動かし続けている扱いのままになった */
+    @Test fun aFingerThatNeverReachedThePageDoesNotCount() {
+        val m = VerticalMotion()
+        assertEquals(false, m.dragged())
+        assertEquals(false, m.isMoving(0))
+        val cancelled = VerticalMotion().apply { touched(); released(1000) }
+        assertEquals(false, cancelled.dragged())
+    }
+
+    @Test fun itAlwaysEnds() {
+        val lost = VerticalMotion().apply { touched(); dragged(); noFingers() } // 離れた知らせが届かなかった
+        assertEquals(false, lost.isMoving(0))
+        val endless = flicked() // ページが自分で動き続けた
+        assertEquals(false, endless.isMoving(endless.coast(20f, 1000, 300)))
+    }
+
+    @Test fun theNextTouchElsewhereDoesNotEndACoast() {
+        val m = flicked()
+        val end = m.coast(20f, 1000, 10)
+        m.noFingers()
+        assertEquals(true, m.isMoving(end))
+    }
 }
