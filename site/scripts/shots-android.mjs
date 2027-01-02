@@ -49,8 +49,8 @@ const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`);
 /** メニューの項目 1 行。`last` があれば、その文字まで */
 const menuRow = async (text, last = text) => [40, (await find(text)).box[1] - 40, 1040, (await find(last)).box[3] + 40];
 /** 文字を含む、いちばん内側のボタン */
-const buttonOf = async (text) => {
-  const [l, t, r, b] = (await find(text)).box;
+const buttonOf = async (text, nth) => {
+  const [l, t, r, b] = (await find(text, nth)).box;
   const area = ([x1, y1, x2, y2]) => (x2 - x1) * (y2 - y1);
   const outer = nodes().map((n) => n.box).filter((o) => o[0] < l && o[1] < t && o[2] > r && o[3] > b).sort((p, q) => area(p) - area(q));
   return grow(outer[0], 8);
@@ -177,12 +177,12 @@ const run = {
     installDebug();
     launch();
     await sleep(2500);
-    await shot("empty", await around(tr("カラムを追加", "Add column"), 64, 36));
+    await shot("empty", await buttonOf(tr("カラムを追加", "Add column")));
     await tap(tr("カラムを追加", "Add column"));
     await sleep(600);
     const [, top] = (await find("X")).box;
     const [, , , bottom] = (await find("Web")).box;
-    await shot("add-column", [40, top - 80, 1040, bottom + 20], await around(tr("新しいプロファイル", "New profile"), 110, 36), await around(tr("カラムを追加", "Add column"), 320, 36, -1));
+    await shot("add-column", [40, top - 80, 1040, bottom + 20], await around(tr("新しいプロファイル", "New profile"), 110, 36), await buttonOf(tr("カラムを追加", "Add column"), -1));
   },
   /** カラムのメニューと、ほかのアプリのリンク */
   async app() {

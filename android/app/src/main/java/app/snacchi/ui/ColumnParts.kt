@@ -6,10 +6,8 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,7 +18,6 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -30,21 +27,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.snacchi.AppState
 import app.snacchi.site.ColumnHost
-import app.snacchi.site.HomeList
 import app.snacchi.site.NOTICE_MS
-import app.snacchi.site.PostLink
-import app.snacchi.site.isLoginPage
 import app.snacchi.site.outsideHost
 import app.snacchi.tr
 import app.snacchi.workspace.Column
-import app.snacchi.workspace.Command
 import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
-import app.snacchi.workspace.ZOOM_DEFAULT
-import app.snacchi.workspace.ZOOM_MAX
-import app.snacchi.workspace.ZOOM_MIN
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.delay
 

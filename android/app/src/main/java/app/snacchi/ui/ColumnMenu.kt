@@ -126,16 +126,18 @@ private fun StartPageChoice(column: Column, url: String, homeList: HomeList?, on
         MenuRow(Glyph.Flag, tr("最初に開くページ", "Start page"), note = shortUrl(start)) {
             RowButton(tr("解除", "Clear"), { onPick(null) }, Modifier.semantics { contentDescription = tr("最初に開くページの指定を解除", "Clear start page") })
         }
-        MenuLine()
     }
     val note = when {
         list == null -> hint
         list.url == null -> tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")
         else -> null
     }
+    val pickList = list != null && (list.url == null || list.url != start)
+    val pickPage = list == null && (start == null || shortUrl(start) != shortUrl(url))
+    if (start != null && (pickList || pickPage)) MenuLine()
     when {
-        list != null && (list.url == null || list.url != start) -> PickRow(tr("表示中のリストを最初に開く", "Set this list as start page"), note, list.url != null) { onPick(list.url) }
-        list == null && (start == null || shortUrl(start) != shortUrl(url)) ->
+        pickList -> PickRow(tr("表示中のリストを最初に開く", "Set this list as start page"), note, list.url != null) { onPick(list.url) }
+        pickPage ->
             PickRow(if (hint != null) tr("ホームを最初に開く", "Set Home as start page") else tr("このページを最初に開く", "Set as start page"), note, PostLink.normalize(url)?.let(::isLoginPage) != true) { onPick(url) }
         note != null -> Text(note, Modifier.padding(start = 46.dp, end = 14.dp, bottom = 10.dp), color = LocalPalette.current.textMuted, fontSize = 12.sp, lineHeight = 17.sp)
     }
