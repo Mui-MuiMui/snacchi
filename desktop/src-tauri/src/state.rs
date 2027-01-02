@@ -8,7 +8,8 @@ use std::sync::Mutex;
 
 use crate::lang::{self, tr};
 use crate::workspace::{
-    self, Change, ColumnId, SaveError, Workspace, WorkspaceCommand, WorkspaceError,
+    self, Change, ColumnId, SaveError, SharedProfile, SyncChoices, Workspace, WorkspaceCommand,
+    WorkspaceError,
 };
 
 pub struct AppState {
@@ -22,6 +23,9 @@ struct Inner {
     /// 起動時に起きたことのうち、UI が聞き始めてから知らせるもの
     startup_notice: Option<String>,
 }
+
+/// 変更後のワークスペース、起きた変更、保存に失敗した理由
+type Applied = (Workspace, Vec<Change>, Option<SaveError>);
 
 impl AppState {
     /// `config_root` は `%APPDATA%`。設定ファイルが壊れていたら、中身を残すために別名へ移して空で始める
@@ -73,13 +77,25 @@ impl AppState {
 
     /// 命令を適用して、変更後のワークスペースと起きた変更を返す。変わったものがあれば、すぐ保存する。
     /// 保存に失敗しても適用は取り消さず、失敗は 2 つ目の値で返す
-    pub fn apply(
+    pub fn apply(&self, cmd: WorkspaceCommand) -> Result<Applied, WorkspaceError> {
+        self.edit(|ws| ws.apply(cmd))
+    }
+
+    /// 同期した端末で、あとから変えたものに合わせる
+    pub fn take_shared(&self, choices: &SyncChoices, theirs: &[SharedProfile]) -> Applied {
+        let now = crate::read_later::now();
+        let take = |ws: &mut Workspace| Ok(ws.take_shared(choices, theirs, now));
+        let edited = self.edit::<std::convert::Infallible>(take);
+        edited.unwrap_or_else(|never| match never {})
+    }
+
+    fn edit<E>(
         &self,
-        cmd: WorkspaceCommand,
-    ) -> Result<(Workspace, Vec<Change>, Option<SaveError>), WorkspaceError> {
+        edit: impl FnOnce(&mut Workspace) -> Result<Vec<Change>, E>,
+    ) -> Result<Applied, E> {
         let mut g = self.lock();
         let before = g.workspace.clone();
-        let changes = g.workspace.apply(cmd)?;
+        let changes = edit(&mut g.workspace)?;
         let mut save_error = None;
         // 知らないサイトのものだけが変わったときは、`changes` に出ない
         if g.workspace != before {

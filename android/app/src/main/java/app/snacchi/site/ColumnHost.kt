@@ -66,7 +66,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     var column = column
         private set
     val state = ColumnState().apply { url = column.url }
-    var web: WebView? = null
+    var web: SiteWebView? = null
         private set
     private var context: MutableContextWrapper? = null
 
@@ -177,6 +177,24 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
     }
 
     fun forward() { web?.goForward() }
+
+    /** いまの指の動きを、離すまでサイトに任せる。カラムの列の横スクロールにも取らせない */
+    fun leaveTouchToSite() {
+        if (vertical.touching) web?.leaveTouchToSite() // ページに届いていない指に使うと、次の操作まで効き続ける
+    }
+
+    private val vertical = VerticalMotion()
+
+    /** 指の動きが縦に決まった。離すまでサイトに任せる */
+    fun dragVertically() {
+        if (vertical.dragged()) leaveTouchToSite()
+    }
+
+    /** 画面に最初の指が触れるところ。前の操作の指は残っていない */
+    fun noFingers() = vertical.noFingers()
+
+    /** 指で始めた縦スクロールが、慣性も含めて続いているか */
+    val scrollsVertically: Boolean get() = web != null && vertical.isMoving(SystemClock.uptimeMillis())
 
     fun destroy() {
         val w = web ?: return
@@ -365,7 +383,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
         LinkTarget.External -> byUser.also { if (it) openOutside(url) }
     }
 
-    private inner class SiteWebView(context: Context) : WebView(context) {
+    inner class SiteWebView(context: Context) : WebView(context) {
         private var touch = 0f to 0f
         private val swipe = SwipeTracker()
         private var velocity: VelocityTracker? = null
@@ -378,10 +396,21 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
             return touch.first / s to touch.second / s
         }
 
+        fun leaveTouchToSite() {
+            swipe.leaveToSite()
+            parent?.requestDisallowInterceptTouchEvent(true)
+        }
+
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
             touch = event.x to event.y
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) events.touched(column)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    vertical.touched()
+                    events.touched(column)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> vertical.released(SystemClock.uptimeMillis())
+            }
             return trackSwipe(event) || super.onTouchEvent(event)
         }
 
@@ -399,7 +428,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
                     val (x, y) = touchedCss()
                     if (events.canSwipe()) evaluateJavascript(Adapter.swipeFreeScript(x, y)) { if (mine == gesture) swipe.free = it == "true" }
                 }
-                MotionEvent.ACTION_POINTER_DOWN -> swipe.secondFinger()
+                MotionEvent.ACTION_POINTER_DOWN -> swipe.leaveToSite() // 拡大の操作
             }
             // 指に付いて画面が動くので、画面の上の位置で速さを測る
             velocity?.addMovement(MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) })
@@ -447,6 +476,7 @@ class ColumnHost(private val app: Context, column: Column, private val events: H
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
             super.onScrollChanged(l, t, oldl, oldt)
+            vertical.scrolled((t - oldt) / resources.displayMetrics.density, SystemClock.uptimeMillis())
             events.scrolled(column, if (t <= 0) Int.MIN_VALUE else t - oldt)
         }
     }

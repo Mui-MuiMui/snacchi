@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -48,7 +49,7 @@ fun UpdateCheck(app: AppState) {
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton({
+        SoftButton({
             checking = true
             result = null
             app.updater.checkNow { checking = false; result = it }
@@ -69,10 +70,10 @@ fun UpdateProgress(app: AppState, modifier: Modifier = Modifier) {
 
 /** 「あとで」のあとも見失わないように、更新の項目へたどるアイコンに点を付ける */
 @Composable
-fun UpdateDotIcon(app: AppState, glyph: Glyph, label: String) {
+fun UpdateDotIcon(app: AppState, glyph: Glyph, label: String, tint: Color = LocalPalette.current.text) {
     val offered = app.updater.state.offered != null
     Box {
-        GlyphIcon(glyph, if (offered) tr("$label（アプリの更新あり）", "$label (update available)") else label)
+        GlyphIcon(glyph, if (offered) tr("$label（アプリの更新あり）", "$label (update available)") else label, tint = tint)
         if (offered) Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(LocalPalette.current.accent))
     }
 }
@@ -84,18 +85,18 @@ fun UpdateDialogs(app: AppState, busy: Boolean) {
         // ほかのものを開いているうちは、割り込まない
         is UpdateState.Available -> if (s.ask && !busy && app.pendingOpen == null && app.sheet == null && app.selecting == null && app.fullscreen == null) AlertDialog(
             { updater.dismiss() }, title = { Text(tr("新しいバージョン ${s.version}", "Version ${s.version} is available")) }, text = { Text(tr("更新すると、アプリが再起動します。", "The app will restart to finish updating.")) },
-            confirmButton = { TextButton({ updater.start() }) { Text(tr("更新する", "Update")) } },
-            dismissButton = { TextButton({ updater.postpone() }) { Text(tr("あとで", "Later")) } },
+            confirmButton = { Button({ updater.start() }) { Text(tr("更新する", "Update")) } },
+            dismissButton = { PlainButton({ updater.postpone() }) { Text(tr("あとで", "Later")) } },
         )
         is UpdateState.Draft -> AlertDialog(
             { updater.dismiss() }, title = { Text(tr("入力中の文章があります", "You have unsent text")) }, text = { Text(tr("更新すると消えます。", "Updating will discard it.")) },
-            confirmButton = { TextButton({ updater.loseDrafts() }) { Text(tr("更新", "Update")) } },
-            dismissButton = { TextButton({ updater.dismiss() }) { Text(tr("キャンセル", "Cancel")) } },
+            confirmButton = { Button({ updater.loseDrafts() }) { Text(tr("更新", "Update")) } },
+            dismissButton = { PlainButton({ updater.dismiss() }) { Text(tr("キャンセル", "Cancel")) } },
         )
         is UpdateState.Failed -> AlertDialog(
             { updater.dismiss() }, title = { Text(tr("更新できませんでした", "Couldn’t update")) }, text = { Text(s.message) },
-            confirmButton = { TextButton({ updater.start() }) { Text(tr("再試行", "Try again")) } },
-            dismissButton = { TextButton({ updater.dismiss() }) { Text(tr("閉じる", "Close")) } },
+            confirmButton = { Button({ updater.start() }) { Text(tr("再試行", "Try again")) } },
+            dismissButton = { PlainButton({ updater.dismiss() }) { Text(tr("閉じる", "Close")) } },
         )
         else -> Unit
     }

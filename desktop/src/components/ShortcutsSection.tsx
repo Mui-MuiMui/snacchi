@@ -1,5 +1,6 @@
 import type { Shortcut } from "../bindings/Shortcut";
 import { tr } from "../lang";
+import { IconKeyboard } from "./Icons";
 
 /** 割り当ては `site_host/keys.rs` */
 const shortcuts = (): Record<Shortcut["type"], { keys: string[][]; label: string }> => ({
@@ -17,7 +18,7 @@ const shortcuts = (): Record<Shortcut["type"], { keys: string[][]; label: string
 export function ShortcutsSection() {
   return (
     <section aria-labelledby="s-keys">
-      <h2 id="s-keys">{tr("キーボードショートカット", "Keyboard shortcuts")}</h2>
+      <h2 id="s-keys"><IconKeyboard />{tr("キーボードショートカット", "Keyboard shortcuts")}</h2>
       <dl className="shortcuts">
         {Object.entries(shortcuts()).map(([type, { keys, label }]) => (
           <div key={type}>

@@ -1,5 +1,5 @@
 // Android の画面を、エミュレーターで撮る。使い方と準備は README.md
-//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync> ...
+//   node scripts/shots-android.mjs <ja|en> <download|install|scan|update|dialog|add|app|icon|search|later|sync|profiles> ...
 // アカウントやタイムラインが写らないように、まっさらの仮想スマホで、ログインせずに撮る
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -46,8 +46,20 @@ const tap = async (text, nth) => { const [l, t, r, b] = (await find(text, nth)).
 const shot = async (name, ...marks) => saveShot(lang, `android-${name}`, adb("exec-out", "screencap", "-p"), marks, 0.7);
 const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`); await sleep(700); };
 
-/** カラムのメニューの下のほうを出す */
-const menuEnd = () => swipe(1900, 700);
+/** メニューの項目 1 行。`last` があれば、その文字まで */
+const menuRow = async (text, last = text) => [40, (await find(text)).box[1] - 40, 1040, (await find(last)).box[3] + 40];
+/** 文字を含む、いちばん内側のボタン。画面が動いている間は、止まるまで待つ */
+const buttonOf = async (text, nth = 0) => {
+  const area = ([l, t, r, b]) => (r - l) * (b - t);
+  for (let i = 0; i < 10; i++) {
+    const all = nodes();
+    const inner = all.filter((n) => n.text === text).at(nth)?.box;
+    const outer = inner && all.map((n) => n.box).filter((o) => o[0] <= inner[0] && o[1] <= inner[1] && o[2] >= inner[2] && o[3] >= inner[3] && area(o) > area(inner));
+    if (outer?.length) return grow(outer.sort((p, q) => area(p) - area(q))[0], 8);
+    await sleep(500);
+  }
+  throw new Error("ボタンが見つかりません：" + text);
+};
 
 function setUp() {
   sh(`cmd locale set-device-locale ${tr("ja-JP", "en-US")}`);
@@ -161,7 +173,7 @@ const run = {
     installDebug();
     launch();
     await sleep(5000);
-    await shot("update-dialog", await around(tr("更新する", "Update"), 32, 36, -1));
+    await shot("update-dialog", await buttonOf(tr("更新する", "Update"), -1));
     await tap(tr("あとで", "Later"));
     server.close();
   },
@@ -170,12 +182,12 @@ const run = {
     installDebug();
     launch();
     await sleep(2500);
-    await shot("empty", await around(tr("カラムを追加", "Add column"), 64, 36));
+    await shot("empty", await buttonOf(tr("カラムを追加", "Add column")));
     await tap(tr("カラムを追加", "Add column"));
     await sleep(600);
     const [, top] = (await find("X")).box;
     const [, , , bottom] = (await find("Web")).box;
-    await shot("add-column", [40, top - 80, 1040, bottom + 20], await around(tr("新しいプロファイル", "New profile"), 110, 36), await around(tr("カラムを追加", "Add column"), 320, 36, -1));
+    await shot("add-column", [40, top - 80, 1040, bottom + 20], await around(tr("新しいプロファイル", "New profile"), 110, 36), await buttonOf(tr("カラムを追加", "Add column"), -1));
   },
   /** カラムのメニューと、ほかのアプリのリンク */
   async app() {
@@ -183,16 +195,10 @@ const run = {
     await shot("main", await around(tr("メニュー", "Menu"), 20, 20));
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
-    const [, refresh] = (await find(tr("自動更新", "Auto-refresh"))).box;
-    const [, notify, , notifyEnd] = (await find(tr("新着を通知する", "Notify me"))).box;
-    const [, start] = (await find(tr("最初に開くページ", "Start page"))).box;
-    const [, icon] = (await find(tr("アイコン", "Icon"))).box;
-    await shot("column-menu", [40, refresh - 20, 1040, notify - 50], [40, notify - 34, 1040, notifyEnd + 34], [40, start - 20, 1040, icon - 70]);
+    await shot("column-menu", await menuRow(tr("自動更新", "Auto-refresh")), await menuRow(tr("新着を通知する", "Notify me")), await menuRow(tr("ホームを最初に開く", "Set Home as start page"), tr("上のタブで", "To start on a list")));
     const save = tr("いいねした画像・動画を保存", "Save liked images and videos");
     await tapAt(970, (await find(save)).box[1] + 20);
-    const [, saveTop, , saveBottom] = (await find(save)).box;
-    await shot("save-liked", [40, saveTop - 34, 1040, saveBottom + 34]);
-    await menuEnd();
+    await shot("save-liked", await menuRow(save));
     await tap(tr("設定", "Settings"));
     const links = tr("スマホの設定を開く", "Open phone settings");
     for (let i = 0; i < 6 && !nodes().some((n) => n.text === links); i++) await swipe(1900, 700);
@@ -228,9 +234,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("まとめて検索", "Search sites");
     await sleep(800);
-    await menuEnd();
-    const [l, t, r, b] = (await find(open)).box;
-    await shot("search-menu", [l - 80, t - 30, r + 20, b + 30]); // 右はすぐ隣に次のボタンがある
+    await shot("search-menu", await buttonOf(open));
     // キーボードを止める。日本語のキーボードは、英字をひらがなに変えてしまう
     const keyboards = sh("ime list -s").split(/\s+/);
     keyboards.forEach((id) => sh(`ime disable ${id}`));
@@ -265,8 +269,7 @@ const run = {
     await tap(tr("メニュー", "Menu"));
     const open = tr("あとで見る", "Saved for later");
     await sleep(800);
-    await menuEnd();
-    await shot("read-later-menu", await around(open, 80, 30));
+    await shot("read-later-menu", await buttonOf(open));
     await tap(open);
     const [, top] = (await find(tr("サンプル太郎", "Sample Taro"))).box;
     const [, , , bottom] = (await find("2026")).box;
@@ -282,16 +285,32 @@ const run = {
     const [, , x2, y2] = last(tr("あとで読む", "To read"));
     await shot("later-tag", grow([x1, y1, x2, y2], 30), await around(tr("新しいタグ", "New tag"), 60, 40));
   },
-  /** 「あとで見る」の同期。PC とつなぐ前の設定の画面 */
+  /** PC との同期。つなぐ前の設定の画面 */
   async sync() {
     await launchWith({ "workspace.json": workspace() });
     await tap(tr("メニュー", "Menu"));
     await sleep(800);
-    await menuEnd();
     await tap(tr("設定", "Settings"));
     const scan = tr("QR コードを読み取る", "Scan QR code");
     for (let i = 0; i < 12 && !nodes().some((n) => n.text === scan && n.box[3] < 1900); i++) await swipe(1800, 1200);
     await shot("sync", await around(scan, 60, 24));
+  },
+  /** 同期するプロファイルを選ぶ画面。PC は見つからないので、前の同期で届いたことにする */
+  async profiles() {
+    const profiles = [{ site: "pommu", name: "Pommu" }, { site: "misskey_io", name: tr("Misskey 趣味", "Misskey hobby") }];
+    const sync = { later: { on: true, at: 0 }, profiles: { on: true, at: 1 }, items: [{ site: "x", name: tr("X メイン", "X main"), state: "on", at: 1 }] };
+    const now = Math.floor(Date.now() / 1000);
+    await launchWith({ "workspace.json": { ...workspace(), sync }, "sync.json": { port: 47615, key: "A".repeat(43), hosts: [], pc: "PC", syncedAt: now - 3600, missedAt: now, pcVersion: null, profiles } });
+    await tap(tr("メニュー", "Menu"));
+    await sleep(800);
+    await tap(tr("設定", "Settings"));
+    const last = profiles[1].name;
+    for (let i = 0; i < 16 && !nodes().some((n) => n.text === last && n.box[3] < 2000); i++) await swipe(1800, 1300);
+    await sleep(600);
+    const [, , , bottom] = (await find(last)).box;
+    const text = nodes().filter((n) => n.text === tr("プロファイル", "Profiles")).at(-1).box;
+    const [, top] = nodes().filter((n) => n.text === sync.items[0].name).at(-1).box;
+    await shot("profile-sync", [60, text[1] - 30, 1020, text[3] + 30], [60, top - 40, 1020, bottom + 60]);
   },
 };
 /** 「あとで見る」の見本の画像。実在の投稿を使わないための、図形だけの絵 */

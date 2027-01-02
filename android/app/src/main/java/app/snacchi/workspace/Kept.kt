@@ -51,6 +51,7 @@ fun Workspace.toFile(): JsonObject {
         val columns = JsonArray((all["columns"] as JsonArray).map { JsonObject(it.jsonObject - "set") })
         all = JsonObject(all - "sets" - "current_set" + ("columns" to columns))
     }
+    if (sync == SyncChoices()) all = JsonObject(all - "sync")
     // 0.2.0 までの版は、知らない項目があると設定全体を読めない。使っていなければ書かない
     val unused = listOfNotNull("quiet_hours".takeIf { settings.quietHours == QuietHours() }, "language".takeIf { settings.language == Language.System })
     all = JsonObject(all + ("settings" to JsonObject(all.getValue("settings").jsonObject - unused.toSet())))

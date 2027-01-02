@@ -48,8 +48,8 @@ class SwipeTracker {
         return Step.Claim
     }
 
-    /** 2 本目の指が触れた。拡大の操作なので引き取らない */
-    fun secondFinger() { alive = false }
+    /** この指の動きは、離すまでサイトに任せる */
+    fun leaveToSite() { alive = false }
 
     /** 指が離れた。隣へ移るなら -1（左の隣）か 1（右の隣）、戻すなら 0。引き取っていなければ null。`velocity` は dp/秒 */
     fun up(width: Float, velocity: Float): Int? {

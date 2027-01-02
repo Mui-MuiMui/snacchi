@@ -41,7 +41,7 @@ import app.snacchi.site.Notice
 import app.snacchi.site.PostLink
 import app.snacchi.site.PostRef
 import app.snacchi.site.Resolved
-import app.snacchi.sync.LaterList
+import app.snacchi.sync.Synced
 import app.snacchi.sync.Syncer
 import app.snacchi.update.Updater
 import app.snacchi.workspace.Column
@@ -54,12 +54,20 @@ import app.snacchi.workspace.ReadLaterFile
 import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SaveFailures
 import app.snacchi.workspace.SettingsFile
+import app.snacchi.workspace.ProfileName
+import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
 import app.snacchi.workspace.Theme
 import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.WorkspaceException
 import app.snacchi.workspace.apply
+import app.snacchi.workspace.SyncChoices
+import app.snacchi.workspace.SyncRow
+import app.snacchi.workspace.sharedProfiles
+import app.snacchi.workspace.syncRows
+import app.snacchi.workspace.syncs
+import app.snacchi.workspace.takeShared
 import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
 import app.snacchi.workspace.withDefaultSetNamed
@@ -127,7 +135,7 @@ data class DraftOpen(val columnId: String, val url: String, val search: Boolean)
 data class PendingImport(val file: SettingsFile, val opens: Int)
 
 /** ワークスペースとカラムの持ち主。画面と常駐サービスの両方が使うので、Activity より長く生きる。メインスレッドで使う */
-class AppState(private val app: Application) : HostEvents, LaterList {
+class AppState(private val app: Application) : HostEvents, Synced {
     private val store = Store(File(app.filesDir, "workspace.json"))
     private val laterFile = ReadLaterFile(File(app.filesDir, "read-later.json"))
     private val writer = Executors.newSingleThreadExecutor()
@@ -260,15 +268,50 @@ class AppState(private val app: Application) : HostEvents, LaterList {
 
     fun host(column: Column): ColumnHost = hosts.getOrPut(column.id) { ColumnHost(app, column, this) }
 
+    override val sharedProfiles: List<SharedProfile> get() = workspace.sharedProfiles
+
+    override val syncChoices: SyncChoices get() = workspace.sync
+
+    override fun takeShared(choices: SyncChoices, theirs: List<SharedProfile>): Boolean {
+        val before = workspace
+        val next = before.takeShared(choices, theirs, System.currentTimeMillis() / 1000)
+        if (next == before) return false
+        commit(next)
+        (before.profiles.map { it.id } - next.profiles.map { it.id }.toSet()).forEach(::clearProfile)
+        forgetUnsentDeletions()
+        return true
+    }
+
+    /** 「あとで見る」の削除を PC に伝えるか */
+    private val tellsLater: Boolean get() = syncer.connected && workspace.sync.later.on
+
+    /** 「あとで見る」の同期をオフにしたら、PC に伝えるための削除の記録を捨てる */
+    private fun forgetUnsentDeletions() {
+        if (!workspace.sync.later.on) readLater.forgetDeleted().let { if (it != readLater) keepLater(it) }
+    }
+
+    /** 同期するかを選べるプロファイル */
+    val syncRows: List<SyncRow> get() = workspace.syncRows(syncer.pairing?.profiles.orEmpty())
+
+    /** 削除すると、PC からも削除されるか */
+    fun deletesOnPc(profile: app.snacchi.workspace.Profile): Boolean = syncer.connected && workspace.syncs(profile)
+
     fun dispatch(cmd: Command): Boolean {
+        // 同期していない間の削除は、あとでつないだ PC に伝えない
+        val gone = (cmd as? Command.DeleteProfile)?.takeIf { !syncer.connected }?.let { c -> workspace.profiles.find { it.id == c.id } }
         val next = try {
-            workspace.apply(cmd)
+            (if (gone != null) workspace.apply(Command.SetProfileSync(listOf(ProfileName(gone.site, gone.name)), false)) else workspace).apply(cmd)
         } catch (e: WorkspaceException) {
             message = e.message
             return false
         }
         commit(next)
         if (cmd is Command.DeleteProfile) clearProfile(cmd.id)
+        if (cmd is Command.SetSyncFeature) forgetUnsentDeletions()
+        when (cmd) {
+            is Command.SetColumnIcon, is Command.AddWebColumn, is Command.CreateProfile, is Command.RenameProfile, is Command.DeleteProfile, is Command.SetSyncFeature, is Command.SetProfileSync, is Command.Import -> syncer.changed()
+            else -> Unit
+        }
         if (cmd is Command.UpdateSettings || cmd is Command.Import) {
             applyTheme()
             applyLanguage()
@@ -357,14 +400,14 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     }
 
     fun removeLater(post: LaterPost) {
-        keepLater(readLater.without(post.url, System.currentTimeMillis() / 1000, record = syncer.connected))
+        keepLater(readLater.without(post.url, System.currentTimeMillis() / 1000, record = tellsLater))
         writer.execute { laterFile.removeThumb(post.url) }
         syncer.changed()
     }
 
     /** 利用者がタグを変えた。`record` は、削除を PC に伝えるか。変わらなければ何もしない */
     fun editLater(change: (list: ReadLater, now: Long, record: Boolean) -> ReadLater) {
-        val next = change(readLater, System.currentTimeMillis() / 1000, syncer.connected)
+        val next = change(readLater, System.currentTimeMillis() / 1000, tellsLater)
         if (next == readLater) return
         keepLater(next)
         syncer.changed()
@@ -535,13 +578,14 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     fun activityStarted() {
         started++
         updateVisibility()
-        if (started == 1) syncer.opened()
+        if (started == 1) syncer.appOpened()
         updater.check()
     }
 
     fun activityStopped() {
         started--
         if (!foreground) {
+            syncer.appClosed()
             hosts.values.forEach { it.setVisible(false); it.appHidden() }
             flush()
         }
@@ -765,6 +809,9 @@ class AppState(private val app: Application) : HostEvents, LaterList {
     override fun touched(column: Column) {
         currentId = column.id
     }
+
+    /** 画面に最初の指が触れるところ */
+    fun firstTouch() = hosts.values.forEach { it.noFingers() }
 
     override fun canSwipe() = settling == null && workspace.shown.size > 1 && (!wide || overflowing)
 

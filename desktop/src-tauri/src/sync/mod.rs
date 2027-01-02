@@ -1,15 +1,18 @@
-//! 「あとで見る」を、同じネットワークにいるスマホとそろえる（architecture.md §4.11）。PC は待つ側で、自分からは探さない。
+//! 「あとで見る」（architecture.md §4.11）と、プロファイル（§4.13）を、同じネットワークにいるスマホとそろえる。PC は待つ側で、自分からは探さない。
 //!
 //! つないだ端末と鍵は、`workspace.json` の隣の `sync.json` に置く。鍵を外に出さないため、設定の書き出しには入れない。
 
 mod server;
 mod wire;
 
+pub use server::Theirs;
+
 use std::collections::BTreeSet;
 use std::io;
-use std::net::{Ipv4Addr, TcpListener, ToSocketAddrs, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use qrcode::{Color, EcLevel, QrCode};
@@ -22,7 +25,7 @@ use crate::lang::tr;
 use crate::read_later::{now, ReadLater};
 use crate::state::set_aside;
 use crate::update::Version;
-use crate::workspace;
+use crate::workspace::{self, SharedProfile};
 use wire::{Channel, Greeting, Key};
 
 /// 最初に試すポート。使われていれば、空いているものを選ぶ
@@ -41,6 +44,12 @@ struct Device {
     /// 前の通信でスマホが名乗ったバージョン。空は、名乗らない 1.3.0 以前。1.4.0 にしてから通信していなければ `None`
     #[serde(default)]
     version: Option<String>,
+    /// 前の同期で、スマホにあったプロファイル
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    profiles: Vec<SharedProfile>,
+    /// 前の同期で、開いているスマホが知らせを待っていたところ。1.3.1 までのスマホにはない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    address: Option<SocketAddr>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +146,12 @@ impl Sync {
             error: g.error.clone(),
             devices: devices.collect(),
             qr: g.pending.as_ref().map(|p| qr(&code(p, g.saved.port))),
+            profiles: if g.saved.on {
+                let all = g.saved.devices.iter().flat_map(|d| &d.profiles);
+                all.cloned().collect()
+            } else {
+                vec![]
+            },
         }
     }
 
@@ -170,6 +185,8 @@ impl Sync {
                 key: p.key,
                 last_sync: None,
                 version: None,
+                profiles: vec![],
+                address: None,
             };
             self.change(&mut g, |s| s.devices.push(device))?;
         }
@@ -194,10 +211,40 @@ impl Sync {
         Ok(true)
     }
 
-    fn finished(&self, id: &str) -> io::Result<()> {
+    /// スマホにあるプロファイルを覚える
+    fn heard_profiles(&self, id: &str, profiles: &[SharedProfile]) -> io::Result<()> {
+        let mut g = self.lock();
+        let device = g.saved.devices.iter().find(|d| d.id == id);
+        if device.is_none_or(|d| d.profiles == profiles) {
+            return Ok(());
+        }
+        self.change(&mut g, |s| {
+            for d in s.devices.iter_mut().filter(|d| d.id == id) {
+                d.profiles = profiles.to_vec();
+            }
+        })
+    }
+
+    /// まだ一度も、終わりまで同期していない端末か
+    fn is_new(&self, id: &str) -> bool {
+        let g = self.lock();
+        let mut all = g.saved.devices.iter();
+        all.any(|d| d.id == id && d.last_sync.is_none())
+    }
+
+    /// 知らせを送る相手と、その鍵
+    fn listeners(&self) -> Vec<(SocketAddr, Key)> {
+        let g = self.lock();
+        let on = g.saved.on.then_some(&g.saved.devices);
+        let all = on.into_iter().flatten();
+        all.filter_map(|d| Some((d.address?, d.key))).collect()
+    }
+
+    fn finished(&self, id: &str, address: Option<SocketAddr>) -> io::Result<()> {
         self.change(&mut self.lock(), |s| {
             for d in s.devices.iter_mut().filter(|d| d.id == id) {
                 d.last_sync = Some(now());
+                d.address = address;
             }
         })
     }
@@ -219,7 +266,33 @@ pub fn init(app: &AppHandle) {
     let mut g = sync.lock();
     if g.saved.on {
         listen(app, &sync, &mut g);
+        drop(g);
+        tell_phones(app);
     }
+}
+
+/// PC で変えたことを、いま snacchi を開いているスマホに知らせる。スマホはそれを見て同期を始める。
+/// 届いたかどうかは確かめない。開いていなければ、次に開いたときに同期する
+pub fn tell_phones(app: &AppHandle) {
+    let to = app.state::<Sync>().listeners();
+    if to.is_empty() {
+        return;
+    }
+    let news = to
+        .into_iter()
+        .map(|(at, key)| (at, wire::news(&key, now(), wire::random())));
+    let news: Vec<_> = news.collect();
+    tauri::async_runtime::spawn(async move {
+        let socket = tokio::net::UdpSocket::bind((own_address(), 0)).await?;
+        // 届かないことがあるので 2 回送る。スマホは、同じものを 2 回受け取っても 1 回だけ使う
+        for wait in [0, 500] {
+            tokio::time::sleep(Duration::from_millis(wait)).await;
+            for (at, bytes) in &news {
+                let _ = socket.send_to(bytes, at).await;
+            }
+        }
+        io::Result::Ok(())
+    });
 }
 
 pub fn set_on(app: &AppHandle, on: bool) -> io::Result<()> {
@@ -264,12 +337,17 @@ fn listen(app: &AppHandle, sync: &Sync, g: &mut Inner) {
     }
 }
 
-/// 同じ番号のポートを、TCP と UDP の両方で開ける
-fn open(port: u16) -> io::Result<(TcpListener, UdpSocket)> {
-    let address = match test_host() {
+/// 動作確認では、この PC の中だけで通信する
+fn own_address() -> Ipv4Addr {
+    match test_host() {
         Some(_) => Ipv4Addr::LOCALHOST,
         None => Ipv4Addr::UNSPECIFIED,
-    };
+    }
+}
+
+/// 同じ番号のポートを、TCP と UDP の両方で開ける
+fn open(port: u16) -> io::Result<(TcpListener, UdpSocket)> {
+    let address = own_address();
     let tcp = TcpListener::bind((address, port))?;
     let udp = UdpSocket::bind((address, tcp.local_addr()?.port()))?;
     tcp.set_nonblocking(true)?;

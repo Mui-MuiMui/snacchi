@@ -1,0 +1,95 @@
+{
+  "icons": {"a": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "b": "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoAAgEADsD+JaQAA3AAAAAA", "c": "data:image/webp;base64,UklGRgAAAABXRUJQVlA4WAoAAAAAAAAAfwAAfwAAAAAAAA=="},
+  "cases": [
+    {
+      "name": "あとから変えたアイコンに合わせる",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a", "icon_at": 100}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a", "icon_at": 100}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 200}],
+      "read": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 200}],
+      "after_on_pc": ["b"],
+      "after_on_phone": ["b"]
+    },
+    {
+      "name": "自分のほうがあとなら変えない",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a", "icon_at": 300}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a", "icon_at": 300}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 200}],
+      "read": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 200}],
+      "after_on_pc": ["a"],
+      "after_on_phone": ["a"]
+    },
+    {
+      "name": "前のバージョンで選んだものどうしは、PC のものにそろえる",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a"}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a"}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b"}],
+      "read": [{"site": "x", "name": "本アカ", "icon": "b"}],
+      "after_on_pc": ["a"],
+      "after_on_phone": ["b"]
+    },
+    {
+      "name": "選んだことがなければ、相手が選んだものを使う",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1"}],
+      "sent": [{"site": "x", "name": "本アカ"}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b"}],
+      "read": [{"site": "x", "name": "本アカ", "icon": "b"}],
+      "after_on_pc": ["b"],
+      "after_on_phone": ["b"]
+    },
+    {
+      "name": "相手が選んだことがなければ変えない",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a"}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a"}],
+      "theirs": [{"site": "x", "name": "本アカ"}],
+      "read": [{"site": "x", "name": "本アカ"}],
+      "after_on_pc": ["a"],
+      "after_on_phone": ["a"]
+    },
+    {
+      "name": "サイトのマークに戻したことも伝わる",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a", "icon_at": 100}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a", "icon_at": 100}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon_at": 200}],
+      "read": [{"site": "x", "name": "本アカ", "icon_at": 200}],
+      "after_on_pc": [null],
+      "after_on_phone": [null]
+    },
+    {
+      "name": "最後に選んだアイコンを伝え、わざと別のアイコンにしたカラムは変えない",
+      "profiles": [{"site": "x", "name": "本アカ"}],
+      "columns": [{"profile": "p1", "icon": "a", "icon_at": 100}, {"profile": "p1", "icon": "b", "icon_at": 200}, {"profile": "p1", "icon": "b", "icon_at": 200}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 200}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "c", "icon_at": 300}],
+      "read": [{"site": "x", "name": "本アカ", "icon": "c", "icon_at": 300}],
+      "after_on_pc": ["a", "c", "c"],
+      "after_on_phone": ["a", "c", "c"]
+    },
+    {
+      "name": "名前は大文字と小文字を区別しない。サイトが違えば別のもの",
+      "profiles": [{"site": "x", "name": "Main"}, {"site": "bluesky", "name": "Main"}],
+      "columns": [{"profile": "p1"}, {"profile": "p2"}],
+      "sent": [{"site": "x", "name": "Main"}, {"site": "bluesky", "name": "Main"}],
+      "theirs": [{"site": "x", "name": " MAIN ", "icon": "b", "icon_at": 1}],
+      "read": [{"site": "x", "name": "MAIN", "icon": "b", "icon_at": 1}],
+      "after_on_pc": ["b", null],
+      "after_on_phone": ["b", null]
+    },
+    {
+      "name": "同じ名前が 2 つ、知らないサイト、URL を指定したカラム、使えないアイコン、壊れたもの",
+      "profiles": [{"site": "x", "name": "本アカ"}, {"site": "web", "name": "example.com"}],
+      "columns": [{"profile": "p1", "icon": "a"}, {"profile": "p2", "icon": "a"}],
+      "sent": [{"site": "x", "name": "本アカ", "icon": "a"}, {"site": "web", "name": "example.com", "url": "https://example.com/", "icon": "a"}],
+      "theirs": [{"site": "x", "name": "本アカ", "icon": "b", "icon_at": 5}, {"site": "x", "name": "本アカ ", "icon": "c", "icon_at": 6}, {"site": "future_a", "name": "a"}, {"site": "web", "name": "example.com", "url": "javascript:alert(1)", "icon": "b", "icon_at": 9}, {"site": "pommu", "name": "絵", "url": "https://example.com/", "icon": "https://example.com/a.webp", "icon_at": 3}, {"site": "pommu", "name": " "}, {"name": "x"}, 1],
+      "read": [{"site": "web", "name": "example.com", "icon": "b", "icon_at": 9}, {"site": "pommu", "name": "絵"}],
+      "after_on_pc": ["a", "b"],
+      "after_on_phone": ["a", "b"]
+    }
+  ]
+}

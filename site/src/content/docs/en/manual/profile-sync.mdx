@@ -1,0 +1,58 @@
+---
+title: Sync profiles
+description: How to sync the profiles you choose between your PC and phone.
+---
+
+import Phones from "~/components/Phones.astro";
+import Shot from "~/components/Shot.astro";
+
+You can sync the profiles (accounts) you choose between your PC and phone. A profile you add on one device is added on the other, and changes to its name and icon are synced. So is deleting it. This is off by default.
+
+## Choose profiles to sync
+
+1. Connect your PC and phone, the same way as for [syncing saved posts](../read-later/#connect-your-phone). If they’re already connected, [update](../update/) both to 1.4.0 or later.
+2. In Settings, under “Sync with your phone” (“Sync with your PC” on the phone), turn on “Profiles” (1 in the picture).
+3. Turn on the profiles you want to sync (2 in the picture). You can also choose profiles that are only on the other device. To change them all at once, select “Turn all on” or “Turn all off”.
+4. Log in, in the column that was added on the other device.
+
+The choice is shared, so you can make it on either device.
+
+<Shot name="windows-profile-sync" alt="“Sync with your phone” in Settings on the PC. 1 is the “Profiles” checkbox, and 2 is the list of profiles" />
+
+<Phones>
+  <Shot name="android-profile-sync" alt="“Sync with your PC” in Settings on the phone. 1 is the “Profiles” switch, and 2 is the list of profiles" />
+</Phones>
+
+Profiles with the same site and name count as the same profile. Uppercase and lowercase letters count as the same.
+
+## Delete a profile
+
+If you delete a synced profile on one device, it’s also deleted and logged out on the other. To keep it on one device, turn off syncing for that profile first.
+
+These don’t delete the profile on the other device:
+
+- Closing a column
+- Turning off syncing for a profile, or selecting “Turn all off”
+- Turning off “Profiles”. If you turn it on again, the profiles you chose before start syncing again
+- Selecting “Stop syncing”
+
+## Icons
+
+Column icons stay the same too. If the icons were different before you started syncing, the one you changed last is used.
+
+If a profile has two or more columns with different icons, only the icon you changed last is synced.
+
+## What isn’t synced
+
+- Logins. You log in on each device
+- Whether columns are open, their number, order, and width, the pages they show, and their auto-refresh and notification settings
+- Second and later columns of the same profile. When a profile is added, only one column is created for it
+
+## When it syncs
+
+- When you open snacchi on your phone
+- When you change a profile or an icon on your phone
+- When you change something on your PC while snacchi is open on your phone
+- When you tap “Sync now” on your phone
+
+If it doesn’t work, see [If it doesn’t sync](../read-later/#if-it-doesnt-sync).

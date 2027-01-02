@@ -86,7 +86,7 @@ export function SearchDialog({ columns, profiles, statuses, initial, onSubmit, o
           ))}
         </div>
         <div className="dialog-actions">
-          <button type="button" className="secondary" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
+          <button type="button" className="secondary plain" onClick={onClose}>{tr("キャンセル", "Cancel")}</button>
           <button type="submit" className="primary" disabled={!canSubmit}>{tr("検索", "Search")}</button>
         </div>
       </form>

@@ -9,7 +9,7 @@ import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { canNotify, columnKind, countBadge, displayUrl, notifyLabel, refreshLabel, refreshOptions, refreshWarning, saveLikedLabel, startPageHint, type ColumnKind } from "../columnView";
 import { tr } from "../lang";
 import type { IconSource } from "../state/useColumnIcon";
-import { IconBack, IconBox, IconCheck, IconClock, IconClose, IconForward, IconMore, IconReload, IconWarn } from "./Icons";
+import { IconBack, IconBell, IconBox, IconCheck, IconClock, IconClose, IconFlag, IconForward, IconHeart, IconHome, IconImage, IconLayers, IconMore, IconReload, IconWarn, IconZoom } from "./Icons";
 import { ColumnMark } from "./SiteMark";
 
 type Props = {
@@ -151,8 +151,14 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
   const startsHere = start !== undefined && displayUrl(start) === displayUrl(url);
   const startHint = startPageHint(column.site, url);
   const list = startHint ? homeList : null; // ホームを離れた直後は、前の値が残っていることがある
+  const listHint = list?.url === null ? tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.") : undefined;
   const setStart = (page: string | null) => onApply({ type: "set_start_page", id: column.id, url: page });
   const ref = useRef<HTMLDivElement>(null);
+  // 端で一部だけ見えているカラムでも、メニューが切れないようにカラムの列を動かす
+  useEffect(() => {
+    // 値を返さない。新しい WebView2 では Promise が返り、後始末の関数と間違えられる
+    void ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest("[data-menu-button]")) onClose();
@@ -173,66 +179,76 @@ function ColumnMenu({ column, url, homeList, refreshesOften, canStartHere, other
 
   return (
     <div className="menu" role="menu" ref={ref} data-over-sites="">
-      <div className="menu-label">{tr("自動更新", "Auto-refresh")}</div>
-      <div className="menu-row wrap" role="group" aria-label={tr("自動更新", "Auto-refresh")}>
-        {refreshOptions().map(([secs, label]) => (
-          <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
-        ))}
-      </div>
+      <MenuRow icon={<IconClock size={16} />} label={tr("自動更新", "Auto-refresh")}>
+        <div className="menu-segments" role="group" aria-label={tr("自動更新", "Auto-refresh")}>
+          {refreshOptions().map(([secs, label]) => (
+            <button key={label} type="button" role="menuitemradio" aria-checked={column.auto_refresh_secs === secs} onClick={() => onApply({ type: "set_auto_refresh", id: column.id, every_secs: secs })}>{label}</button>
+          ))}
+        </div>
+      </MenuRow>
       {refreshesOften && <div className="refresh-warning" role="status"><IconWarn size={14} /><span>{refreshWarning()}</span></div>}
       {notifyLabel(column.site) && (
-        <label className="menu-check">
-          <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />{notifyLabel(column.site)}
+        <label className="menu-line menu-check">
+          <IconBell /><span className="menu-text">{notifyLabel(column.site)}</span>
+          <input type="checkbox" checked={column.notify && canNotify(column)} disabled={!canNotify(column)} onChange={(e) => onApply({ type: "set_notify", id: column.id, on: e.target.checked })} />
         </label>
       )}
       {saveLikedLabel(column.site) && (
-        <label className="menu-check">
-          <input type="checkbox" checked={column.save_liked ?? false} onChange={(e) => onApply({ type: "set_save_liked", id: column.id, on: e.target.checked })} />{saveLikedLabel(column.site)}
+        <label className="menu-line menu-check">
+          <IconHeart /><span className="menu-text">{saveLikedLabel(column.site)}</span>
+          <input type="checkbox" checked={column.save_liked ?? false} onChange={(e) => onApply({ type: "set_save_liked", id: column.id, on: e.target.checked })} />
         </label>
       )}
-      <div className="menu-zoom" role="group" aria-label={tr("拡大率", "Zoom")}>
-        <span>{tr("拡大率", "Zoom")}</span>
+      <MenuRow className="menu-zoom" icon={<IconZoom />} label={tr("拡大率", "Zoom")} group>
         <button type="button" aria-label={tr("縮小", "Zoom out")} disabled={column.zoom_percent <= ZOOM.min} onClick={() => zoom(-ZOOM.step)}>−</button>
-        <button type="button" aria-label={tr("100% に戻す", "Reset to 100%")} onClick={() => zoom(100 - column.zoom_percent)}>{column.zoom_percent}%</button>
+        <button type="button" className="plain" aria-label={tr("100% に戻す", "Reset to 100%")} onClick={() => zoom(100 - column.zoom_percent)}>{column.zoom_percent}%</button>
         <button type="button" aria-label={tr("拡大", "Zoom in")} disabled={column.zoom_percent >= ZOOM.max} onClick={() => zoom(ZOOM.step)}>＋</button>
-      </div>
-      <hr />
-      <div className="menu-label">{tr("最初に開くページ", "Start page")}</div>
+      </MenuRow>
       {start && (
-        <div className="menu-start">
-          <span title={start}>{displayUrl(start)}</span>
+        <MenuRow icon={<IconFlag />} label={tr("最初に開くページ", "Start page")} note={displayUrl(start)}>
           <button type="button" role="menuitem" aria-label={tr("最初に開くページの指定を解除", "Clear start page")} onClick={() => setStart(null)}>{tr("解除", "Clear")}</button>
-        </div>
+        </MenuRow>
       )}
-      {list && (list.url === null || list.url !== start) && <button className="menu-item" type="button" role="menuitem" disabled={list.url === null} onClick={() => setStart(list.url)}>{tr("表示中のリストを最初に開く", "Set this list as start page")}</button>}
-      {!list && !startsHere && <button className="menu-item" type="button" role="menuitem" disabled={!canStartHere} onClick={() => setStart(url)}>{startHint ? tr("ホームを最初に開く", "Set Home as start page") : tr("このページを最初に開く", "Set as start page")}</button>}
-      {list?.url === null && <div className="menu-hint">{tr("このリストはまだ指定できません。再読み込みして、タブを選び直してください", "This list can’t be set yet. Reload, then pick its tab again.")}</div>}
-      {startHint && !list && <div className="menu-hint">{startHint}</div>}
-      <hr />
-      <div className="menu-label">{tr("アイコン", "Icon")}</div>
-      <div className="menu-row wrap icon-row" role="group" aria-label={tr("アイコン", "Icon")}>
+      {list && (list.url === null || list.url !== start) && <MenuItem icon={<IconFlag />} label={tr("表示中のリストを最初に開く", "Set this list as start page")} note={listHint} disabled={list.url === null} onClick={() => setStart(list.url)} />}
+      {!list && !startsHere && <MenuItem icon={<IconFlag />} label={startHint ? tr("ホームを最初に開く", "Set Home as start page") : tr("このページを最初に開く", "Set as start page")} note={startHint ?? undefined} disabled={!canStartHere} onClick={() => setStart(url)} />}
+      {!list && startsHere && startHint && <div className="menu-hint">{startHint}</div>}
+      <MenuRow className="icon-row" icon={<IconImage />} label={tr("アイコン", "Icon")} group>
         <button type="button" role="menuitem" onClick={() => { onClose(); onPickIcon("file"); }}>{tr("画像を選ぶ", "Choose image")}</button>
         <button type="button" role="menuitem" disabled={!hasPage} onClick={() => { onClose(); onPickIcon("favicon"); }}>{tr("ファビコン", "Site favicon")}</button>
         {column.icon && <button type="button" role="menuitem" onClick={() => onPickIcon("none")}>{tr("元に戻す", "Reset")}</button>}
-      </div>
+      </MenuRow>
       {otherSets.length > 0 && (
-        <>
-          <hr />
-          <div className="menu-label">{tr("ほかのセット", "Other sets")}</div>
-          <div className="menu-sets">
-            {otherSets.map((s) => (
-              <div key={s.id} className="menu-set" role="group" aria-label={s.name}>
-                <span title={s.name}>{s.name}</span>
-                <button type="button" role="menuitem" aria-label={tr(`${s.name} に移動`, `Move to ${s.name}`)} onClick={() => { onClose(); onApply({ type: "move_column_to_set", id: column.id, set: s.id }); }}>{tr("移動", "Move")}</button>
-                <button type="button" role="menuitem" aria-label={tr(`${s.name} にコピー`, `Copy to ${s.name}`)} onClick={() => { onClose(); onApply({ type: "copy_column_to_set", id: column.id, set: s.id }); }}>{tr("コピー", "Copy")}</button>
-              </div>
-            ))}
-          </div>
-        </>
+        <div className="menu-sets">
+          {otherSets.map((s) => (
+            <MenuRow key={s.id} icon={<IconLayers />} label={s.name} note={tr("ほかのセット", "Other sets")} group>
+              <button type="button" role="menuitem" aria-label={tr(`${s.name} に移動`, `Move to ${s.name}`)} onClick={() => { onClose(); onApply({ type: "move_column_to_set", id: column.id, set: s.id }); }}>{tr("移動", "Move")}</button>
+              <button type="button" role="menuitem" aria-label={tr(`${s.name} にコピー`, `Copy to ${s.name}`)} onClick={() => { onClose(); onApply({ type: "copy_column_to_set", id: column.id, set: s.id }); }}>{tr("コピー", "Copy")}</button>
+            </MenuRow>
+          ))}
+        </div>
       )}
-      <hr />
-      {home && <button className="menu-item" type="button" role="menuitem" onClick={() => { onClose(); onNavigate({ type: "open", url: home }); }}>{tr("ホーム", "Home")}</button>}
-      <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}>{tr("このカラムを閉じる", "Close column")}</button>
+      {home && <MenuItem icon={<IconHome />} label={tr("ホーム", "Home")} onClick={() => { onClose(); onNavigate({ type: "open", url: home }); }} />}
+      <button className="menu-danger" type="button" role="menuitem" onClick={() => { onClose(); onApply({ type: "remove_column", id: column.id }); }}><IconClose />{tr("このカラムを閉じる", "Close column")}</button>
     </div>
   );
+}
+
+type RowProps = { icon: React.ReactNode; label: string; note?: string };
+
+function MenuText({ label, note }: Omit<RowProps, "icon">) {
+  return <span className="menu-text"><span title={label}>{label}</span>{note && <small title={note}>{note}</small>}</span>;
+}
+
+/** メニューの 1 行。右に入らないボタンは、下の行に回る */
+function MenuRow({ icon, label, note, className = "", group, children }: RowProps & { className?: string; group?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={`menu-line ${className}`} role={group ? "group" : undefined} aria-label={group ? label : undefined}>
+      {icon}
+      <div className="menu-cells"><MenuText label={label} note={note} /><div className="menu-controls">{children}</div></div>
+    </div>
+  );
+}
+
+function MenuItem({ icon, label, note, disabled, onClick }: RowProps & { disabled?: boolean; onClick: () => void }) {
+  return <button className="menu-line menu-item" type="button" role="menuitem" disabled={disabled} onClick={onClick}>{icon}<MenuText label={label} note={note} /></button>;
 }

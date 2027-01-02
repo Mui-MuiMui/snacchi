@@ -14,6 +14,8 @@
   { "type": "create_profile", "site": "chiact", "name": "趣味" },
   { "type": "rename_profile", "id": "p1", "name": "本アカ" },
   { "type": "delete_profile", "id": "p1" },
+  { "type": "set_sync_feature", "feature": "profiles", "on": true },
+  { "type": "set_profile_sync", "profiles": [{ "site": "x", "name": "本アカ" }, { "site": "pommu", "name": "絵" }], "on": true },
   {
     "type": "update_settings",
     "settings": {

@@ -1,7 +1,8 @@
 //! スマホからの通信を受ける（architecture.md §4.11）。
 
+use std::future::Future;
 use std::io;
-use std::net::{TcpListener, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, UdpSocket};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ use super::{computer_name, Sync};
 use crate::ipc::event;
 use crate::read_later::{now, LaterList, ReadLater, Shared};
 use crate::update::Version;
+use crate::workspace::{read_shared, SharedProfile, SyncChoices};
 
 /// これより時計がずれていると、追加と削除のどちらが新しいか決められない
 const MAX_CLOCK_GAP_SECS: u64 = 5 * 60;
@@ -37,6 +39,15 @@ struct Request {
     version: String,
     #[serde(flatten)]
     list: Shared,
+    /// 1.3.1 までのスマホは送らない
+    #[serde(default)]
+    profiles: Option<Vec<serde_json::Value>>,
+    /// 1.3.1 までのスマホは送らない
+    #[serde(default)]
+    sync: Option<SyncChoices>,
+    /// 開いている間、知らせを待つポート。1.3.1 までのスマホは送らない
+    #[serde(default)]
+    listen: Option<u16>,
 }
 
 /// 読めない `Request` からも、バージョンだけは読む
@@ -64,6 +75,12 @@ enum Reply {
         list: Shared,
         /// 画像がほしい投稿の URL
         want: Vec<String>,
+        /// 1.3.1 までのスマホは読み飛ばす
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profiles: Option<Vec<SharedProfile>>,
+        /// 1.3.1 までのスマホは読み飛ばす
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sync: Option<SyncChoices>,
     },
     /// 時計が合っていないので、何もしなかった
     ClockGap { now: u64 },
@@ -119,7 +136,7 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
             return;
         };
         loop {
-            let Ok((stream, _)) = tcp.accept().await else {
+            let Ok((stream, from)) = tcp.accept().await else {
                 sleep(Duration::from_secs(1)).await;
                 continue;
             };
@@ -136,8 +153,21 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
                     Told::Devices => super::emit(&app),
                 };
                 let (sync, list) = (app.state::<Sync>(), app.state::<ReadLater>());
+                let share = |theirs: Option<Theirs>| {
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    let main = app.clone();
+                    // WebView への反映は、メインスレッドでしかできない
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = tx.send(crate::commands::take_shared(&main, theirs));
+                    });
+                    async { rx.await.ok() }
+                };
                 // 途中で切れても、次の同期で同じところからやり直せる
-                let _ = timeout(SESSION_TIME, session(stream, &sync, &list, tell)).await;
+                let _ = timeout(
+                    SESSION_TIME,
+                    session(Some(from.ip()), stream, &sync, &list, share, tell),
+                )
+                .await;
                 OPEN.fetch_sub(1, Ordering::Relaxed);
             });
         }
@@ -145,10 +175,16 @@ pub fn start(app: &AppHandle, tcp: TcpListener, udp: UdpSocket) -> Vec<JoinHandl
     vec![finder, sessions]
 }
 
-async fn session(
+/// スマホから届いた、何を同期するかとプロファイル。PC のものも同じ形
+pub type Theirs = (SyncChoices, Vec<SharedProfile>);
+
+/// `from` はスマホのアドレス。`share` は、スマホのプロファイルとそろえて、PC のものを返す
+async fn session<F: Future<Output = Option<Theirs>>>(
+    from: Option<IpAddr>,
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     sync: &Sync,
     list: &ReadLater,
+    share: impl Fn(Option<Theirs>) -> F,
     tell: impl Fn(Told),
 ) -> io::Result<()> {
     let mut hello = [0; GREETING];
@@ -175,28 +211,54 @@ async fn session(
     if !sync.met(&id, &request.name, &request.version)? {
         return Ok(());
     }
+    let theirs = request.profiles.as_deref().map(read_shared);
+    if let Some(theirs) = &theirs {
+        // 覚えられなくても、「あとで見る」の同期は続ける。次の同期でまた届く
+        let _ = sync.heard_profiles(&id, theirs);
+    }
     tell(Told::Devices);
+    let new = sync.is_new(&id);
+    let settle = |choices: SyncChoices| {
+        if new {
+            choices.without_deletions()
+        } else {
+            choices
+        }
+    };
+    let Some((choices, profiles)) = share(request.sync.map(settle).zip(theirs)).await else {
+        return Ok(());
+    };
+    let choices = settle(choices);
 
-    let mut others = sync.devices();
-    others.remove(&id);
-    let merged = list.merge(&id, &others, &request.list)?;
-    tell(Told::List(merged.view));
-    let sent = merged.reply.deleted.clone();
+    let merged = if choices.later.on {
+        let mut others = sync.devices();
+        others.remove(&id);
+        let merged = list.merge(&id, &others, &request.list)?;
+        tell(Told::List(merged.view));
+        (merged.reply, merged.want)
+    } else {
+        Default::default()
+    };
+    let (shared, want) = merged;
+    let sent = shared.deleted.clone();
     let reply = Reply::Merged {
         name: computer_name(),
-        list: merged.reply,
-        want: merged.want.clone(),
+        list: shared,
+        want: want.clone(),
+        profiles: Some(profiles),
+        sync: Some(choices),
     };
     channel.send(&mut stream, &reply.into_bytes()?).await?;
 
     let done: Done = serde_json::from_slice(&channel.receive(&mut stream).await?)?;
     list.delivered(&id, &sent)?;
-    sync.finished(&id)?;
+    let address = from.zip(request.listen).map(SocketAddr::from);
+    sync.finished(&id, address)?;
     tell(Told::Devices);
 
     // 画像は 1 枚ずつ、頼んだ順に送り合う。なければ空
     let mut shown = None;
-    for url in &merged.want {
+    for url in &want {
         let jpeg = channel.receive(&mut stream).await?;
         if jpeg.starts_with(&[0xff, 0xd8]) && jpeg.len() <= MAX_THUMB {
             shown = list.set_thumb(url, &jpeg)?.or(shown);
@@ -224,6 +286,8 @@ mod tests {
     use super::super::Pending;
     use super::*;
     use crate::read_later::{Gone, TagEdit};
+    use crate::state::AppState;
+    use crate::workspace::{SiteId, WorkspaceCommand};
 
     const KEY: Key = [7; 32];
     const URL: &str = "https://x.com/a/status/1";
@@ -304,7 +368,8 @@ mod tests {
             }
         };
         block_on(async {
-            let _ = tokio::join!(session(theirs, sync, posts, tell), with(mine));
+            let share = |_| async { Some((SyncChoices::default(), vec![])) };
+            let _ = tokio::join!(session(None, theirs, sync, posts, share, tell), with(mine));
         });
         changed.get()
     }
@@ -424,6 +489,111 @@ mod tests {
             ask(&mut end, &mut c, now(), Shared::default()).await;
         });
         assert_eq!(gap(), None);
+    }
+
+    #[test]
+    fn profiles_cross_and_an_older_phone_is_left_alone() {
+        let (sync, posts, dir) = pc("profiles");
+        posts
+            .merge(
+                "d1",
+                &Default::default(),
+                &list(vec![post(URL, 100, None)], &[]),
+            )
+            .unwrap();
+        let state = AppState::load(&dir);
+        let (site, name) = (SiteId::X, "PC だけ".to_string());
+        let create = WorkspaceCommand::CreateProfile { site, name };
+        state.apply(create).unwrap();
+        let theirs = json!([
+            { "site": "pommu", "name": "絵" },
+            { "site": "bluesky", "name": "選んでいない" },
+            { "site": "future_a", "name": "a" },
+        ]);
+        let choices = json!({
+            "later": { "on": false, "at": now() },
+            "profiles": { "on": true, "at": now() },
+            "items": [{ "site": "pommu", "name": "絵", "state": "on", "at": now() }],
+        });
+        // 2 回目は、プロファイルを送らない 1.3.1 のスマホ
+        for shares in [true, false] {
+            let mut request = json!({ "now": now(), "name": "Pixel", "posts": [], "deleted": [] });
+            if shares {
+                request["profiles"] = theirs.clone();
+                request["sync"] = choices.clone();
+                request["listen"] = 47615.into();
+            }
+            let share = |theirs: Option<Theirs>| {
+                assert_eq!(theirs.is_some(), shares);
+                if let Some((choices, profiles)) = theirs {
+                    state.take_shared(&choices, &profiles);
+                }
+                let mine = state.snapshot();
+                async move { Some((mine.sync.clone(), mine.shared_profiles())) }
+            };
+            let (mut end, other) = tokio::io::duplex(1 << 20);
+            let phone = async {
+                let mut c = call(&mut end, &KEY).await.unwrap();
+                let reply = ask_raw(&mut end, &mut c, &request).await;
+                let done = serde_json::to_vec(&Done { want: vec![] }).unwrap();
+                c.send(&mut end, &done).await.unwrap();
+                drop(end);
+                let Reply::Merged { profiles, list, .. } = reply else {
+                    panic!("時計は合っている");
+                };
+                let names: Vec<_> = profiles.unwrap().into_iter().map(|p| p.name).collect();
+                assert_eq!(names, ["PC だけ", "絵"]);
+                assert!(list.posts.is_empty(), "「あとで見る」はオフ");
+            };
+            let from = Some([192, 168, 1, 2].into());
+            block_on(async {
+                let _ = tokio::join!(session(from, other, &sync, &posts, share, |_| ()), phone);
+            });
+            let columns = state.snapshot().columns;
+            assert_eq!(columns.len(), 1);
+            assert_eq!(columns[0].site, SiteId::Pommu);
+            assert_eq!(Sync::load(&dir).state().profiles.len(), 2);
+            let at: Vec<_> = sync.listeners().into_iter().map(|(at, _)| at).collect();
+            let want = shares.then(|| ([192, 168, 1, 2], 47615).into());
+            assert_eq!(at, Vec::from_iter(want));
+        }
+    }
+
+    #[test]
+    fn deletions_from_before_the_phone_was_connected_are_not_sent() {
+        let (sync, posts, _) = pc("first");
+        let deleted = json!({
+            "later": { "on": true, "at": 0 }, "profiles": { "on": true, "at": 1 },
+            "items": [{ "site": "x", "name": "a", "state": "deleted", "at": 5 }],
+        });
+        let choices: SyncChoices = serde_json::from_value(deleted.clone()).unwrap();
+        // 2 回目からは伝わる
+        for state in ["off", "deleted"] {
+            let share = |theirs: Option<Theirs>| {
+                let theirs = serde_json::to_value(theirs.unwrap().0).unwrap();
+                assert_eq!(theirs["items"][0]["state"], state);
+                let mine = choices.clone();
+                async move { Some((mine, vec![])) }
+            };
+            let (mut end, other) = tokio::io::duplex(1 << 20);
+            let phone = async {
+                let mut c = call(&mut end, &KEY).await.unwrap();
+                let request = json!({ "now": now(), "name": "Pixel", "posts": [], "deleted": [],
+                    "profiles": [], "sync": deleted });
+                let reply = ask_raw(&mut end, &mut c, &request).await;
+                let Reply::Merged { sync, .. } = reply else {
+                    panic!("時計は合っている");
+                };
+                let mine = serde_json::to_value(sync).unwrap();
+                assert_eq!(mine["items"][0]["state"], state);
+                let done = serde_json::to_vec(&Done { want: vec![] }).unwrap();
+                c.send(&mut end, &done).await.unwrap();
+                drop(end);
+            };
+            block_on(async {
+                let _ = tokio::join!(session(None, other, &sync, &posts, share, |_| ()), phone);
+            });
+        }
     }
 
     #[test]

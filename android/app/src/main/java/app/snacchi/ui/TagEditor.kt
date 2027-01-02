@@ -13,13 +13,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,7 +84,7 @@ internal fun TagEditor(app: AppState, tags: List<LaterTag>, counts: Map<String, 
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconButton(done) { GlyphIcon(Glyph.Back, tr("戻る", "Back")) }
             Text(tr("タグの編集", "Edit tags"), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            TextButton(done, Modifier.heightIn(min = TOUCH)) { Text(tr("完了", "Done")) }
+            Button(done, Modifier.heightIn(min = TOUCH)) { Text(tr("完了", "Done")) }
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -149,8 +149,8 @@ internal fun TagEditor(app: AppState, tags: List<LaterTag>, counts: Map<String, 
             text = if (count == 0) null else {
                 { Text(tr("付けている $count 件の投稿は残ります", if (count == 1) "The post it’s on stays in your list." else "The $count posts it’s on stay in your list.")) }
             },
-            confirmButton = { TextButton({ deleting = null; app.editLater { list, now, record -> list.removeTag(tag.id, now, record) } }) { Text(tr("削除", "Delete"), color = p.danger) } },
-            dismissButton = { TextButton({ deleting = null }) { Text(tr("キャンセル", "Cancel")) } },
+            confirmButton = { DangerButton({ deleting = null; app.editLater { list, now, record -> list.removeTag(tag.id, now, record) } }) { Text(tr("削除", "Delete")) } },
+            dismissButton = { PlainButton({ deleting = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
 }

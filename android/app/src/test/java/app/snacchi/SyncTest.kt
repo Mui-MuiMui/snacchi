@@ -2,6 +2,7 @@ package app.snacchi
 
 import app.snacchi.sync.Channel
 import app.snacchi.sync.Lan
+import app.snacchi.sync.News
 import app.snacchi.sync.Pairing
 import app.snacchi.sync.Reply
 import app.snacchi.sync.Request
@@ -13,7 +14,22 @@ import app.snacchi.update.Version
 import app.snacchi.workspace.Gone
 import app.snacchi.workspace.LaterPost
 import app.snacchi.workspace.ReadLater
+import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
+import app.snacchi.workspace.Command
+import app.snacchi.workspace.Workspace
+import app.snacchi.workspace.apply
+import app.snacchi.workspace.ChoiceState
+import app.snacchi.workspace.ProfileChoice
+import app.snacchi.workspace.ProfileName
+import app.snacchi.workspace.SyncChoices
+import app.snacchi.workspace.SyncFeature
+import app.snacchi.workspace.SyncRow
+import app.snacchi.workspace.SyncSwitch
+import app.snacchi.workspace.syncRows
+import app.snacchi.workspace.syncs
+import app.snacchi.workspace.sharedProfiles
+import app.snacchi.workspace.takeShared
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -25,11 +41,15 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -80,6 +100,111 @@ class SyncTest {
         assertEquals(emptyList<Gone>(), again.deleted)
     }
 
+    @Test fun profilesFollowTheSameRulesAsThePc() {
+        val sample = Json.parseToJsonElement(fixtures.resolve("profile-cases.json").readText()).jsonObject
+        val icons = sample["icons"]!!.jsonObject
+        for (c in sample["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c["name"].toString()
+            // 見本では、アイコンを `a` や `b` と書く
+            fun items(key: String) = c[key]!!.jsonArray.map { v -> if (v is JsonObject) JsonObject(v.mapValues { (k, x) -> if (k == "icon") icons[x.jsonPrimitive.content] ?: x else x }) else v }
+            var ws = Workspace(sync = SyncChoices(profiles = SyncSwitch(true, 1)))
+            for (p in items("profiles").map { it.jsonObject }) ws = ws.apply(Command.CreateProfile(SiteId.entries.first { it.id == p["site"]!!.jsonPrimitive.content }, p["name"]!!.jsonPrimitive.content))
+            ws = ws.apply(Command.SetProfileSync(ws.profiles.map { ProfileName(it.site, it.name) }, true))
+            for (v in items("columns").map { it.jsonObject }) {
+                val p = ws.profiles.first { it.id == v["profile"]!!.jsonPrimitive.content }
+                ws = ws.apply(if (p.site == SiteId.Web) Command.AddWebColumn("https://example.com/", p.id) else Command.AddColumn(p.site, p.id))
+                ws = ws.copy(columns = ws.columns.dropLast(1) + ws.columns.last().copy(icon = v["icon"]?.jsonPrimitive?.contentOrNull, iconAt = v["icon_at"]?.jsonPrimitive?.longOrNull))
+            }
+            assertEquals(name, items("sent"), ws.sharedProfiles.map { Json.encodeToJsonElement(it) })
+            val theirs = SharedProfile.read(items("theirs"))
+            assertEquals(name, items("read"), theirs.map { Json.encodeToJsonElement(it) })
+            val after = ws.takeShared(ws.sync, theirs, 1)
+            assertEquals(name, c["after_on_phone"]!!.jsonArray.map { i -> i.jsonPrimitive.contentOrNull?.let { icons[it]!!.jsonPrimitive.content } }, after.columns.map { it.icon })
+            assertEquals(name, after, after.takeShared(ws.sync, theirs, 1))
+        }
+    }
+
+    private fun siteAndName(text: String) = text.substringBefore('/').let { id -> SiteId.entries.first { it.id == id } } to text.substringAfter('/')
+
+    /** `profiles` は「サイト/名前」（Web は続けて URL）、`items` は「サイト/名前 状態 時刻 前の名前…」 */
+    private fun side(json: JsonObject): Workspace {
+        fun words(key: String) = json[key]!!.jsonArray.map { it.jsonPrimitive.content.split(" ") }
+        fun switch(key: String) = json[key]!!.jsonPrimitive.content.split(" ").let { (on, at) -> SyncSwitch(on == "on", at.toLong()) }
+        val items = words("items").map { w ->
+            val (site, name) = siteAndName(w[0])
+            ProfileChoice(site, name, ChoiceState.entries.first { it.name.equals(w[1], ignoreCase = true) }, w[2].toLong(), w.drop(3))
+        }
+        return words("profiles").fold(Workspace(sync = SyncChoices(switch("later"), switch("on"), items))) { ws, w ->
+            val (site, name) = siteAndName(w[0])
+            val made = ws.copy(sync = SyncChoices()).apply(Command.CreateProfile(site, name)).copy(sync = ws.sync)
+            val id = made.profiles.last().id
+            made.apply(w.getOrNull(1)?.let { Command.AddWebColumn(it, id) } ?: Command.AddColumn(site, id))
+        }
+    }
+
+    /** 比べるところだけ。ID と並びは端末ごとに違ってよい */
+    private fun outcome(ws: Workspace) =
+        ws.profiles.map { p -> "${p.site} ${p.name} ${ws.columns.filter { it.profile == p.id }.map { it.home }}" }.sorted() to ws.sync.copy(items = ws.sync.items.sortedBy { it.key })
+
+    @Test fun choicesDeletionsAndNamesFollowTheSameRulesAsThePc() {
+        val sample = Json.parseToJsonElement(fixtures.resolve("choice-cases.json").readText()).jsonObject
+        val now = sample["now"]!!.jsonPrimitive.content.toLong()
+        for (c in sample["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val pc = side(c["pc_after"]!!.jsonObject)
+            val after = side(c["phone"]!!.jsonObject).takeShared(pc.sync, pc.sharedProfiles, now)
+            assertEquals("${c["name"]}", outcome(side(c["phone_after"]!!.jsonObject)), outcome(after))
+            assertEquals("${c["name"]}", after, after.takeShared(pc.sync, pc.sharedProfiles, now))
+        }
+    }
+
+    @Test fun whatTheUserDoesToASyncedProfileIsRecorded() {
+        var ws = Workspace().apply(Command.CreateProfile(SiteId.X, "a")).apply(Command.RenameProfile("p1", "b"))
+        assertEquals(emptyList<ProfileChoice>(), ws.sync.items)
+        ws = ws.apply(Command.SetProfileSync(listOf(ProfileName(SiteId.X, "b")), true)).apply(Command.RenameProfile("p1", "c")).apply(Command.RenameProfile("p1", "d"))
+        val last = ws.sync.items.last()
+        assertEquals(Triple("d", ChoiceState.On, listOf("c", "b")), Triple(last.name, last.state, last.was))
+        assertFalse(ws.syncs(ws.profiles.single()))
+        val on = ws.apply(Command.SetSyncFeature(SyncFeature.Profiles, true))
+        assertTrue(on.syncs(on.profiles.single()))
+        for ((before, state) in listOf(on to ChoiceState.Deleted, ws to ChoiceState.Off)) assertEquals(state, before.apply(Command.DeleteProfile("p1")).sync.items.last().state)
+    }
+
+    @Test fun choicesAreSentWholeEvenWhenNothingIsChosen() {
+        assertEquals("""{"later":{"on":true,"at":0},"profiles":{"on":false,"at":0},"items":[]}""", Json.encodeToString(SyncChoices()))
+    }
+
+    @Test fun profilesOnThePcCanBeChosenUnlessDeleted() {
+        val pc = listOf(SharedProfile(SiteId.X, "Main"), SharedProfile(SiteId.Pommu, "絵"), SharedProfile(SiteId.X, "old"))
+        val items = listOf(ProfileChoice(SiteId.Pommu, "絵", ChoiceState.On, 1), ProfileChoice(SiteId.X, "old", ChoiceState.Deleted, 1))
+        val ws = Workspace(sync = SyncChoices(items = items)).apply(Command.CreateProfile(SiteId.X, "main"))
+        assertEquals(listOf(SyncRow(SharedProfile(SiteId.X, "main"), on = false, onlyOnPc = false), SyncRow(pc[1], on = true, onlyOnPc = true)), ws.syncRows(pc))
+    }
+
+    @Test fun newsIsHeardOnlyFromThePcAndOnlyOnce() {
+        val secret = ByteArray(32) { 7 }
+        val heard = AtomicInteger()
+        fun bytes(key: ByteArray, at: Long): ByteArray {
+            val stamp = ByteBuffer.allocate(16).putLong(at).put(Wire.random().copyOf(8)).array()
+            return "SNC1".toByteArray() + stamp + Wire.mac(Wire.mac(key, "auth".toByteArray()), "news".toByteArray(), stamp)
+        }
+        News({ secret }, { 10_000 }) { heard.incrementAndGet() }.use { news ->
+            DatagramSocket().use { s ->
+                fun send(b: ByteArray) = s.send(DatagramPacket(b, b.size, loopback, news.port)).also { Thread.sleep(100) }
+                val good = bytes(secret, 10_000)
+                send(bytes(ByteArray(32), 10_000)) // 鍵が違う
+                send(bytes(secret, 9_000)) // 古い
+                send(good.copyOf(10))
+                assertEquals(0, heard.get())
+                send(good)
+                send(good)
+                assertEquals(1, heard.get())
+                send(bytes(secret, 10_001))
+                send(good) // 前のものを送り直した
+                assertEquals(2, heard.get())
+            }
+        }
+    }
+
     private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
     @Test fun theBytesMatchTheWindowsSide() {
@@ -94,6 +219,8 @@ class SyncTest {
         for ((p, f) in plain zip frames("down")) assertArrayEquals(p, channel.receive(ByteArrayInputStream(f)))
         assertThrows(IOException::class.java) { channel.receive(ByteArrayInputStream(frames("down")[0])) } // 同じものをもう一度
         assertNull(Wire.open(key, Wire.random(), bytes("here")))
+        assertEquals(1_798_800_000L, Wire.newsAt(key, bytes("news")))
+        assertNull(Wire.newsAt(key, bytes("here")))
         assertNull(Wire.open(ByteArray(32), mine, bytes("here")))
     }
 
@@ -176,7 +303,7 @@ class SyncTest {
         thread.join()
     }
 
-    private val request = Request(1, "Pixel", "1.4.0", emptyList(), emptyList())
+    private val request = Request(1, "Pixel", "1.4.0", emptyList(), emptyList(), emptyList(), SyncChoices(), null)
 
     @Test fun anAnswerThatCannotBeReadStillTellsThePcVersion() {
         for ((answer, version) in listOf("""{"type":"unreadable","version":"1.5.0"}""" to "1.5.0", """{"type":"merged","posts":"new shape"}""" to "")) answering(answer) { client ->
@@ -188,7 +315,7 @@ class SyncTest {
         for ((extra, version) in listOf("" to "", ""","version":"1.5.0"""" to "1.5.0")) answering("""{"type":"merged","name":"PC","posts":[],"deleted":[],"want":[]$extra}""") { client ->
             val answer = client.connect(loopback).use { it.ask(request) }
             assertEquals(version, answer.pcVersion)
-            assertTrue(answer.reply is Reply.Merged)
+            assertNull((answer.reply as Reply.Merged).profiles) // 1.3.1 までの PC は送らない
         }
     }
 

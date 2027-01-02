@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Kept, SettingsFile};
+use super::{Kept, SettingsFile, SyncChoices, SyncFeature};
 use crate::lang::{self, Lang, Language};
 
 pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
@@ -88,6 +88,10 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icon: Option<String>,
+    /// アイコンを変えた時刻（UNIX 時間の秒）。同期で、どちらがあとから変えたかを比べる。`icon` がなければ、サイトのマークに戻した時刻
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub icon_at: Option<u64>,
     /// 幅（px）。`COLUMN_WIDTH_MIN`〜`COLUMN_WIDTH_MAX`
     pub width_px: u32,
     /// サイトの拡大率（%）。`ZOOM_MIN`〜`ZOOM_MAX`。古い保存ファイルにはない
@@ -255,6 +259,9 @@ pub struct Workspace {
     #[ts(skip)]
     pub column_seq: u32,
     pub settings: Settings,
+    /// 何をスマホと同期するか。書き出すファイルには入れない
+    #[serde(default)]
+    pub sync: SyncChoices,
     /// 知らないサイトのカラムとプロファイル。UI には渡さず、`store` が保存ファイルに書き戻す
     #[serde(skip)]
     #[ts(skip)]
@@ -276,10 +283,19 @@ impl Default for Workspace {
             profile_seq: 0,
             column_seq: 0,
             settings: Settings::default(),
+            sync: SyncChoices::default(),
             kept: Kept::default(),
             unknown: UnknownFields::new(),
         }
     }
+}
+
+/// ID のない、ほかの端末のプロファイルも指せるように、サイトと名前で表したもの
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProfileName {
+    pub site: SiteId,
+    pub name: String,
 }
 
 /// 枠の UI からの命令。ワークスペースを変える手段はこれだけ
@@ -385,6 +401,15 @@ pub enum WorkspaceCommand {
     },
     UpdateSettings {
         settings: Settings,
+    },
+    SetSyncFeature {
+        feature: SyncFeature,
+        on: bool,
+    },
+    /// この端末になく、つないだスマホにだけあるプロファイルも選べる
+    SetProfileSync {
+        profiles: Vec<ProfileName>,
+        on: bool,
     },
     /// カラムと設定を、書き出したファイルのものに入れ替える。プロファイルは消さない（ログイン情報を失わないため）
     Import {

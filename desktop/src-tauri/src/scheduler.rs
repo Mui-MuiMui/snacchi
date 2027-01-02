@@ -370,6 +370,7 @@ mod tests {
             home: None,
             start_url: None,
             icon: None,
+            icon_at: None,
             width_px: 380,
             zoom_percent: 100,
             auto_refresh_secs: auto,

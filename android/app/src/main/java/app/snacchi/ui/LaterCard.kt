@@ -15,7 +15,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,7 +71,7 @@ internal fun LaterCard(app: AppState, post: LaterPost, tags: List<LaterTag>, dat
         }
         FlowRow(Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             tags.forEach { TagChip(it.name, it.color, query = query) }
-            TextButton(onTag, Modifier.heightIn(min = TOUCH), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(tr("＋ タグ", "+ Tag"), fontSize = 13.sp) }
+            SoftButton(onTag, Modifier.heightIn(min = TOUCH), contentPadding = PaddingValues(horizontal = 13.dp)) { Text(tr("＋ タグ", "+ Tag"), fontSize = 13.sp) }
         }
     }
 }
@@ -114,7 +113,7 @@ internal fun NewTagField(name: String, onName: (String) -> Unit, onAdd: () -> Un
             name, onName, Modifier.weight(1f), label = { Text(tr("新しいタグ", "New tag")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onAdd() }),
         )
-        TextButton(onAdd, Modifier.heightIn(min = TOUCH), enabled = name.isNotBlank()) { Text(tr("追加", "Add")) }
+        SoftButton(onAdd, Modifier.heightIn(min = TOUCH), enabled = name.isNotBlank()) { Text(tr("追加", "Add")) }
     }
 }
 

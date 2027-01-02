@@ -164,6 +164,8 @@ data class Column(
     @SerialName("start_url") @EncodeDefault(EncodeDefault.Mode.NEVER) val startUrl: String? = null,
     /** 利用者が選んだアイコン（`ColumnIcon.kt`）。サイトのマークの代わりに出す */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val icon: String? = null,
+    /** アイコンを変えた時刻（UNIX 時間の秒）。同期で、どちらがあとから変えたかを比べる。`icon` がなければ、サイトのマークに戻した時刻 */
+    @SerialName("icon_at") @EncodeDefault(EncodeDefault.Mode.NEVER) val iconAt: Long? = null,
     @SerialName("width_px") val widthPx: Int = COLUMN_WIDTH_DEFAULT,
     /** サイトの拡大率（%） */
     @SerialName("zoom_percent") val zoomPercent: Int = ZOOM_DEFAULT,
@@ -269,6 +271,8 @@ data class Workspace(
     val profiles: List<Profile> = emptyList(),
     @SerialName("profile_seq") val profileSeq: Int = 0,
     val settings: Settings = Settings(),
+    /** 何を PC と同期するか。書き出すファイルには入れない */
+    val sync: SyncChoices = SyncChoices(),
     /** 知らないサイトのカラムとプロファイル */
     @Transient val kept: Kept = Kept(),
     /** 新しい版が書いた、この版の知らない項目。消さずに書き戻す */

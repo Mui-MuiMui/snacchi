@@ -3,6 +3,7 @@ import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { ColumnSet } from "./bindings/ColumnSet";
 import type { Profile } from "./bindings/Profile";
+import type { SharedProfile } from "./bindings/SharedProfile";
 import type { SetId } from "./bindings/SetId";
 import type { SiteId } from "./bindings/SiteId";
 import type { Workspace } from "./bindings/Workspace";
@@ -63,6 +64,32 @@ export function reusable({ sets, columns, profiles }: Workspace, set: SetId): Ar
   return [...others, { set: null, items: closed }].filter((g) => g.items.length > 0);
 }
 
+const profileKey = (p: { site: SiteId; name: string }): string => `${p.site}:${p.name.toLowerCase()}`;
+
+/** プロファイルを同期しているか */
+export function isSynced({ sync }: Workspace, profile: { site: SiteId; name: string }): boolean {
+  return sync.profiles.on && sync.items.some((i) => i.state === "on" && profileKey(i) === profileKey(profile));
+}
+
+/** スマホに伝えるものと同じ形。アイコンは、そのプロファイルのカラムで最後に選んだもの。決まりは `share.rs` と同じ */
+export function sharedProfile({ columns }: Workspace, { id, site, name }: Profile): SharedProfile {
+  const mine = columns.filter((c) => c.profile === id);
+  const last = mine.filter((c) => c.icon !== undefined || c.icon_at !== undefined).reduce<Column | undefined>((a, c) => (a && (a.icon_at ?? 0) >= (c.icon_at ?? 0) ? a : c), undefined);
+  return { site, name, url: mine.find((c) => c.home !== undefined)?.home, icon: last?.icon };
+}
+
+export type SyncRow = { profile: SharedProfile; on: boolean; onlyOnPhone: boolean };
+
+/** 設定の画面で、同期するかを選べるプロファイル。`phone` は、前の同期でスマホにあったもの。どちらかで削除したものは出さない。決まりは `SharedProfiles.kt` と同じ */
+export function syncRows(workspace: Workspace, phone: SharedProfile[]): SyncRow[] {
+  const { profiles, sync } = workspace;
+  const state = new Map(sync.items.map((i) => [profileKey(i), i.state]));
+  const seen = new Set(profiles.map(profileKey));
+  const others = phone.filter((p) => state.get(profileKey(p)) !== "deleted" && !seen.has(profileKey(p)) && seen.add(profileKey(p)));
+  const row = (onlyOnPhone: boolean) => (profile: SharedProfile): SyncRow => ({ profile, on: state.get(profileKey(profile)) === "on", onlyOnPhone });
+  return [...profiles.map((p) => row(false)(sharedProfile(workspace, p))), ...others.map(row(true))];
+}
+
 export function refreshLabel(secs: number | null): string | null {
   if (secs === null) return null;
   return secs % 60 === 0 ? tr(`${secs / 60} 分ごと`, `Every ${secs / 60} min`) : tr(`${secs} 秒ごと`, `Every ${secs} sec`);
@@ -71,7 +98,7 @@ export function refreshLabel(secs: number | null): string | null {
 /** 自動更新の間隔の選択肢 */
 export const refreshOptions = (): Array<[number | null, string]> => [
   [null, tr("しない", "Off")],
-  ...[1, 5, 15].map((n): [number, string] => [n * 60, tr(`${n} 分ごと`, `${n} min`)]),
+  ...[1, 5, 15].map((n): [number, string] => [n * 60, tr(`${n} 分`, `${n} min`)]),
 ];
 
 export const columnCount = (n: number): string => tr(`${n} カラム`, plural(n, "column"));

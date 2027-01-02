@@ -40,7 +40,7 @@ const shots = (tr) => {
     },
     "column-menu": {
       query: "scenario=guide&sets=2", size: [1240, 680], go: (p) => menu(p).click(), crop: (p) => p.locator(".column").first(),
-      marks: (p) => [p.locator(".menu-row.wrap").first(), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
+      marks: (p) => [p.locator(".menu-segments"), p.locator(".menu-check").first(), p.locator(".menu-zoom"), p.locator(".menu-sets")],
     },
     "column-icon": {
       query: "scenario=guide", size: [1240, 560], crop: (p) => p.locator(".column").first(),
@@ -91,6 +91,10 @@ const shots = (tr) => {
         await button(p, "スマホをつなぐ", "Connect a phone").click();
       },
       marks: (p) => [section("s-sync")(p).locator(".check"), p.locator(".sync-qr svg")],
+    },
+    "profile-sync": {
+      query: "scenario=guide&sync=on&phone", size: [1240, 1300], go: settings, crop: section("s-sync"),
+      marks: (p) => [section("s-sync")(p).locator(".check").nth(2), p.locator(".sync-profiles")],
     },
     "set-tabs": { query: "scenario=guide&sets=2", size: [1240, 420], marks: (p) => [p.locator(".set-tabs")] },
     sets: {

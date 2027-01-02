@@ -92,19 +92,19 @@ Only the saved part of the text, the start of each post, is searched.
 
 ## Sync your PC and phone
 
-snacchi can keep the list the same on a PC and phone that are on the same Wi-Fi. It’s off by default. It doesn’t use any online service, and you don’t need to create an account.
+snacchi can keep the list the same on a PC and phone that are on the same Wi-Fi. It can also sync [profiles](../profile-sync/). It’s off by default. It doesn’t use any online service, and you don’t need to create an account.
 
 ### Connect your phone
 
 1. In snacchi on your PC, open Settings and turn on “Sync with your phone on the same Wi-Fi” (1 in the screenshot). If Windows Firewall asks, allow access.
 2. Select “Connect a phone”. A QR code appears (2).
 
-   <Shot name="windows-sync" alt="“Sync saved posts” in the PC settings. 1 is the checkbox that turns on syncing, 2 is the QR code" />
+   <Shot name="windows-sync" alt="“Sync with your phone” in the PC settings. 1 is the checkbox that turns on syncing, 2 is the QR code" />
 
-3. In snacchi on your phone, open Settings and tap “Scan QR code” under “Sync saved posts”. The first time, your phone asks for camera access. On Android 17 and later, it also asks for “Nearby devices”. snacchi uses this to reach your PC, not to find your location.
+3. In snacchi on your phone, open Settings and tap “Scan QR code” under “Sync with your PC”. The first time, your phone asks for camera access. On Android 17 and later, it also asks for “Nearby devices”. snacchi uses this to reach your PC, not to find your location.
 
    <Phones>
-     <Shot name="android-sync" alt="“Sync saved posts” in the phone settings with “Scan QR code” highlighted" />
+     <Shot name="android-sync" alt="“Sync with your PC” in the phone settings with “Scan QR code” highlighted" />
    </Phones>
 
 4. Point the camera at the QR code on your PC. When you see “Synced”, you’re done. The first sync combines both lists into one.
@@ -117,9 +117,10 @@ You can connect more than one phone. Select “Connect a phone” again to get a
 - When you open the “Saved for later” list on your phone
 - When you save a post for later or remove one on your phone
 - When you add, remove, or edit tags on your phone
+- When you add or remove a post on your PC while snacchi is open on your phone
 - When you tap “Sync now” on your phone, in the “Saved for later” list or in Settings
 
-Changes you make on your PC reach your phone the next time you open snacchi or the “Saved for later” list there. snacchi must be running on your PC. If you [keep it in the system tray](../refresh-and-notifications/), it can sync even with the window closed.
+Changes you make on your PC while snacchi isn’t open on your phone reach it the next time you open snacchi there. snacchi must be running on your PC. If you [keep it in the system tray](../refresh-and-notifications/), it can sync even with the window closed.
 
 If your phone can’t find the PC, it stops looking after a few seconds. For the next 15 minutes, it looks again only when you tap “Sync now”. It never looks while snacchi isn’t open. Changes you make while you’re out stay on your phone and reach your PC the next time they sync.
 
@@ -134,11 +135,13 @@ If your phone can’t find the PC, it stops looking after a few seconds. For the
 
 ### Stop syncing
 
+To stop syncing only your saved posts, turn off “Saved posts” in the sync settings on your PC or phone.
+
 Tap “Stop syncing” in the settings on your phone, then remove the phone in the settings on your PC. If you lose your phone, remove it on your PC and it can’t sync anymore. Posts that have already synced stay on both.
 
 ### What is synced
 
-- Only the “Saved for later” list, its tags, and its small images. Tag colors and order sync too. Logins, columns, and settings aren’t sent
+- Only the “Saved for later” list, its tags, and its small images. Tag colors and order sync too. For profiles, see [Sync profiles](../profile-sync/). Logins aren’t sent
 - Everything sent is encrypted, and only phones that scanned the QR code can sync. Don’t show the QR code to anyone else
 - If a post was added on one device and removed on another, the most recent action wins. The same goes for tags
 - To sync tags, both your PC and phone need snacchi 1.3.0 or later. No posts or tags are lost while one of them is on an older version. Once both are updated, the next sync brings them in line

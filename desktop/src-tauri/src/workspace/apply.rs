@@ -18,6 +18,7 @@ use super::{
 use crate::lang::{tr, Lang};
 use crate::media::filename::{settle_template, validate_template, TemplateError};
 use crate::post_link;
+use crate::read_later::now;
 use crate::web_address::{self, WebAddress};
 
 const MAX_NAME_CHARS: usize = 64;
@@ -59,6 +60,8 @@ pub enum Change {
     SetsUpdated {
         current: SetId,
     },
+    /// 何をスマホと同期するか
+    SyncUpdated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -216,7 +219,12 @@ impl Workspace {
                 if icon.as_deref().is_some_and(|i| !is_icon(i)) {
                     return Err(WorkspaceError::InvalidIcon);
                 }
-                self.update_column(&id, |c| set(&mut c.icon, icon))
+                let now = now();
+                self.update_column(&id, |c| {
+                    // 時計を戻しても、前の変更より後にする
+                    let at = now.max(c.icon_at.map_or(0, |old| old + 1));
+                    set(&mut c.icon, icon) && set(&mut c.icon_at, Some(at))
+                })
             }
             WorkspaceCommand::MoveColumnToSet { id, set } => {
                 let from = self.column_index(&id)?;
@@ -321,21 +329,15 @@ impl Workspace {
                 if self.profiles[i].name == name {
                     return Ok(vec![]);
                 }
-                self.profiles[i].name = name.clone();
+                let old = std::mem::replace(&mut self.profiles[i].name, name.clone());
+                self.renamed(site, &old, &name, now());
                 Ok(vec![Change::ProfileRenamed { id, name }])
             }
             WorkspaceCommand::DeleteProfile { id } => {
                 let i = self.profile_index(&id)?;
-                let mut changes: Vec<Change> = self
-                    .columns
-                    .iter()
-                    .filter(|c| c.profile == id)
-                    .map(|c| Change::ColumnRemoved { id: c.id.clone() })
-                    .collect();
-                self.columns.retain(|c| c.profile != id);
-                self.profiles.remove(i);
-                changes.push(Change::ProfileRemoved { id });
-                Ok(changes)
+                let Profile { site, name, .. } = self.profiles[i].clone();
+                self.deleted(site, &name, now());
+                Ok(self.drop_profile(i))
             }
             WorkspaceCommand::UpdateSettings { settings } => {
                 validate_settings(&settings)?;
@@ -345,6 +347,20 @@ impl Workspace {
                 self.settings = settings.clone();
                 self.name_default_set();
                 Ok(vec![Change::SettingsUpdated { settings }])
+            }
+            WorkspaceCommand::SetSyncFeature { feature, on } => {
+                let changed = self.set_sync_feature(feature, on, now());
+                Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
+            }
+            WorkspaceCommand::SetProfileSync { profiles, on } => {
+                let names = profiles.iter().map(|p| trimmed_name(&p.name));
+                let names: Option<Vec<_>> = names.collect();
+                let names = names.ok_or(WorkspaceError::InvalidProfileName)?;
+                let (now, mut changed) = (now(), false);
+                for (p, name) in profiles.iter().zip(&names) {
+                    changed |= self.set_profile_sync(p.site, name, on, now);
+                }
+                Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
             }
             WorkspaceCommand::Import { file } => self.import(file),
         }
@@ -371,7 +387,19 @@ impl Workspace {
         }
     }
 
-    fn add_column(
+    /// プロファイルと、使っているカラムをなくす
+    pub(super) fn drop_profile(&mut self, index: usize) -> Vec<Change> {
+        let id = self.profiles.remove(index).id;
+        let (gone, left) = std::mem::take(&mut self.columns)
+            .into_iter()
+            .partition(|c| c.profile == id);
+        self.columns = left;
+        let gone: Vec<Column> = gone;
+        let removed = gone.into_iter().map(|c| Change::ColumnRemoved { id: c.id });
+        removed.chain([Change::ProfileRemoved { id }]).collect()
+    }
+
+    pub(super) fn add_column(
         &mut self,
         site: SiteId,
         profile: ProfileId,
@@ -391,6 +419,7 @@ impl Workspace {
             home,
             start_url: None,
             icon: None,
+            icon_at: None,
             site,
             profile,
             width_px: COLUMN_WIDTH_DEFAULT,
@@ -520,6 +549,7 @@ impl Workspace {
                         home,
                         start_url,
                         icon,
+                        icon_at: None,
                         width_px,
                         zoom_percent,
                         auto_refresh_secs: c.auto_refresh_secs,
@@ -720,7 +750,7 @@ fn object(value: Value) -> UnknownFields {
 }
 
 /// 前後の空白を落とした名前。空か長すぎれば `None`
-fn trimmed_name(name: &str) -> Option<String> {
+pub(super) fn trimmed_name(name: &str) -> Option<String> {
     let name = name.trim();
     (!name.is_empty() && name.chars().count() <= MAX_NAME_CHARS).then(|| name.to_string())
 }

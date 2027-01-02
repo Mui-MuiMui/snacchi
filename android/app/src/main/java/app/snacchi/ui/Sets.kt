@@ -1,6 +1,5 @@
 package app.snacchi.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,14 +64,14 @@ fun SetList(app: AppState) {
                 GlyphIcon(Glyph.Forward, tr("編集", "Edit"), Modifier.size(16.dp), p.textMuted)
             }
             if (ws.sets.size > 1) {
-                IconButton({ app.dispatch(Command.MoveSet(s.id, i - 1)) }, enabled = i > 0) { GlyphIcon(Glyph.Up, tr("${s.name} を上へ移動", "Move ${s.name} up"), Modifier.size(18.dp), LocalContentColor.current) }
-                IconButton({ app.dispatch(Command.MoveSet(s.id, i + 1)) }, enabled = i < ws.sets.lastIndex) { GlyphIcon(Glyph.Down, tr("${s.name} を下へ移動", "Move ${s.name} down"), Modifier.size(18.dp), LocalContentColor.current) }
+                IconButton({ app.dispatch(Command.MoveSet(s.id, i - 1)) }, enabled = i > 0, colors = softIconColors()) { GlyphIcon(Glyph.Up, tr("${s.name} を上へ移動", "Move ${s.name} up"), Modifier.size(18.dp), LocalContentColor.current) }
+                IconButton({ app.dispatch(Command.MoveSet(s.id, i + 1)) }, enabled = i < ws.sets.lastIndex, colors = softIconColors()) { GlyphIcon(Glyph.Down, tr("${s.name} を下へ移動", "Move ${s.name} down"), Modifier.size(18.dp), LocalContentColor.current) }
             }
         }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton({ adding = false }) { Text(tr("セットを追加", "Add set")) }
-        if (ws.shown.isNotEmpty()) OutlinedButton({ adding = true }) { Text(copyLabel(ws), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        SoftButton({ adding = false }, glyph = Glyph.Plus) { Text(tr("セットを追加", "Add set")) }
+        if (ws.shown.isNotEmpty()) SoftButton({ adding = true }, glyph = Glyph.Copy) { Text(copyLabel(ws), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     ws.sets.find { it.id == editing }?.let { SetSheet(app, it) { editing = null } }
     adding?.let { copy -> SetNameDialog(if (copy) copyLabel(ws) else tr("セットを追加", "Add set"), ws.freeSetName(), tr("追加", "Add"), { adding = null }) { app.dispatch(Command.AddSet(it, copy)) } }
@@ -91,8 +90,8 @@ private fun SetNameDialog(title: String, initial: String, action: String, onClos
     AlertDialog(
         onClose, title = { Text(title) },
         text = { OutlinedTextField(name, { name = it }, label = { Text(tr("名前", "Name")) }, singleLine = true) },
-        confirmButton = { TextButton({ if (onDone(name)) onClose() }, enabled = name.isNotBlank()) { Text(action) } },
-        dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
+        confirmButton = { Button({ if (onDone(name)) onClose() }, enabled = name.isNotBlank()) { Text(action) } },
+        dismissButton = { PlainButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
 
@@ -111,7 +110,7 @@ private fun SetSheet(app: AppState, set: ColumnSet, onClose: () -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(set.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton({ renaming = true }) { Text(tr("名前を変更", "Rename")) }
+                SoftButton({ renaming = true }, glyph = Glyph.Pencil) { Text(tr("名前を変更", "Rename")) }
             }
             if (columns.isEmpty()) Text(tr("カラムがありません", "No columns"), color = p.textMuted)
             columns.forEachIndexed { i, c ->
@@ -119,8 +118,8 @@ private fun SetSheet(app: AppState, set: ColumnSet, onClose: () -> Unit) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     SiteMark(c, 32.dp)
                     ColumnText(name, app.host(c).state.url, Modifier.weight(1f).padding(start = 12.dp))
-                    IconButton({ app.dispatch(Command.MoveColumn(c.id, i - 1)) }, enabled = i > 0) { GlyphIcon(Glyph.Up, tr("$name を上へ移動", "Move $name up"), Modifier.size(18.dp), LocalContentColor.current) }
-                    IconButton({ app.dispatch(Command.MoveColumn(c.id, i + 1)) }, enabled = i < columns.lastIndex) { GlyphIcon(Glyph.Down, tr("$name を下へ移動", "Move $name down"), Modifier.size(18.dp), LocalContentColor.current) }
+                    IconButton({ app.dispatch(Command.MoveColumn(c.id, i - 1)) }, enabled = i > 0, colors = softIconColors()) { GlyphIcon(Glyph.Up, tr("$name を上へ移動", "Move $name up"), Modifier.size(18.dp), LocalContentColor.current) }
+                    IconButton({ app.dispatch(Command.MoveColumn(c.id, i + 1)) }, enabled = i < columns.lastIndex, colors = softIconColors()) { GlyphIcon(Glyph.Down, tr("$name を下へ移動", "Move $name down"), Modifier.size(18.dp), LocalContentColor.current) }
                     Box {
                         var menu by remember(c.id) { mutableStateOf(false) }
                         IconButton({ menu = true }) { GlyphIcon(Glyph.More, tr("$name のメニュー", "Menu for $name"), Modifier.size(18.dp)) }
@@ -131,8 +130,8 @@ private fun SetSheet(app: AppState, set: ColumnSet, onClose: () -> Unit) {
                     }
                 }
             }
-            Button({ adding = true }, Modifier.fillMaxWidth()) { Text(tr("カラムを追加", "Add column")) }
-            if (others.isNotEmpty()) OutlinedButton({ deleting = true }, Modifier.fillMaxWidth(), border = BorderStroke(1.dp, p.danger)) { Text(tr("セットを削除", "Delete set"), color = p.danger) }
+            Button({ adding = true }, Modifier.fillMaxWidth()) { GlyphLabel(Glyph.Plus, tr("カラムを追加", "Add column")) }
+            if (others.isNotEmpty()) SoftButton({ deleting = true }, Modifier.fillMaxWidth(), danger = true, glyph = Glyph.Trash) { Text(tr("セットを削除", "Delete set")) }
         }
     }
     if (adding) AddToSet(app, set.id) { adding = false }
@@ -156,6 +155,6 @@ private fun SetSheet(app: AppState, set: ColumnSet, onClose: () -> Unit) {
 @Composable
 private fun ConfirmDialog(title: String, text: String?, action: String, onClose: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onClose, title = { Text(title) }, text = text?.let { { Text(it) } },
-    confirmButton = { TextButton({ onClose(); onConfirm() }) { Text(action, color = LocalPalette.current.danger) } },
-    dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
+    confirmButton = { DangerButton({ onClose(); onConfirm() }) { Text(action) } },
+    dismissButton = { PlainButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
 )

@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -20,9 +22,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +44,8 @@ import app.snacchi.AppState
 import app.snacchi.PendingOpen
 import app.snacchi.media.PostAction
 import app.snacchi.plural
+import app.snacchi.site.ColumnHost
+import app.snacchi.site.DragAxis
 import app.snacchi.site.MediaKind
 import app.snacchi.site.PostLink
 import app.snacchi.site.outsideHost
@@ -105,7 +115,7 @@ fun MainScreen(app: AppState) {
                     val count = (a as? PostAction.Save)?.media?.size ?: 0
                     val usable = a !is PostAction.Unavailable
                     Row(Modifier.fillMaxWidth().clickable(usable) { app.run(a) }.padding(horizontal = 24.dp, vertical = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp), if (usable) p.text else p.textMuted)
+                        GlyphIcon(glyphOf(a), null, Modifier.size(20.dp), if (usable) p.accent else p.textMuted)
                         Text(if (count > 1) tr("${a.label}（$count 枚）", "${a.label} ($count)") else a.label, color = if (usable) p.text else p.textMuted)
                     }
                 }
@@ -116,7 +126,7 @@ fun MainScreen(app: AppState) {
         AlertDialog(
             { app.selecting = null },
             text = { SelectionContainer(Modifier.verticalScroll(rememberScrollState())) { Text(text, color = p.text, fontSize = 16.sp, lineHeight = 26.sp) } },
-            confirmButton = { TextButton({ app.selecting = null }) { Text(tr("閉じる", "Close")) } },
+            confirmButton = { PlainButton({ app.selecting = null }) { Text(tr("閉じる", "Close")) } },
         )
     }
     if (adding || reusing) AddToSet(app, app.workspace.currentSet, startNew = adding) { adding = false; reusing = false }
@@ -130,8 +140,8 @@ fun MainScreen(app: AppState) {
         AlertDialog(
             { app.answerDraft(open, discard = false) }, title = { Text(tr("入力中の文章があります", "You have unsent text")) },
             text = { Text(tr("${name}で別のページを開くと消えます。", "Opening another page in $name will discard it.")) },
-            confirmButton = { TextButton({ app.answerDraft(open, discard = true) }) { Text(tr("開く", "Open")) } },
-            dismissButton = { TextButton({ app.answerDraft(open, discard = false) }) { Text(tr("キャンセル", "Cancel")) } },
+            confirmButton = { Button({ app.answerDraft(open, discard = true) }) { Text(tr("開く", "Open")) } },
+            dismissButton = { PlainButton({ app.answerDraft(open, discard = false) }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
     if (app.searchOpen) SearchSheet(app) { app.searchOpen = false }
@@ -144,8 +154,8 @@ fun MainScreen(app: AppState) {
                 val ofWhich = if (hidden > 0) tr("（このバージョンでは開けない $hidden カラムを含む）", " (including $hidden this version can’t open)") else ""
                 Text(tr("今の $closes カラム${ofWhich}を閉じて、ファイルの ${picked.opens} カラムを開きます。入力中の文章があれば消えます。", "This closes your ${plural(closes, "column")}$ofWhich and opens ${picked.opens} from the file. Any unsent text will be lost."))
             },
-            confirmButton = { TextButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) app.settingsOpen = false }) { Text(tr("入れ替える", "Replace")) } },
-            dismissButton = { TextButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
+            confirmButton = { DangerButton({ app.pendingImport = null; if (app.dispatch(Command.Import(picked.file))) app.settingsOpen = false }) { Text(tr("入れ替える", "Replace")) } },
+            dismissButton = { PlainButton({ app.pendingImport = null }) { Text(tr("キャンセル", "Cancel")) } },
         )
     }
     UpdateDialogs(app, busy = adding || reusing || app.settingsOpen || app.readLaterOpen || app.searchOpen || menu != null || app.pendingImport != null)
@@ -206,11 +216,11 @@ private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSetti
     SetTabs(app)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 5) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
-    Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
-    if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
+    Button(onAdd) { GlyphLabel(Glyph.Plus, tr("カラムを追加", "Add column")) }
+    if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) SoftButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す
-    if (app.workspace.sets.size > 1) TextButton(onSettings) { Text(tr("設定", "Settings")) } else TextButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
-    if (app.readLater.posts.isNotEmpty()) TextButton({ app.openReadLater() }) { Text(tr("あとで見る", "Saved for later")) }
+    if (app.workspace.sets.size > 1) SoftButton(onSettings, glyph = Glyph.Settings) { Text(tr("設定", "Settings")) } else SoftButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
+    if (app.readLater.posts.isNotEmpty()) SoftButton({ app.openReadLater() }, glyph = Glyph.Bookmark) { Text(tr("あとで見る", "Saved for later")) }
     UpdateItem(app, Modifier.padding(horizontal = 24.dp))
     UpdateProgress(app)
     }
@@ -309,6 +319,10 @@ private fun Badge(site: SiteId, count: Int) {
     Text(site.newsBadge(count), Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 8.dp, vertical = 2.dp), color = p.surface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
+@Composable
+private fun ActionButton(action: MainAction, icon: @Composable (MainAction) -> Unit = { GlyphIcon(it.glyph, it.label, tint = it.color) }, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(48.dp), colors = IconButtonDefaults.iconButtonColors(action.background)) { icon(action) }
+
 /** タブレットと横向き。左にサイドバー、右にカラムを並べる */
 @Composable
 private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSettings: () -> Unit, onMenu: (String) -> Unit) {
@@ -322,11 +336,11 @@ private fun WideLayout(app: AppState, bodies: Bodies, onAdd: () -> Unit, onSetti
                 }
             }
             UpdateProgress(app)
-            IconButton(onAdd, Modifier.size(48.dp)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column")) }
-            if (app.searchable.isNotEmpty()) IconButton({ app.searchOpen = true }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Search, tr("まとめて検索", "Search sites")) }
-            IconButton({ app.openCopied() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Paste, tr("コピーした URL を開く", "Open copied URL")) }
-            IconButton({ app.openReadLater() }, Modifier.size(48.dp)) { GlyphIcon(Glyph.Bookmark, tr("あとで見る", "Saved for later")) }
-            IconButton(onSettings, Modifier.size(48.dp)) { UpdateDotIcon(app, Glyph.Settings, tr("設定", "Settings")) }
+            IconButton(onAdd, Modifier.size(48.dp), colors = IconButtonDefaults.iconButtonColors(LocalPalette.current.accent)) { GlyphIcon(Glyph.Plus, tr("カラムを追加", "Add column"), tint = LocalPalette.current.surface) }
+            if (app.searchable.isNotEmpty()) ActionButton(MainAction.Search) { app.searchOpen = true }
+            ActionButton(MainAction.OpenCopied) { app.openCopied() }
+            ActionButton(MainAction.ReadLater) { app.openReadLater() }
+            ActionButton(MainAction.Settings, { UpdateDotIcon(app, it.glyph, it.label, it.color) }, onSettings)
         }
         Column {
             SetTabs(app)
@@ -346,22 +360,84 @@ private fun WideColumns(app: AppState, bodies: Bodies, scroll: ScrollState, onMe
     SideEffect { app.overflowing = scroll.maxValue in 1 until Int.MAX_VALUE }
     LaunchedEffect(app.nudge) { if (app.nudge.second != 0) scroll.animateScrollTo(((scroll.value / step).roundToInt() + app.nudge.second).coerceAtLeast(0).let { (it * step).toInt() }) }
     LaunchedEffect(app.reveal, width) { scroll.animateScrollTo((columns.indexOfFirst { it.id == app.currentId }.coerceAtLeast(0) * step).toInt()) }
+    val touch = LocalViewConfiguration.current
+    val firm = with(LocalDensity.current) { DragAxis.SIDEWAYS.dp.toPx() }.let { remember(touch, it) { FirmTouch(touch, it) } }
+    CompositionLocalProvider(LocalViewConfiguration provides firm) {
     Row(Modifier.fillMaxSize().horizontalScroll(scroll), Arrangement.spacedBy(GAP)) {
-        columns.forEach { c ->
-            key(c.id) {
+        columns.forEachIndexed { i, c ->
+            key(c.id) { CompositionLocalProvider(LocalViewConfiguration provides touch) {
                 val host = app.host(c)
-                Column(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(p.surface)) {
-                    Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                val othersScroll = { app.workspace.shown.any { it.id != c.id && app.host(it).scrollsVertically } }
+                Column(Modifier.width(width).fillMaxHeight().skippedOffScreen(i, step, scroll).clip(RoundedCornerShape(10.dp)).background(p.surface)) {
+                    Row(Modifier.fillMaxWidth().height(44.dp).ignoreDragsWhile(c.id, othersScroll).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         SiteMark(c, 26.dp)
                         HeaderName(app.workspace.profileOf(c)?.name ?: "", host, Modifier.weight(1f))
                         Badge(c.site, host.state.newItems)
                         IconButton({ onMenu(c.id) }) { GlyphIcon(Glyph.More, tr("メニュー", "Menu")) }
                     }
                     NoticeBar(host)
-                    bodies(c)(true, Modifier.fillMaxSize())
+                    bodies(c)(true, Modifier.fillMaxSize().leaveVerticalDragsTo(host, othersScroll))
                 }
-            }
+            } }
         }
     }
+    }
+    }
+}
+
+/**
+ * 横に動いている間、画面の外のカラムを描かない。描くと、1 コマごとに全カラムのページを描き直す。
+ * 止まっている間は描く。描かれないページは `requestAnimationFrame` が毎秒 4 回ほどに減り、更新や新着の確認に響くおそれがある
+ */
+@Composable
+private fun Modifier.skippedOffScreen(index: Int, step: Float, scroll: ScrollState): Modifier {
+    val seen by remember(index, step, scroll) {
+        derivedStateOf {
+            val left = index * step - scroll.value
+            val ahead = step / 2 // 速く動かしても間に合うように、見える少し前から描く
+            !scroll.isScrollInProgress || (left < scroll.viewportSize + ahead && left + step > -ahead)
+        }
+    }
+    return drawWithContent { if (seen) drawContent() }
+}
+
+/** 指がはっきり動くまで、スクロールを始めない */
+private class FirmTouch(base: ViewConfiguration, override val touchSlop: Float) : ViewConfiguration by base
+
+/**
+ * 縦に動き始めた指は、離すまでサイトに任せる。カラムの列より先に決めるため、`Initial` で見る。
+ * ほかのカラムが縦に動いている間（`othersScroll`）に触れた指では、そのあと止まっても、離すまでカラムの列を動かさない
+ */
+private fun Modifier.leaveVerticalDragsTo(host: ColumnHost, othersScroll: () -> Boolean) = pointerInput(host) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val busy = othersScroll()
+        when (awaitAxis(down)) {
+            DragAxis.Vertical -> host.dragVertically()
+            DragAxis.Sideways -> if (busy || othersScroll()) host.leaveTouchToSite()
+            DragAxis.Undecided -> Unit
+        }
+    }
+}
+
+/** カラムの名前の行。ほかのカラムが縦に動いている間に触れた指では、カラムの列を動かさない */
+private fun Modifier.ignoreDragsWhile(key: String, othersScroll: () -> Boolean) = pointerInput(key) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val busy = othersScroll()
+        if (awaitAxis(down) == DragAxis.Undecided || !(busy || othersScroll())) return@awaitEachGesture
+        do {
+            currentEvent.changes.forEach { it.consume() }
+        } while (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
+    }
+}
+
+/** 指の動きの向きが決まるまで待つ。決まる前に離れたら `Undecided` */
+private suspend fun AwaitPointerEventScope.awaitAxis(down: PointerInputChange): DragAxis {
+    while (true) {
+        val now = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == down.id && it.pressed } ?: return DragAxis.Undecided
+        val moved = now.position - down.position
+        val axis = DragAxis.of(moved.x.toDp().value, moved.y.toDp().value)
+        if (axis != DragAxis.Undecided) return axis
     }
 }
