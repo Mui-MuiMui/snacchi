@@ -100,6 +100,34 @@
       "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/c", "x/a"], "items": ["x/a on 600 b", "x/b off 600", "x/c on 500 a"]}
     },
     {
+      "name": "2 つの名前を入れ替える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400", "x/b on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/b", "x/a"], "items": ["x/t off 700", "x/a on 600 b", "x/b on 700 t a"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b", "x/a"], "items": ["x/t off 700", "x/a on 600 b", "x/b on 700 t a"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b", "x/a"], "items": ["x/t off 700", "x/a on 600 b", "x/b on 700 t a"]}
+    },
+    {
+      "name": "名前を変えてから削除すると、変える前の名前のものも消える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a off 500", "x/b deleted 600 a"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a off 500", "x/b deleted 600 a"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a off 500", "x/b deleted 600 a"]}
+    },
+    {
+      "name": "前の名前のものを、相手の削除よりあとに選び直していれば消えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 700"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a off 500", "x/b deleted 600 a"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 700", "x/b deleted 600 a"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 700", "x/b deleted 600 a"]}
+    },
+    {
+      "name": "プロファイルの同期をオンにし直す前の削除は使わない",
+      "pc": {"later": "on 0", "on": "on 900", "profiles": ["x/a"], "items": ["x/a on 400"]},
+      "phone": {"later": "on 0", "on": "off 800", "profiles": [], "items": ["x/a deleted 500"]},
+      "pc_after": {"later": "on 0", "on": "on 900", "profiles": ["x/a"], "items": ["x/a deleted 500"]},
+      "phone_after": {"later": "on 0", "on": "on 900", "profiles": [], "items": ["x/a deleted 500"]}
+    },
+    {
       "name": "同じ秒に変えたものは、PC にそろえる",
       "pc": {"later": "off 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]},
       "phone": {"later": "on 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 500"]},

@@ -225,6 +225,13 @@ impl Sync {
         })
     }
 
+    /// まだ一度も、終わりまで同期していない端末か
+    fn is_new(&self, id: &str) -> bool {
+        let g = self.lock();
+        let mut all = g.saved.devices.iter();
+        all.any(|d| d.id == id && d.last_sync.is_none())
+    }
+
     /// 知らせを送る相手と、その鍵
     fn listeners(&self) -> Vec<(SocketAddr, Key)> {
         let g = self.lock();
@@ -276,7 +283,7 @@ pub fn tell_phones(app: &AppHandle) {
         .map(|(at, key)| (at, wire::news(&key, now(), wire::random())));
     let news: Vec<_> = news.collect();
     tauri::async_runtime::spawn(async move {
-        let socket = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
+        let socket = tokio::net::UdpSocket::bind((own_address(), 0)).await?;
         // 届かないことがあるので 2 回送る。スマホは、同じものを 2 回受け取っても 1 回だけ使う
         for wait in [0, 500] {
             tokio::time::sleep(Duration::from_millis(wait)).await;
@@ -330,12 +337,17 @@ fn listen(app: &AppHandle, sync: &Sync, g: &mut Inner) {
     }
 }
 
-/// 同じ番号のポートを、TCP と UDP の両方で開ける
-fn open(port: u16) -> io::Result<(TcpListener, UdpSocket)> {
-    let address = match test_host() {
+/// 動作確認では、この PC の中だけで通信する
+fn own_address() -> Ipv4Addr {
+    match test_host() {
         Some(_) => Ipv4Addr::LOCALHOST,
         None => Ipv4Addr::UNSPECIFIED,
-    };
+    }
+}
+
+/// 同じ番号のポートを、TCP と UDP の両方で開ける
+fn open(port: u16) -> io::Result<(TcpListener, UdpSocket)> {
+    let address = own_address();
     let tcp = TcpListener::bind((address, port))?;
     let udp = UdpSocket::bind((address, tcp.local_addr()?.port()))?;
     tcp.set_nonblocking(true)?;

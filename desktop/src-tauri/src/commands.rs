@@ -82,6 +82,15 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
         WorkspaceCommand::CopyColumnToSet { set, .. } => Some((set.clone(), false)),
         _ => None,
     };
+    // 同期していない間の削除は、あとでつないだスマホに伝えない
+    if let WorkspaceCommand::DeleteProfile { id } = &cmd {
+        let profiles = state.snapshot().profiles;
+        let gone = profiles.into_iter().find(|p| &p.id == id);
+        if let Some(p) = gone.filter(|_| app.state::<Sync>().devices().is_empty()) {
+            let (site, name, on) = (p.site, p.name, false);
+            let _ = state.apply(WorkspaceCommand::SetProfileSync { site, name, on });
+        }
+    }
     match state.apply(cmd) {
         Ok((workspace, changes, save_error)) => {
             site_host::apply_changes(&changes);

@@ -217,9 +217,18 @@ async fn session<F: Future<Output = Option<Theirs>>>(
         let _ = sync.heard_profiles(&id, theirs);
     }
     tell(Told::Devices);
-    let Some((choices, profiles)) = share(request.sync.zip(theirs)).await else {
+    let new = sync.is_new(&id);
+    let settle = |choices: SyncChoices| {
+        if new {
+            choices.without_deletions()
+        } else {
+            choices
+        }
+    };
+    let Some((choices, profiles)) = share(request.sync.map(settle).zip(theirs)).await else {
         return Ok(());
     };
+    let choices = settle(choices);
 
     let merged = if choices.later.on {
         let mut others = sync.devices();
@@ -547,6 +556,43 @@ mod tests {
             let at: Vec<_> = sync.listeners().into_iter().map(|(at, _)| at).collect();
             let want = shares.then(|| ([192, 168, 1, 2], 47615).into());
             assert_eq!(at, Vec::from_iter(want));
+        }
+    }
+
+    #[test]
+    fn deletions_from_before_the_phone_was_connected_are_not_sent() {
+        let (sync, posts, _) = pc("first");
+        let deleted = json!({
+            "later": { "on": true, "at": 0 }, "profiles": { "on": true, "at": 1 },
+            "items": [{ "site": "x", "name": "a", "state": "deleted", "at": 5 }],
+        });
+        let choices: SyncChoices = serde_json::from_value(deleted.clone()).unwrap();
+        // 2 回目からは伝わる
+        for state in ["off", "deleted"] {
+            let share = |theirs: Option<Theirs>| {
+                let theirs = serde_json::to_value(theirs.unwrap().0).unwrap();
+                assert_eq!(theirs["items"][0]["state"], state);
+                let mine = choices.clone();
+                async move { Some((mine, vec![])) }
+            };
+            let (mut end, other) = tokio::io::duplex(1 << 20);
+            let phone = async {
+                let mut c = call(&mut end, &KEY).await.unwrap();
+                let request = json!({ "now": now(), "name": "Pixel", "posts": [], "deleted": [],
+                    "profiles": [], "sync": deleted });
+                let reply = ask_raw(&mut end, &mut c, &request).await;
+                let Reply::Merged { sync, .. } = reply else {
+                    panic!("時計は合っている");
+                };
+                let mine = serde_json::to_value(sync).unwrap();
+                assert_eq!(mine["items"][0]["state"], state);
+                let done = serde_json::to_vec(&Done { want: vec![] }).unwrap();
+                c.send(&mut end, &done).await.unwrap();
+                drop(end);
+            };
+            block_on(async {
+                let _ = tokio::join!(session(None, other, &sync, &posts, share, |_| ()), phone);
+            });
         }
     }
 

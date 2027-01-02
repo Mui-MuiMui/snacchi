@@ -264,7 +264,8 @@ class Syncer(private val app: Application, private val list: Synced) {
         val gap = (result as? Result.Unreadable)?.let { versionGap(it.pcVersion, CURRENT) }
         if (asked) { if (why == null) list.tellDone(tr("同期しました", "Synced")) else list.tell(if (gap == null) why else why + tr("。", ". ") + gap) }
         tellingBack = result is Result.Done && tookFromPc && !tellingBack
-        if (result is Result.Done && (changedMeanwhile || tellingBack)) auto()
+        // 同期している間にアプリを閉じたら、次に開いたときに続ける
+        if (open && result is Result.Done && (changedMeanwhile || tellingBack)) auto()
         listen()
     }
 

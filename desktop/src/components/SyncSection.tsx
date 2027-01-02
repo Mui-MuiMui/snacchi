@@ -11,24 +11,9 @@ import { IconWarn } from "./Icons";
 import { SiteMark } from "./SiteMark";
 
 /** 「あとで見る」とプロファイルを、同じ Wi-Fi にいるスマホとそろえる */
-export function SyncSection({ workspace, onApply }: { workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void }) {
-  const [sync, setSync] = useState<SyncState | null>(null);
-  useEffect(() => {
-    let disposed = false;
-    let unlisten = () => {};
-    void (async () => {
-      const b = await getBackend();
-      unlisten = await b.listen("sync", setSync);
-      if (disposed) return unlisten();
-      setSync(await b.getSync());
-    })();
-    return () => {
-      disposed = true;
-      unlisten();
-      // 設定を閉じたら、出していたコードではつなげなくする
-      void getBackend().then((b) => b.showSyncQr(false));
-    };
-  }, []);
+export function SyncSection({ sync, workspace, onApply }: { sync: SyncState | null; workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void }) {
+  // 設定を閉じたら、出していたコードではつなげなくする
+  useEffect(() => () => void getBackend().then((b) => b.showSyncQr(false)), []);
   const showQr = (show: boolean) => void getBackend().then((b) => b.showSyncQr(show));
 
   return (

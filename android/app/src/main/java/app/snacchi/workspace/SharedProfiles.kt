@@ -154,7 +154,11 @@ internal fun Workspace.renamed(site: SiteId, old: String, new: String, now: Long
 
 /** 同期しているプロファイルを削除した。プロファイルの同期をオフにしている間の削除は、相手に伝えない */
 internal fun Workspace.deleted(site: SiteId, name: String, now: Long): Workspace =
-    if (!sync.isChosen(keyOf(site, name))) this else copy(sync = sync.choose(site, name, if (sync.profiles.on) ChoiceState.Deleted else ChoiceState.Off, now))
+    when {
+        !sync.isChosen(keyOf(site, name)) -> this
+        sync.profiles.on -> copy(sync = sync.choose(site, name, ChoiceState.Deleted, now, sync.items.first { it.key == keyOf(site, name) }.was))
+        else -> copy(sync = sync.choose(site, name, ChoiceState.Off, now))
+    }
 
 /** プロファイルと、使っているカラムをなくす */
 internal fun Workspace.without(profile: Profile): Workspace =
@@ -174,20 +178,30 @@ fun Workspace.takeShared(choices: SyncChoices, theirs: List<SharedProfile>, now:
 
 private fun Workspace.takeChoices(theirs: List<ProfileChoice>): Workspace {
     val mine = sync.items.associateBy { it.key }
-    val newer = theirs.filter { c -> mine[c.key].let { it == null || c.at >= it.at } }
+    val newer = theirs.filter { c -> mine[c.key].let { it == null || (c.at >= it.at && c != it) } }
+    // この端末で同期していなかったものと、相手より後に選び直したものは、同じ名前でも変えない
+    fun synced(c: ProfileChoice, key: String) = mine[key]?.let { it.state == ChoiceState.On && it.at <= c.at } == true
     var ws = this
-    fun position(key: String) = ws.profiles.indexOfFirst { keyOf(it.site, it.name) == key }
-    // 名前を入れ替えたときは、空いた名前から順に変わる
+    fun holder(key: String) = ws.profiles.find { keyOf(it.site, it.name) == key }
+    fun source(c: ProfileChoice, keys: List<String>) = keys.firstNotNullOfOrNull { k -> holder(k)?.takeIf { synced(c, k) } }
+    fun before(c: ProfileChoice) = c.was.map { keyOf(c.site, it) }
+
+    // プロファイルの同期をオンにする前の削除は使わない
+    for (c in newer) if (c.state == ChoiceState.Deleted && c.at >= sync.profiles.at) source(c, listOf(c.key) + before(c))?.let { ws = ws.without(it) }
+
+    // 名前を入れ替えたときのために、どれをどう変えるかを決めてから、まとめて変える
+    val moves = mutableMapOf<String, ProfileChoice>()
+    for (c in newer) if (c.state == ChoiceState.On) source(c, before(c))?.let { moves.putIfAbsent(it.id, c) }
+    // 変えないものが使っている名前には変えられない
     while (true) {
-        val (i, name) = newer.filter { it.state == ChoiceState.On && position(it.key) < 0 }.firstNotNullOfOrNull { c ->
-            // この端末で同期していなかったものは、同じ名前でも変えない
-            c.was.map { keyOf(c.site, it) }.firstOrNull { position(it) >= 0 && sync.isChosen(it) }?.let { position(it) to c.name }
-        } ?: break
-        ws = ws.copy(profiles = ws.profiles.mapIndexed { at, p -> if (at == i) p.copy(name = name) else p })
+        val stuck = moves.entries.find { (_, c) -> holder(c.key)?.let { it.id !in moves } == true } ?: break
+        moves.remove(stuck.key)
     }
-    for (c in newer) if (c.state == ChoiceState.Deleted && sync.isChosen(c.key)) ws.profiles.getOrNull(position(c.key))?.let { ws = ws.without(it) }
     val replaced = newer.map { it.key }.toSet()
-    return ws.copy(sync = ws.sync.copy(items = ws.sync.items.filter { it.key !in replaced } + newer))
+    return ws.copy(
+        profiles = ws.profiles.map { p -> moves[p.id]?.let { p.copy(name = it.name) } ?: p },
+        sync = ws.sync.copy(items = ws.sync.items.filter { it.key !in replaced } + newer),
+    )
 }
 
 /** 同期するもののうち、この端末にないプロファイルとカラムを作る */

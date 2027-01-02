@@ -399,7 +399,8 @@ private fun Workspace.checkedSetName(raw: String, except: String?): String {
 
 private fun Workspace.checkedName(site: SiteId, raw: String, except: String?): String {
     val name = trimmedName(raw) ?: fail(BAD_PROFILE_NAME)
-    if (profiles.any { it.site == site && it.id != except && it.name.equals(name, ignoreCase = true) }) fail(tr("同じ名前のプロファイルがあります", "A profile with this name already exists"))
+    // 比べ方は Windows 版と同じにする。違うと、同期で同じ名前かどうかが食い違う
+    if (profiles.any { it.site == site && it.id != except && it.name.lowercase() == name.lowercase() }) fail(tr("同じ名前のプロファイルがあります", "A profile with this name already exists"))
     return name
 }
 

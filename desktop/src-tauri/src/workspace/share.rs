@@ -83,6 +83,18 @@ impl Default for SyncChoices {
     }
 }
 
+impl SyncChoices {
+    /// はじめて同期する相手とは、つなぐ前の削除を伝え合わない
+    pub fn without_deletions(mut self) -> Self {
+        for c in &mut self.items {
+            if c.state == ChoiceState::Deleted {
+                (c.state, c.was) = (ChoiceState::Off, vec![]);
+            }
+        }
+        self
+    }
+}
+
 /// プロファイルを同期するか。ID は端末ごとに違うので、サイトと名前で決める
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -247,13 +259,15 @@ impl Workspace {
 
     /// 同期しているプロファイルを削除した。プロファイルの同期をオフにしている間の削除は、相手に伝えない
     pub(super) fn deleted(&mut self, site: SiteId, name: &str, now: u64) {
-        if self.is_chosen(&key(site, name)) {
-            let state = if self.sync.profiles.on {
-                ChoiceState::Deleted
+        let key = key(site, name);
+        if self.is_chosen(&key) {
+            let was = self.choice(&key).map(|c| c.was.clone()).unwrap_or_default();
+            let (state, was) = if self.sync.profiles.on {
+                (ChoiceState::Deleted, was)
             } else {
-                ChoiceState::Off
+                (ChoiceState::Off, vec![])
             };
-            self.choose(site, name, state, vec![], now);
+            self.choose(site, name, state, was, now);
         }
     }
 
@@ -299,30 +313,57 @@ impl Workspace {
     fn take_choices(&mut self, theirs: &[ProfileChoice], changes: &mut Vec<Change>) {
         let newer = |c: &&ProfileChoice| self.choice(&c.key()).is_none_or(|mine| c.at > mine.at);
         let mut newer: Vec<_> = theirs.iter().filter(newer).cloned().collect();
-        // 名前を入れ替えたときは、空いた名前から順に変わる
-        while let Some((i, new)) = newer.iter().find_map(|c| {
-            let free = c.state == ChoiceState::On && self.position(&c.key()).is_none();
-            let mut was = c.was.iter().map(|old| key(c.site, old));
-            // この端末で同期していなかったものは、同じ名前でも変えない
-            let old = was.find_map(|old| self.position(&old).filter(|_| self.is_chosen(&old)));
-            free.then_some(old?).map(|i| (i, c.name.clone()))
-        }) {
-            let id = self.profiles[i].id.clone();
-            self.profiles[i].name = new.clone();
-            changes.push(Change::ProfileRenamed { id, name: new });
-        }
+        // この端末で同期していなかったものと、相手より後に選び直したものは、同じ名前でも変えない
+        let chosen = self.sync.items.iter();
+        let chosen: Vec<(Key, u64)> = chosen
+            .filter(|c| c.state == ChoiceState::On)
+            .map(|c| (c.key(), c.at))
+            .collect();
+        let synced = |c: &ProfileChoice, key: &Key| {
+            let mine = chosen.iter().find(|(k, _)| k == key);
+            mine.is_some_and(|(_, at)| *at <= c.at)
+        };
+
         for c in &newer {
-            let key = c.key();
-            if c.state == ChoiceState::Deleted && self.is_chosen(&key) {
-                if let Some(i) = self.position(&key) {
-                    changes.extend(self.drop_profile(i));
-                }
+            // プロファイルの同期をオンにする前の削除は使わない
+            if c.state != ChoiceState::Deleted || c.at < self.sync.profiles.at {
+                continue;
+            }
+            let was = c.was.iter().map(|old| key(c.site, old));
+            let mut names = std::iter::once(c.key()).chain(was);
+            let gone = names.find_map(|k| self.position(&k).filter(|_| synced(c, &k)));
+            if let Some(i) = gone {
+                changes.extend(self.drop_profile(i));
             }
         }
-        self.sync
-            .items
-            .retain(|mine| newer.iter().all(|c| c.key() != mine.key()));
-        self.sync.items.append(&mut newer);
+
+        // 名前を入れ替えたときのために、どれをどう変えるかを決めてから、まとめて変える
+        let mut moves: Vec<(usize, &ProfileChoice)> = vec![];
+        for c in newer.iter().filter(|c| c.state == ChoiceState::On) {
+            let mut was = c.was.iter().map(|old| key(c.site, old));
+            let from = was.find_map(|k| self.position(&k).filter(|_| synced(c, &k)));
+            if let Some(i) = from.filter(|i| moves.iter().all(|(j, _)| j != i)) {
+                moves.push((i, c));
+            }
+        }
+        // 変えないものが使っている名前には変えられない
+        while let Some(stuck) = moves.iter().position(|(_, c)| {
+            let holder = self.position(&c.key());
+            holder.is_some_and(|i| moves.iter().all(|(j, _)| *j != i))
+        }) {
+            moves.remove(stuck);
+        }
+        for (i, c) in moves {
+            self.profiles[i].name = c.name.clone();
+            changes.push(Change::ProfileRenamed {
+                id: self.profiles[i].id.clone(),
+                name: c.name.clone(),
+            });
+        }
+
+        let items = &mut self.sync.items;
+        items.retain(|mine| newer.iter().all(|c| c.key() != mine.key()));
+        items.append(&mut newer);
     }
 
     /// 同期するもののうち、この端末にないプロファイルとカラムを作る
@@ -342,7 +383,7 @@ impl Workspace {
             let profile = self.profiles.last().expect("作ったばかり").id.clone();
             changes.extend(
                 self.add_column(site, profile, p.url.clone(), None)
-                    .expect("サイトと URL は確かめた"),
+                    .expect("サイトと URL は確認済み"),
             );
         }
     }

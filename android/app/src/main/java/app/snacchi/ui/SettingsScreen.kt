@@ -1,6 +1,5 @@
 package app.snacchi.ui
 
-import app.snacchi.workspace.syncs
 import app.snacchi.workspace.SyncFeature
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
@@ -276,7 +275,7 @@ private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) 
     if (deleting) {
         AlertDialog(
             onClose, title = { Text(tr("「${profile.name}」を削除しますか？", "Delete “${profile.name}”?")) },
-            text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + (if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") + if (app.workspace.syncs(profile)) tr("同期しているので PC からも削除され、PC でのログイン情報も消えます。", " It’s synced, so it’s also deleted from your PC and logged out there.") else "") },
+            text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + (if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") + if (app.deletesOnPc(profile)) tr("同期しているので PC からも削除され、PC でのログイン情報も消えます。", " It’s synced, so it’s also deleted from your PC and logged out there.") else "") },
             confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
             dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
         )

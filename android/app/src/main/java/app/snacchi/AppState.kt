@@ -65,6 +65,7 @@ import app.snacchi.workspace.SyncChoices
 import app.snacchi.workspace.SyncRow
 import app.snacchi.workspace.sharedProfiles
 import app.snacchi.workspace.syncRows
+import app.snacchi.workspace.syncs
 import app.snacchi.workspace.takeShared
 import app.snacchi.workspace.atStartPages
 import app.snacchi.workspace.keptNotice
@@ -291,9 +292,14 @@ class AppState(private val app: Application) : HostEvents, Synced {
     /** 同期するかを選べるプロファイル */
     val syncRows: List<SyncRow> get() = workspace.syncRows(syncer.pairing?.profiles.orEmpty())
 
+    /** 削除すると、PC からも削除されるか */
+    fun deletesOnPc(profile: app.snacchi.workspace.Profile): Boolean = syncer.connected && workspace.syncs(profile)
+
     fun dispatch(cmd: Command): Boolean {
+        // 同期していない間の削除は、あとでつないだ PC に伝えない
+        val gone = (cmd as? Command.DeleteProfile)?.takeIf { !syncer.connected }?.let { c -> workspace.profiles.find { it.id == c.id } }
         val next = try {
-            workspace.apply(cmd)
+            (if (gone != null) workspace.apply(Command.SetProfileSync(gone.site, gone.name, false)) else workspace).apply(cmd)
         } catch (e: WorkspaceException) {
             message = e.message
             return false
