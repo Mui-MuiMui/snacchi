@@ -290,6 +290,14 @@ impl Default for Workspace {
     }
 }
 
+/// ID のない、ほかの端末のプロファイルも指せるように、サイトと名前で表したもの
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProfileName {
+    pub site: SiteId,
+    pub name: String,
+}
+
 /// 枠の UI からの命令。ワークスペースを変える手段はこれだけ
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -400,8 +408,7 @@ pub enum WorkspaceCommand {
     },
     /// この端末になく、つないだスマホにだけあるプロファイルも選べる
     SetProfileSync {
-        site: SiteId,
-        name: String,
+        profiles: Vec<ProfileName>,
         on: bool,
     },
     /// カラムと設定を、書き出したファイルのものに入れ替える。プロファイルは消さない（ログイン情報を失わないため）

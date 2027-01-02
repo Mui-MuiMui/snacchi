@@ -96,7 +96,7 @@ sealed interface Command {
 
     /** この端末になく、つないだ PC にだけあるプロファイルも選べる */
     @Serializable @SerialName("set_profile_sync")
-    data class SetProfileSync(val site: SiteId, val name: String, val on: Boolean) : Command
+    data class SetProfileSync(val profiles: List<ProfileName>, val on: Boolean) : Command
 
     @Serializable @SerialName("update_settings")
     data class UpdateSettings(val settings: Settings) : Command
@@ -197,7 +197,7 @@ fun Workspace.apply(cmd: Command): Workspace = when (cmd) {
             SyncFeature.Profiles -> sync.copy(profiles = sync.profiles.turned(cmd.on, now()))
         },
     )
-    is Command.SetProfileSync -> setProfileSync(cmd.site, trimmedName(cmd.name) ?: fail(BAD_PROFILE_NAME), cmd.on, now())
+    is Command.SetProfileSync -> cmd.profiles.fold(this) { ws, p -> ws.setProfileSync(p.site, trimmedName(p.name) ?: fail(BAD_PROFILE_NAME), cmd.on, now()) }
     is Command.UpdateSettings -> {
         copy(settings = cmd.settings.checked()).withDefaultSetNamed()
     }

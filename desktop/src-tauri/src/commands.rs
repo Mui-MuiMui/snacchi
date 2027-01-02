@@ -31,7 +31,9 @@ use crate::sync::{self, Sync, Theirs};
 use crate::tray;
 use crate::update;
 use crate::web_address::{self, WebAddress};
-use crate::workspace::{self, Change, ColumnId, SettingsFile, SiteId, Workspace, WorkspaceCommand};
+use crate::workspace::{
+    self, Change, ColumnId, ProfileName, SettingsFile, SiteId, Workspace, WorkspaceCommand,
+};
 
 /// ページの答えを待つ時間。重いページは、すぐには答えない
 const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -87,8 +89,13 @@ pub(crate) fn run(app: &AppHandle, state: &AppState, cmd: WorkspaceCommand) -> R
         let profiles = state.snapshot().profiles;
         let gone = profiles.into_iter().find(|p| &p.id == id);
         if let Some(p) = gone.filter(|_| app.state::<Sync>().devices().is_empty()) {
-            let (site, name, on) = (p.site, p.name, false);
-            let _ = state.apply(WorkspaceCommand::SetProfileSync { site, name, on });
+            let (site, name) = (p.site, p.name);
+            let profiles = vec![ProfileName { site, name }];
+            let off = WorkspaceCommand::SetProfileSync {
+                profiles,
+                on: false,
+            };
+            let _ = state.apply(off);
         }
     }
     match state.apply(cmd) {

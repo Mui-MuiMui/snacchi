@@ -1,6 +1,9 @@
 package app.snacchi.ui
 
+import app.snacchi.workspace.ProfileName
 import app.snacchi.workspace.SyncFeature
+import app.snacchi.workspace.SyncRow
+import app.snacchi.workspace.shared
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import android.provider.DocumentsContract
@@ -97,7 +100,7 @@ fun SettingsScreen(app: AppState, onClose: () -> Unit) {
             Section(tr("プロファイル", "Profiles")) {
                 app.workspace.profiles.forEach { profile ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { editing = profile }.heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        SiteMark(profile.site, 28.dp)
+                        SiteMark(app.workspace.shared(profile), 28.dp)
                         Text(profile.name, Modifier.weight(1f))
                         GlyphIcon(Glyph.Forward, tr("編集", "Edit"), Modifier.size(16.dp), p.textMuted)
                     }
@@ -174,11 +177,17 @@ private fun ColumnScope.SyncItems(app: AppState) {
     SyncSwitchRow(tr("プロファイル", "Profiles"), on.profiles.on) { app.dispatch(Command.SetSyncFeature(SyncFeature.Profiles, it)) }
     if (on.profiles.on) {
         Text(tr("オンにしたプロファイルは PC とスマホの両方に追加され、名前、アイコン、削除も同期されます。ログインは、それぞれで必要です。", "Profiles you turn on are added on both your PC and phone, and their names, icons, and deletion are synced. You log in on each device."), color = p.textMuted, fontSize = 13.sp)
-        app.syncRows.forEach { r ->
-            Row(Modifier.fillMaxWidth().toggleable(r.on, role = Role.Switch) { app.dispatch(Command.SetProfileSync(r.site, r.name, it)) }.padding(start = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                SiteMark(r.site, 28.dp)
+        val rows = app.syncRows
+        fun set(list: List<SyncRow>, on: Boolean) = app.dispatch(Command.SetProfileSync(list.map { ProfileName(it.profile.site, it.profile.name) }, on))
+        if (rows.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ set(rows, true) }, enabled = rows.any { !it.on }) { Text(tr("全部オン", "Turn all on")) }
+            OutlinedButton({ set(rows, false) }, enabled = rows.any { it.on }) { Text(tr("全部オフ", "Turn all off")) }
+        }
+        rows.forEach { r ->
+            Row(Modifier.fillMaxWidth().toggleable(r.on, role = Role.Switch) { set(listOf(r), it) }.padding(start = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SiteMark(r.profile, 28.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(r.name)
+                    Text(r.profile.name)
                     if (r.onlyOnPc) Text(tr("PC にあります", "On your PC"), color = p.textMuted, fontSize = 12.sp)
                 }
                 Switch(r.on, null)

@@ -71,7 +71,14 @@ export function isSynced({ sync }: Workspace, profile: { site: SiteId; name: str
   return sync.profiles.on && sync.items.some((i) => i.state === "on" && profileKey(i) === profileKey(profile));
 }
 
-export type SyncRow = { site: SiteId; name: string; on: boolean; onlyOnPhone: boolean };
+/** スマホに伝えるものと同じ形。アイコンは、そのプロファイルのカラムで最後に選んだもの。決まりは `share.rs` と同じ */
+export function sharedProfile({ columns }: Workspace, { id, site, name }: Profile): SharedProfile {
+  const mine = columns.filter((c) => c.profile === id);
+  const last = mine.filter((c) => c.icon !== undefined || c.icon_at !== undefined).reduce<Column | undefined>((a, c) => (a && (a.icon_at ?? 0) >= (c.icon_at ?? 0) ? a : c), undefined);
+  return { site, name, url: mine.find((c) => c.home !== undefined)?.home, icon: last?.icon };
+}
+
+export type SyncRow = { profile: SharedProfile; on: boolean; onlyOnPhone: boolean };
 
 /** 設定の画面で、同期するかを選べるプロファイル。`phone` は、前の同期でスマホにあったもの。どちらかで削除したものは出さない。決まりは `SharedProfiles.kt` と同じ */
 export function syncRows(workspace: Workspace, phone: SharedProfile[]): SyncRow[] {
@@ -79,8 +86,8 @@ export function syncRows(workspace: Workspace, phone: SharedProfile[]): SyncRow[
   const state = new Map(sync.items.map((i) => [profileKey(i), i.state]));
   const seen = new Set(profiles.map(profileKey));
   const others = phone.filter((p) => state.get(profileKey(p)) !== "deleted" && !seen.has(profileKey(p)) && seen.add(profileKey(p)));
-  const row = (onlyOnPhone: boolean) => ({ site, name }: { site: SiteId; name: string }): SyncRow => ({ site, name, on: state.get(profileKey({ site, name })) === "on", onlyOnPhone });
-  return [...profiles.map(row(false)), ...others.map(row(true))];
+  const row = (onlyOnPhone: boolean) => (profile: SharedProfile): SyncRow => ({ profile, on: state.get(profileKey(profile)) === "on", onlyOnPhone });
+  return [...profiles.map((p) => row(false)(sharedProfile(workspace, p))), ...others.map(row(true))];
 }
 
 export function refreshLabel(secs: number | null): string | null {

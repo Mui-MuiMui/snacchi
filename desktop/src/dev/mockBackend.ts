@@ -160,7 +160,7 @@ export function createMockBackend(): Backend {
       case "create_profile": return { ...ws, profiles: [...ws.profiles, { id: `p${++seq}`, name: cmd.name, site: cmd.site }] };
       case "rename_profile": return { ...ws, profiles: ws.profiles.map((p) => (p.id === cmd.id ? { ...p, name: cmd.name } : p)) };
       case "set_sync_feature": return { ...ws, sync: { ...ws.sync, [cmd.feature]: { on: cmd.on, at: 0 } } };
-      case "set_profile_sync": return { ...ws, sync: { ...ws.sync, items: [...ws.sync.items.filter((i) => i.site !== cmd.site || i.name !== cmd.name), { site: cmd.site, name: cmd.name, state: cmd.on ? "on" : "off", at: 0 }] } };
+      case "set_profile_sync": return { ...ws, sync: { ...ws.sync, items: [...ws.sync.items.filter((i) => !cmd.profiles.some((p) => i.site === p.site && i.name === p.name)), ...cmd.profiles.map((p) => ({ ...p, state: cmd.on ? ("on" as const) : ("off" as const), at: 0 }))] } };
       case "delete_profile": return { ...ws, profiles: ws.profiles.filter((p) => p.id !== cmd.id), columns: ws.columns.filter((c) => c.profile !== cmd.id) };
       case "update_settings": return { ...ws, settings: cmd.settings };
       // 入れ替えの本物は `apply.rs`

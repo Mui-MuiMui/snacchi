@@ -347,7 +347,7 @@ pub enum WorkspaceCommand {
     SwitchSet { id: SetId },
     CreateProfile { site: SiteId, name: String },
     SetSyncFeature { feature: SyncFeature, on: bool },         // 「あとで見る」とプロファイルの同期のオンとオフ（§4.13）
-    SetProfileSync { site: SiteId, name: String, on: bool },   // プロファイルごとの同期のオンとオフ（§4.13）
+    SetProfileSync { profiles: Vec<ProfileName>, on: bool },   // プロファイルごとの同期のオンとオフ。「全部オン」ではまとめて渡す（§4.13）
     RenameProfile { id: ProfileId, name: String },
     DeleteProfile { id: ProfileId },     // 使っているカラムも閉じ、ログイン情報も消す
     UpdateSettings(Settings),

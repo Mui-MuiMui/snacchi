@@ -4,11 +4,11 @@ import type { SyncDevice } from "../bindings/SyncDevice";
 import type { SyncState } from "../bindings/SyncState";
 import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
-import { syncRows } from "../columnView";
+import { syncRows, type SyncRow } from "../columnView";
 import { getBackend } from "../ipc";
 import { tr } from "../lang";
 import { IconWarn } from "./Icons";
-import { SiteMark } from "./SiteMark";
+import { ProfileMark } from "./SiteMark";
 
 /** 「あとで見る」とプロファイルを、同じ Wi-Fi にいるスマホとそろえる */
 export function SyncSection({ sync, workspace, onApply }: { sync: SyncState | null; workspace: Workspace; onApply: (cmd: WorkspaceCommand) => void }) {
@@ -57,6 +57,8 @@ export function SyncSection({ sync, workspace, onApply }: { sync: SyncState | nu
 /** 何を同期するか。スマホの設定の画面と共通で、どちらで変えてもよい */
 function SyncChoices({ workspace, phone, onApply }: { workspace: Workspace; phone: SharedProfile[]; onApply: (cmd: WorkspaceCommand) => void }) {
   const { later, profiles } = workspace.sync;
+  const rows = syncRows(workspace, phone);
+  const set = (list: SyncRow[], on: boolean) => onApply({ type: "set_profile_sync", profiles: list.map(({ profile: { site, name } }) => ({ site, name })), on });
   return (
     <>
       <label className="check">
@@ -70,11 +72,17 @@ function SyncChoices({ workspace, phone, onApply }: { workspace: Workspace; phon
       {profiles.on && (
         <div className="sync-profiles">
           <div className="hint">{tr("オンにしたプロファイルは PC とスマホの両方に追加され、名前、アイコン、削除も同期されます。ログインは、それぞれで必要です。", "Profiles you turn on are added on both your PC and phone, and their names, icons, and deletion are synced. You log in on each device.")}</div>
-          {syncRows(workspace, phone).map((r) => (
-            <label key={`${r.site}:${r.name}`} className="check">
-              <input type="checkbox" checked={r.on} onChange={(e) => onApply({ type: "set_profile_sync", site: r.site, name: r.name, on: e.target.checked })} />
-              <SiteMark site={r.site} size={22} />
-              <span className="sync-profile-name">{r.name}</span>
+          {rows.length > 1 && (
+            <div className="input-row">
+              <button type="button" className="secondary" disabled={rows.every((r) => r.on)} onClick={() => set(rows, true)}>{tr("全部オン", "Turn all on")}</button>
+              <button type="button" className="secondary" disabled={!rows.some((r) => r.on)} onClick={() => set(rows, false)}>{tr("全部オフ", "Turn all off")}</button>
+            </div>
+          )}
+          {rows.map((r) => (
+            <label key={`${r.profile.site}:${r.profile.name}`} className="check">
+              <input type="checkbox" checked={r.on} onChange={(e) => set([r], e.target.checked)} />
+              <ProfileMark profile={r.profile} size={22} />
+              <span className="sync-profile-name">{r.profile.name}</span>
               {r.onlyOnPhone && <span className="hint">{tr("スマホにあります", "On your phone")}</span>}
             </label>
           ))}

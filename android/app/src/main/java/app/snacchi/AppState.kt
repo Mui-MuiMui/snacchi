@@ -54,6 +54,7 @@ import app.snacchi.workspace.ReadLaterFile
 import app.snacchi.workspace.Reusable
 import app.snacchi.workspace.SaveFailures
 import app.snacchi.workspace.SettingsFile
+import app.snacchi.workspace.ProfileName
 import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.Store
@@ -299,7 +300,7 @@ class AppState(private val app: Application) : HostEvents, Synced {
         // 同期していない間の削除は、あとでつないだ PC に伝えない
         val gone = (cmd as? Command.DeleteProfile)?.takeIf { !syncer.connected }?.let { c -> workspace.profiles.find { it.id == c.id } }
         val next = try {
-            (if (gone != null) workspace.apply(Command.SetProfileSync(gone.site, gone.name, false)) else workspace).apply(cmd)
+            (if (gone != null) workspace.apply(Command.SetProfileSync(listOf(ProfileName(gone.site, gone.name)), false)) else workspace).apply(cmd)
         } catch (e: WorkspaceException) {
             message = e.message
             return false
