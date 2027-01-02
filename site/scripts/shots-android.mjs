@@ -48,12 +48,17 @@ const swipe = async (from, to) => { sh(`input swipe 540 ${from} 540 ${to} 500`);
 
 /** メニューの項目 1 行。`last` があれば、その文字まで */
 const menuRow = async (text, last = text) => [40, (await find(text)).box[1] - 40, 1040, (await find(last)).box[3] + 40];
-/** 文字を含む、いちばん内側のボタン */
-const buttonOf = async (text, nth) => {
-  const [l, t, r, b] = (await find(text, nth)).box;
-  const area = ([x1, y1, x2, y2]) => (x2 - x1) * (y2 - y1);
-  const outer = nodes().map((n) => n.box).filter((o) => o[0] < l && o[1] < t && o[2] > r && o[3] > b).sort((p, q) => area(p) - area(q));
-  return grow(outer[0], 8);
+/** 文字を含む、いちばん内側のボタン。画面が動いている間は、止まるまで待つ */
+const buttonOf = async (text, nth = 0) => {
+  const area = ([l, t, r, b]) => (r - l) * (b - t);
+  for (let i = 0; i < 10; i++) {
+    const all = nodes();
+    const inner = all.filter((n) => n.text === text).at(nth)?.box;
+    const outer = inner && all.map((n) => n.box).filter((o) => o[0] <= inner[0] && o[1] <= inner[1] && o[2] >= inner[2] && o[3] >= inner[3] && area(o) > area(inner));
+    if (outer?.length) return grow(outer.sort((p, q) => area(p) - area(q))[0], 8);
+    await sleep(500);
+  }
+  throw new Error("ボタンが見つかりません：" + text);
 };
 
 function setUp() {
@@ -168,7 +173,7 @@ const run = {
     installDebug();
     launch();
     await sleep(5000);
-    await shot("update-dialog", await around(tr("更新する", "Update"), 32, 36, -1));
+    await shot("update-dialog", await buttonOf(tr("更新する", "Update"), -1));
     await tap(tr("あとで", "Later"));
     server.close();
   },
