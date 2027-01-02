@@ -56,5 +56,13 @@
     "close_to_tray": false,
     "quiet_hours": { "on": false, "start_mins": 1380, "end_mins": 420 },
     "language": "system"
+  },
+  "sync": {
+    "later": { "on": true, "at": 0 },
+    "profiles": { "on": true, "at": 1798800000 },
+    "items": [
+      { "site": "x", "name": "X 本アカ", "state": "on", "at": 1798800001, "was": ["X"] },
+      { "site": "pommu", "name": "絵", "state": "deleted", "at": 1798800002 }
+    ]
   }
 }

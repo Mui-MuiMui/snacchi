@@ -19,7 +19,7 @@ export function SiteMark({ site, home, size }: { site: SiteId; home?: string; si
 }
 
 /** カラムのアイコン。利用者が選んだ画像があればそれを、なければサイトのマークを出す */
-export function ColumnMark({ column, size }: { column: Pick<Column, "site" | "icon" | "home">; size: number }) {
+export function ColumnMark({ column, size }: { column: Column; size: number }) {
   const [broken, setBroken] = useState<string>();
   if (column.icon && column.icon !== broken) return <img className="column-icon" src={column.icon} alt="" width={size} height={size} draggable={false} onError={() => setBroken(column.icon)} />;
   return <SiteMark site={column.site} home={column.home} size={size} />;

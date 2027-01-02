@@ -115,7 +115,7 @@ fun ReadLaterScreen(app: AppState, onClose: () -> Unit) {
                 IconButton(onClose) { GlyphIcon(Glyph.Back, tr("戻る", "Back")) }
                 Text(tr("あとで見る", "Saved for later"), fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 if (beside) search(Modifier.weight(1f).padding(start = 8.dp)) else Spacer(Modifier.weight(1f))
-                if (app.syncer.connected) SyncButton(app)
+                if (app.syncer.connected && app.syncChoices.later.on) SyncButton(app)
             }
             LazyColumn(Modifier.fillMaxSize(), scroll) {
                 item(key = "header") {

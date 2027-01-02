@@ -214,7 +214,7 @@ private fun Empty(app: AppState, onAdd: () -> Unit, onReuse: () -> Unit, onSetti
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 5) { SiteId.entries.forEach { SiteMark(it, 40.dp) } }
     Button(onAdd) { Text(tr("カラムを追加", "Add column")) }
-    if (app.pcProfiles.isNotEmpty() || app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
+    if (app.workspace.reusable(app.workspace.currentSet).isNotEmpty()) OutlinedButton(onReuse) { Text(tr("登録済みから選ぶ", "Choose existing")) }
     // カラムが無いとメニューも無いので、ここに出す
     if (app.workspace.sets.size > 1) TextButton(onSettings) { Text(tr("設定", "Settings")) } else TextButton({ app.pickImport() }) { Text(tr("設定ファイルを読み込む", "Import settings file")) }
     if (app.readLater.posts.isNotEmpty()) TextButton({ app.openReadLater() }) { Text(tr("あとで見る", "Saved for later")) }

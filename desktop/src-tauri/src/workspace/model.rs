@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Kept, SettingsFile, SharedProfile};
+use super::{Kept, SettingsFile, SyncChoices, SyncFeature};
 use crate::lang::{self, Lang, Language};
 
 pub type UnknownFields = serde_json::Map<String, serde_json::Value>;
@@ -259,6 +259,9 @@ pub struct Workspace {
     #[ts(skip)]
     pub column_seq: u32,
     pub settings: Settings,
+    /// 何をスマホと同期するか。書き出すファイルには入れない
+    #[serde(default)]
+    pub sync: SyncChoices,
     /// 知らないサイトのカラムとプロファイル。UI には渡さず、`store` が保存ファイルに書き戻す
     #[serde(skip)]
     #[ts(skip)]
@@ -280,6 +283,7 @@ impl Default for Workspace {
             profile_seq: 0,
             column_seq: 0,
             settings: Settings::default(),
+            sync: SyncChoices::default(),
             kept: Kept::default(),
             unknown: UnknownFields::new(),
         }
@@ -379,11 +383,6 @@ pub enum WorkspaceCommand {
         site: SiteId,
         name: String,
     },
-    /// 同期した端末のプロファイルを、この端末にも作り、カラムを足す
-    AddSharedProfile {
-        profile: SharedProfile,
-        set: SetId,
-    },
     RenameProfile {
         id: ProfileId,
         name: String,
@@ -394,6 +393,16 @@ pub enum WorkspaceCommand {
     },
     UpdateSettings {
         settings: Settings,
+    },
+    SetSyncFeature {
+        feature: SyncFeature,
+        on: bool,
+    },
+    /// この端末になく、つないだスマホにだけあるプロファイルも選べる
+    SetProfileSync {
+        site: SiteId,
+        name: String,
+        on: bool,
     },
     /// カラムと設定を、書き出したファイルのものに入れ替える。プロファイルは消さない（ログイン情報を失わないため）
     Import {

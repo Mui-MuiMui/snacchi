@@ -1,5 +1,9 @@
 package app.snacchi.ui
 
+import app.snacchi.workspace.syncs
+import app.snacchi.workspace.SyncFeature
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -153,7 +157,7 @@ private fun ColumnScope.SyncItems(app: AppState) {
     val sync = app.syncer
     val pairing = sync.pairing
     if (pairing == null) {
-        Text(tr("「あとで見る」と、プロファイルの名前とアイコンが、同じ Wi-Fi にいる PC と同じになります。ログインは、PC とスマホのそれぞれで必要です。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Keeps your saved posts and the names and icons of your profiles the same as on a PC on the same Wi-Fi. You still log in on each device. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
+        Text(tr("「あとで見る」とプロファイルを、同じ Wi-Fi にいる PC と同期できます。PC の設定で同期をオンにして「スマホをつなぐ」を押し、表示された QR コードを読み取ってください。", "Syncs your saved posts and profiles with a PC on the same Wi-Fi. In the PC settings, turn on syncing, select “Connect a phone”, then scan the QR code."), color = p.textMuted, fontSize = 13.sp)
         OutlinedButton({ app.scanSyncCode() }, enabled = !sync.running) { Text(if (sync.running) tr("つないでいます…", "Connecting…") else tr("QR コードを読み取る", "Scan QR code")) }
         return
     }
@@ -166,6 +170,22 @@ private fun ColumnScope.SyncItems(app: AppState) {
         SyncButton(app)
         OutlinedButton({ stopping = true }) { Text(tr("同期をやめる", "Stop syncing")) }
     }
+    val on = app.syncChoices
+    SyncSwitchRow(tr("あとで見る", "Saved posts"), on.later.on) { app.dispatch(Command.SetSyncFeature(SyncFeature.Later, it)) }
+    SyncSwitchRow(tr("プロファイル", "Profiles"), on.profiles.on) { app.dispatch(Command.SetSyncFeature(SyncFeature.Profiles, it)) }
+    if (on.profiles.on) {
+        Text(tr("オンにしたプロファイルは PC とスマホの両方に追加され、名前、アイコン、削除も同期されます。ログインは、それぞれで必要です。", "Profiles you turn on are added on both your PC and phone, and their names, icons, and deletion are synced. You log in on each device."), color = p.textMuted, fontSize = 13.sp)
+        app.syncRows.forEach { r ->
+            Row(Modifier.fillMaxWidth().toggleable(r.on, role = Role.Switch) { app.dispatch(Command.SetProfileSync(r.site, r.name, it)) }.padding(start = 8.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SiteMark(r.site, 28.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(r.name)
+                    if (r.onlyOnPc) Text(tr("PC にあります", "On your PC"), color = p.textMuted, fontSize = 12.sp)
+                }
+                Switch(r.on, null)
+            }
+        }
+    }
     if (stopping) AlertDialog(
         { stopping = false }, title = { Text(tr("同期をやめますか？", "Stop syncing?")) },
         text = { Text(tr("スマホと PC の「あとで見る」とプロファイルは、どちらもそのまま残ります。また同期するには、QR コードを読み取り直します。", "The saved posts and profiles on your phone and PC both stay as they are. To sync again, scan the QR code again.")) },
@@ -173,6 +193,13 @@ private fun ColumnScope.SyncItems(app: AppState) {
         dismissButton = { TextButton({ stopping = false }) { Text(tr("キャンセル", "Cancel")) } },
     )
 }
+
+@Composable
+private fun SyncSwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text(label)
+        Switch(on, null)
+    }
 
 private fun dateTime(secs: Long): String {
     val locale = if (Langs.now == Lang.Ja) Locale.JAPANESE else Locale.ENGLISH
@@ -249,7 +276,7 @@ private fun ProfileDialog(app: AppState, profile: Profile, onClose: () -> Unit) 
     if (deleting) {
         AlertDialog(
             onClose, title = { Text(tr("「${profile.name}」を削除しますか？", "Delete “${profile.name}”?")) },
-            text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") },
+            text = { Text(tr("このアカウントのログイン情報が消えます。", "This logs out the account on this device.") + (if (used > 0) tr("使っているカラム $used 個も閉じます。", " This also closes ${plural(used, "column")}.") else "") + if (app.workspace.syncs(profile)) tr("同期しているので PC からも削除され、PC でのログイン情報も消えます。", " It’s synced, so it’s also deleted from your PC and logged out there.") else "") },
             confirmButton = { TextButton({ app.dispatch(Command.DeleteProfile(profile.id)); onClose() }) { Text(tr("削除", "Delete"), color = LocalPalette.current.danger) } },
             dismissButton = { TextButton(onClose) { Text(tr("キャンセル", "Cancel")) } },
         )

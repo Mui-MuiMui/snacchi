@@ -3,10 +3,10 @@ import type { Column } from "./bindings/Column";
 import type { ColumnStatus } from "./bindings/ColumnStatus";
 import type { ColumnSet } from "./bindings/ColumnSet";
 import type { Profile } from "./bindings/Profile";
+import type { SharedProfile } from "./bindings/SharedProfile";
 import type { SetId } from "./bindings/SetId";
 import type { SiteId } from "./bindings/SiteId";
 import type { Workspace } from "./bindings/Workspace";
-import type { SharedProfile } from "./bindings/SharedProfile";
 import { plural, tr } from "./lang";
 
 /** カラム本体に何を出すか。`failed` は開発用のギャラリーで失敗の表示を見せるときに使う（本物は `load_error`） */
@@ -64,11 +64,23 @@ export function reusable({ sets, columns, profiles }: Workspace, set: SetId): Ar
   return [...others, { set: null, items: closed }].filter((g) => g.items.length > 0);
 }
 
-/** スマホにあって、この PC にないプロファイル。同じ名前かどうかの決まりは `share.rs` と同じ */
-export function onlyOnPhone({ profiles }: Workspace, phone: SharedProfile[]): SharedProfile[] {
-  const key = (p: { site: SiteId; name: string }) => `${p.site}:${p.name.toLowerCase()}`;
-  const seen = new Set(profiles.map(key));
-  return phone.filter((p) => !seen.has(key(p)) && seen.add(key(p)));
+const profileKey = (p: { site: SiteId; name: string }): string => `${p.site}:${p.name.toLowerCase()}`;
+
+/** プロファイルを同期しているか */
+export function isSynced({ sync }: Workspace, profile: { site: SiteId; name: string }): boolean {
+  return sync.profiles.on && sync.items.some((i) => i.state === "on" && profileKey(i) === profileKey(profile));
+}
+
+export type SyncRow = { site: SiteId; name: string; on: boolean; onlyOnPhone: boolean };
+
+/** 設定の画面で、同期するかを選べるプロファイル。`phone` は、前の同期でスマホにあったもの。どちらかで削除したものは出さない。決まりは `SharedProfiles.kt` と同じ */
+export function syncRows(workspace: Workspace, phone: SharedProfile[]): SyncRow[] {
+  const { profiles, sync } = workspace;
+  const state = new Map(sync.items.map((i) => [profileKey(i), i.state]));
+  const seen = new Set(profiles.map(profileKey));
+  const others = phone.filter((p) => state.get(profileKey(p)) !== "deleted" && !seen.has(profileKey(p)) && seen.add(profileKey(p)));
+  const row = (onlyOnPhone: boolean) => ({ site, name }: { site: SiteId; name: string }): SyncRow => ({ site, name, on: state.get(profileKey({ site, name })) === "on", onlyOnPhone });
+  return [...profiles.map(row(false)), ...others.map(row(true))];
 }
 
 export function refreshLabel(secs: number | null): string | null {

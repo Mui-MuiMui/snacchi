@@ -4,6 +4,7 @@ import type { ColumnSet } from "./ColumnSet";
 import type { Profile } from "./Profile";
 import type { SetId } from "./SetId";
 import type { Settings } from "./Settings";
+import type { SyncChoices } from "./SyncChoices";
 
 export type Workspace = { 
 /**
@@ -22,4 +23,8 @@ current_set: SetId, profiles: Array<Profile>,
  * プロファイル ID に使った最大の番号。削除で空いた番号を使い回さないために持つ。
  * 古い保存ファイルにはないので 0 で読み、読み込み時に既存 ID の最大値まで引き上げる
  */
-profile_seq: number, settings: Settings, };
+profile_seq: number, settings: Settings, 
+/**
+ * 何をスマホと同期するか。書き出すファイルには入れない
+ */
+sync: SyncChoices, };

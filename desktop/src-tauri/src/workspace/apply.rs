@@ -12,12 +12,13 @@ use super::model::default_set_name;
 use super::transfer::{FileSet, FileSite};
 use super::{
     clamp_column_width, clamp_zoom, Column, ColumnId, ColumnSet, Kept, KeptItem, Profile,
-    ProfileId, SetId, Settings, SettingsFile, SharedProfile, SiteId, UnknownFields, Workspace,
-    WorkspaceCommand, COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
+    ProfileId, SetId, Settings, SettingsFile, SiteId, UnknownFields, Workspace, WorkspaceCommand,
+    COLUMN_WIDTH_DEFAULT, ZOOM_DEFAULT,
 };
 use crate::lang::{tr, Lang};
 use crate::media::filename::{settle_template, validate_template, TemplateError};
 use crate::post_link;
+use crate::read_later::now;
 use crate::web_address::{self, WebAddress};
 
 const MAX_NAME_CHARS: usize = 64;
@@ -59,6 +60,8 @@ pub enum Change {
     SetsUpdated {
         current: SetId,
     },
+    /// 何をスマホと同期するか
+    SyncUpdated,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -216,7 +219,7 @@ impl Workspace {
                 if icon.as_deref().is_some_and(|i| !is_icon(i)) {
                     return Err(WorkspaceError::InvalidIcon);
                 }
-                let now = crate::read_later::now();
+                let now = now();
                 self.update_column(&id, |c| {
                     // 時計を戻しても、前の変更より後にする
                     let at = now.max(c.icon_at.map_or(0, |old| old + 1));
@@ -319,30 +322,6 @@ impl Workspace {
                 self.profiles.push(profile.clone());
                 Ok(vec![Change::ProfileAdded { profile }])
             }
-            WorkspaceCommand::AddSharedProfile { profile, set } => {
-                let SharedProfile {
-                    site,
-                    name,
-                    icon,
-                    icon_at,
-                } = profile;
-                if icon.as_deref().is_some_and(|i| !is_icon(i)) {
-                    return Err(WorkspaceError::InvalidIcon);
-                }
-                self.set_index(&set)?;
-                first_url(site, None)?;
-                let mut changes = self.apply(WorkspaceCommand::CreateProfile { site, name })?;
-                let id = self.profiles.last().expect("作ったばかり").id.clone();
-                self.add_column(site, id, None, Some(set))?;
-                let index = self.columns.len() - 1;
-                let column = &mut self.columns[index];
-                (column.icon, column.icon_at) = (icon, icon_at);
-                changes.push(Change::ColumnAdded {
-                    column: column.clone(),
-                    index: index as u32,
-                });
-                Ok(changes)
-            }
             WorkspaceCommand::RenameProfile { id, name } => {
                 let i = self.profile_index(&id)?;
                 let site = self.profiles[i].site;
@@ -350,21 +329,15 @@ impl Workspace {
                 if self.profiles[i].name == name {
                     return Ok(vec![]);
                 }
-                self.profiles[i].name = name.clone();
+                let old = std::mem::replace(&mut self.profiles[i].name, name.clone());
+                self.renamed(site, &old, &name, now());
                 Ok(vec![Change::ProfileRenamed { id, name }])
             }
             WorkspaceCommand::DeleteProfile { id } => {
                 let i = self.profile_index(&id)?;
-                let mut changes: Vec<Change> = self
-                    .columns
-                    .iter()
-                    .filter(|c| c.profile == id)
-                    .map(|c| Change::ColumnRemoved { id: c.id.clone() })
-                    .collect();
-                self.columns.retain(|c| c.profile != id);
-                self.profiles.remove(i);
-                changes.push(Change::ProfileRemoved { id });
-                Ok(changes)
+                let Profile { site, name, .. } = self.profiles[i].clone();
+                self.deleted(site, &name, now());
+                Ok(self.drop_profile(i))
             }
             WorkspaceCommand::UpdateSettings { settings } => {
                 validate_settings(&settings)?;
@@ -374,6 +347,15 @@ impl Workspace {
                 self.settings = settings.clone();
                 self.name_default_set();
                 Ok(vec![Change::SettingsUpdated { settings }])
+            }
+            WorkspaceCommand::SetSyncFeature { feature, on } => {
+                let changed = self.set_sync_feature(feature, on, now());
+                Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
+            }
+            WorkspaceCommand::SetProfileSync { site, name, on } => {
+                let name = trimmed_name(&name).ok_or(WorkspaceError::InvalidProfileName)?;
+                let changed = self.set_profile_sync(site, &name, on, now());
+                Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
             }
             WorkspaceCommand::Import { file } => self.import(file),
         }
@@ -400,7 +382,19 @@ impl Workspace {
         }
     }
 
-    fn add_column(
+    /// プロファイルと、使っているカラムをなくす
+    pub(super) fn drop_profile(&mut self, index: usize) -> Vec<Change> {
+        let id = self.profiles.remove(index).id;
+        let (gone, left) = std::mem::take(&mut self.columns)
+            .into_iter()
+            .partition(|c| c.profile == id);
+        self.columns = left;
+        let gone: Vec<Column> = gone;
+        let removed = gone.into_iter().map(|c| Change::ColumnRemoved { id: c.id });
+        removed.chain([Change::ProfileRemoved { id }]).collect()
+    }
+
+    pub(super) fn add_column(
         &mut self,
         site: SiteId,
         profile: ProfileId,

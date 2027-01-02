@@ -1,0 +1,124 @@
+{
+  "now": 7776200,
+  "cases": [
+    {
+      "name": "選んでいなければ、プロファイルの同期がオンでも何も変わらない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": []},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/c"], "items": []},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": []},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/c"], "items": []}
+    },
+    {
+      "name": "PC で選んだものが、スマホに増える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400"]},
+      "phone": {"later": "on 0", "on": "off 0", "profiles": [], "items": []},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 400"]}
+    },
+    {
+      "name": "スマホにしかないものを、PC で選ぶと、PC に増える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["pommu/絵 on 400"]},
+      "phone": {"later": "on 0", "on": "off 0", "profiles": ["pommu/絵"], "items": []},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["pommu/絵"], "items": ["pommu/絵 on 400"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["pommu/絵"], "items": ["pommu/絵 on 400"]}
+    },
+    {
+      "name": "URL を指定したカラムは、URL も伝わる",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["web/g https://g.example/"], "items": ["web/g on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": []},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["web/g https://g.example/"], "items": ["web/g on 400"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["web/g https://g.example/"], "items": ["web/g on 400"]}
+    },
+    {
+      "name": "両方にあるものは増えない。大文字と小文字は区別しない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/Main"], "items": ["x/Main on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/main"], "items": []},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/Main"], "items": ["x/Main on 400"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/main"], "items": ["x/Main on 400"]}
+    },
+    {
+      "name": "スマホで削除すると、PC からも消える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400", "x/b on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/a deleted 500", "x/b on 400"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/a deleted 500", "x/b on 400"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/a deleted 500", "x/b on 400"]}
+    },
+    {
+      "name": "PC で削除すると、スマホからも消える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 400"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]}
+    },
+    {
+      "name": "同期していなかった同じ名前のものは、相手の削除では消えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": []},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a deleted 500"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]}
+    },
+    {
+      "name": "オフにしたものは、あとから削除されても消えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 450"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a deleted 500"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]}
+    },
+    {
+      "name": "削除よりあとに選び直すと、また増える",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 600"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": [], "items": ["x/a deleted 500"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 600"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 600"]}
+    },
+    {
+      "name": "オフにしただけでは、どちらからも消えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 400"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]}
+    },
+    {
+      "name": "全体をオフにすると、選んだものは残り、何も増えず消えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400", "x/b on 400"]},
+      "phone": {"later": "on 0", "on": "off 500", "profiles": ["x/a"], "items": ["x/a on 400", "x/b deleted 450"]},
+      "pc_after": {"later": "on 0", "on": "off 500", "profiles": ["x/a", "x/b"], "items": ["x/a on 400", "x/b on 400"]},
+      "phone_after": {"later": "on 0", "on": "off 500", "profiles": ["x/a"], "items": ["x/a on 400", "x/b deleted 450"]}
+    },
+    {
+      "name": "名前を 2 回変えても、相手の同じものの名前が変わる",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/c"], "items": ["x/a off 500", "x/b off 600", "x/c on 600 b a"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/c"], "items": ["x/a off 500", "x/b off 600", "x/c on 600 b a"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/c"], "items": ["x/a off 500", "x/b off 600", "x/c on 600 b a"]}
+    },
+    {
+      "name": "名前を入れ替えても、増えない",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/a", "x/b"], "items": ["x/a on 400", "x/b on 400"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/c", "x/a"], "items": ["x/a on 600 b", "x/b off 600", "x/c on 500 a"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/c", "x/a"], "items": ["x/a on 600 b", "x/b off 600", "x/c on 500 a"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/c", "x/a"], "items": ["x/a on 600 b", "x/b off 600", "x/c on 500 a"]}
+    },
+    {
+      "name": "同じ秒に変えたものは、PC にそろえる",
+      "pc": {"later": "off 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]},
+      "phone": {"later": "on 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a on 500"]},
+      "pc_after": {"later": "off 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]},
+      "phone_after": {"later": "off 500", "on": "on 300", "profiles": ["x/a"], "items": ["x/a off 500"]}
+    },
+    {
+      "name": "あとで見るのオンとオフも伝わる",
+      "pc": {"later": "on 0", "on": "off 0", "profiles": [], "items": []},
+      "phone": {"later": "off 500", "on": "off 0", "profiles": [], "items": []},
+      "pc_after": {"later": "off 500", "on": "off 0", "profiles": [], "items": []},
+      "phone_after": {"later": "off 500", "on": "off 0", "profiles": [], "items": []}
+    },
+    {
+      "name": "プロファイルのない古い記録は忘れる",
+      "pc": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/a deleted 100", "x/b off 100"]},
+      "phone": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/a deleted 100", "x/b off 100"]},
+      "pc_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/b off 100"]},
+      "phone_after": {"later": "on 0", "on": "on 300", "profiles": ["x/b"], "items": ["x/b off 100"]}
+    }
+  ]
+}

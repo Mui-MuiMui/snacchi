@@ -3,6 +3,10 @@ import type { SiteId } from "./SiteId";
 
 export type SharedProfile = { site: SiteId, name: string, 
 /**
+ * 追加するときに指定した URL。`SiteId::Web` だけが持つ
+ */
+url?: string, 
+/**
  * `icon` も `icon_at` もなければ、アイコンを選んだことがない。`icon_at` だけなら、サイトのマークに戻した
  */
 icon?: string, 

@@ -273,7 +273,10 @@ mod tests {
     }
 
     fn base() -> Workspace {
-        serde_json::from_value(fixture("ipc/workspace.json")).unwrap()
+        Workspace {
+            sync: Default::default(),
+            ..serde_json::from_value(fixture("ipc/workspace.json")).unwrap()
+        }
     }
 
     fn import(ws: &mut Workspace, text: &str) -> Result<Vec<Change>, String> {

@@ -15,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * PC との通信の形（docs/architecture.md §4.11）。Windows 版の `wire.rs` と同じで、`adapters/fixtures/sync/wire.json` で突き合わせる。
- * スマホから `hello` を送り、PC が `here` を返す。どちらも、QR コードで渡した鍵を持つ証明が付いている。
+ * スマホから `hello` を送り、PC が `here` を返す。PC で何かを変えたときは、開いているスマホに `news` が届く。どれも、QR コードで渡した鍵を持つ証明が付いている。
  */
 object Wire {
     private val MAGIC = "SNC1".toByteArray()
@@ -34,6 +34,14 @@ object Wire {
     private fun proof(key: ByteArray, label: String, vararg parts: ByteArray) = mac(mac(key, "auth".toByteArray()), label.toByteArray(), *parts)
 
     fun hello(key: ByteArray, mine: ByteArray): ByteArray = MAGIC + mine + proof(key, "hello", mine)
+
+    /** つないだ PC からの知らせなら、送られた時刻（UNIX 時間の秒） */
+    fun newsAt(key: ByteArray, news: ByteArray): Long? {
+        if (news.size != GREETING || !news.copyOf(4).contentEquals(MAGIC)) return null
+        val stamp = news.copyOfRange(4, 4 + RANDOM)
+        if (!MessageDigest.isEqual(proof(key, "news", stamp), news.copyOfRange(4 + RANDOM, GREETING))) return null
+        return ByteBuffer.wrap(stamp).getLong()
+    }
 
     /** 同じ鍵を持つ PC の返事なら、このあとの通信に使う鍵を作る */
     fun open(key: ByteArray, mine: ByteArray, here: ByteArray): Channel? {

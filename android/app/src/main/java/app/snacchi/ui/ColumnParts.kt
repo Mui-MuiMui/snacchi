@@ -48,13 +48,9 @@ import kotlin.io.encoding.Base64
 import kotlinx.coroutines.delay
 
 @Composable
-fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) =
-    SiteMark(column.site, column.icon, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
-
-/** `chosen` は利用者が選んだアイコン。なければサイトのマークを出す */
-@Composable
-fun SiteMark(site: SiteId, chosen: String?, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false, mono: String = site.mono) {
-    val icon = remember(chosen) { chosen?.let(::decodeIcon) } ?: return SiteMark(site, size, modifier, unread, mono)
+fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+    val icon = remember(column.icon) { column.icon?.let(::decodeIcon) }
+        ?: return SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
     Marked(size, modifier, unread) {
         // 暗い色の透けたファビコンが暗い画面で消えないように、どちらの画面でも下地は白
         Image(icon, null, Modifier.fillMaxSize().clip(RoundedCornerShape(percent = 22)).background(Color.White), filterQuality = FilterQuality.Medium)
