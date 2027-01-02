@@ -425,7 +425,7 @@ pub enum SyncFeature {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::{Profile, ProfileId};
+    use crate::workspace::{Profile, ProfileId, ProfileName};
 
     /// 見本では、アイコンを `a` や `b` と書く
     fn with_icons(value: &Value, icons: &Value) -> Value {
@@ -575,8 +575,10 @@ mod tests {
         assert_eq!(ws.sync.items, vec![]);
 
         let on = WorkspaceCommand::SetProfileSync {
-            site: SiteId::X,
-            name: "b".into(),
+            profiles: vec![ProfileName {
+                site: SiteId::X,
+                name: "b".into(),
+            }],
             on: true,
         };
         assert_eq!(ws.apply(on.clone()).unwrap(), [Change::SyncUpdated]);

@@ -109,6 +109,10 @@ object ReadableChoices : JsonTransformingSerializer<List<ProfileChoice>>(ListSer
         JsonArray((element as JsonArray).filter { v -> runCatching { WorkspaceJson.decodeFromJsonElement(ProfileChoice.serializer(), v) }.getOrNull()?.let { trimmedName(it.name) == it.name } == true })
 }
 
+/** ID のない、PC のプロファイルも指せるように、サイトと名前で表したもの */
+@Serializable
+data class ProfileName(val site: SiteId, val name: String)
+
 /** 同期をオンとオフにできるもの */
 @Serializable
 enum class SyncFeature {
@@ -120,25 +124,25 @@ enum class SyncFeature {
  * 相手に伝えるプロファイル。同期しないものも、相手の設定の画面で選べるように伝える。
  * カラムごとにアイコンが違えば、最後に選んだものを伝える
  */
-val Workspace.sharedProfiles: List<SharedProfile>
-    get() = profiles.map { p ->
-        val mine = columns.filter { it.profile == p.id }
-        val last = mine.filter { it.icon != null || it.iconAt != null }.maxByOrNull { it.iconAt ?: 0 }
-        SharedProfile(p.site, p.name, mine.firstNotNullOfOrNull { it.home }, last?.icon, last?.iconAt)
-    }
+val Workspace.sharedProfiles: List<SharedProfile> get() = profiles.map(::shared)
+
+fun Workspace.shared(profile: Profile): SharedProfile {
+    val mine = columns.filter { it.profile == profile.id }
+    val last = mine.filter { it.icon != null || it.iconAt != null }.maxByOrNull { it.iconAt ?: 0 }
+    return SharedProfile(profile.site, profile.name, mine.firstNotNullOfOrNull { it.home }, last?.icon, last?.iconAt)
+}
 
 /** いま同期しているプロファイルか */
 fun Workspace.syncs(profile: Profile): Boolean = sync.profiles.on && sync.isChosen(keyOf(profile.site, profile.name))
 
 /** 設定の画面で、同期するかを選べるプロファイル。`onlyOnPc` は、この端末にないもの */
-data class SyncRow(val site: SiteId, val name: String, val on: Boolean, val onlyOnPc: Boolean)
+data class SyncRow(val profile: SharedProfile, val on: Boolean, val onlyOnPc: Boolean)
 
 /** `pc` は、前の同期で PC にあったもの。どちらかで削除したものは出さない。決まりは `columnView.ts` と同じ */
 fun Workspace.syncRows(pc: List<SharedProfile>): List<SyncRow> {
     val here = profiles.map { keyOf(it.site, it.name) }.toSet()
     val gone = sync.items.filter { it.state == ChoiceState.Deleted }.map { it.key }.toSet()
-    return profiles.map { SyncRow(it.site, it.name, sync.isChosen(keyOf(it.site, it.name)), false) } +
-        pc.filter { it.key !in here && it.key !in gone }.map { SyncRow(it.site, it.name, sync.isChosen(it.key), true) }
+    return sharedProfiles.map { SyncRow(it, sync.isChosen(it.key), false) } + pc.filter { it.key !in here && it.key !in gone }.map { SyncRow(it, sync.isChosen(it.key), true) }
 }
 
 internal fun Workspace.setProfileSync(site: SiteId, name: String, on: Boolean, now: Long): Workspace =

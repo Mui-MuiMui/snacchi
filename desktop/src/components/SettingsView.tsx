@@ -5,6 +5,7 @@ import type { ColumnStatus } from "../bindings/ColumnStatus";
 import type { Profile } from "../bindings/Profile";
 import type { QuietHours } from "../bindings/QuietHours";
 import type { SetId } from "../bindings/SetId";
+import type { SharedProfile } from "../bindings/SharedProfile";
 import type { Settings } from "../bindings/Settings";
 import type { Theme } from "../bindings/Theme";
 import type { UpdateState } from "../bindings/UpdateState";
@@ -12,7 +13,7 @@ import type { Workspace } from "../bindings/Workspace";
 import type { WorkspaceCommand } from "../bindings/WorkspaceCommand";
 import { getBackend } from "../ipc";
 import type { Language } from "../bindings/Language";
-import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, columnCount, isSynced, notifyLabel, profileMono, refreshesOften, refreshOptions, refreshWarning } from "../columnView";
+import { canNotify, clampColumnWidth, COLUMN_WIDTH_DEFAULT, columnCount, isSynced, notifyLabel, refreshesOften, refreshOptions, refreshWarning, sharedProfile } from "../columnView";
 import { plural, tr } from "../lang";
 import { IconWarn } from "./Icons";
 import { useOverlay } from "../state/useOverlay";
@@ -20,7 +21,7 @@ import { useSync } from "../state/useSync";
 import { siteName } from "../theme";
 import { SetsSection } from "./SetsSection";
 import { ShortcutsSection } from "./ShortcutsSection";
-import { ColumnMark } from "./SiteMark";
+import { ColumnMark, ProfileMark } from "./SiteMark";
 import { SyncSection } from "./SyncSection";
 
 type Props = {
@@ -133,7 +134,7 @@ export function SettingsView({ workspace, statuses, update: appUpdate, onApply, 
             <h2 id="s-prof">{tr("プロファイル", "Profiles")}</h2>
             <ul className="profile-list">
               {workspace.profiles.map((p) => (
-                <ProfileRow key={p.id} profile={p} synced={syncing && isSynced(workspace, p)} columns={workspace.columns.filter((c) => c.profile === p.id).length} onApply={onApply} />
+                <ProfileRow key={p.id} profile={p} shared={sharedProfile(workspace, p)} synced={syncing && isSynced(workspace, p)} columns={workspace.columns.filter((c) => c.profile === p.id).length} onApply={onApply} />
               ))}
             </ul>
             <div className="hint">{tr("削除すると、そのプロファイルのログイン情報が消え、使っているカラムも閉じます。", "Deleting a profile logs it out and closes its columns.")}</div>
@@ -298,7 +299,7 @@ function Select({ label, value, options, onChange }: { label: string; value: num
   );
 }
 
-function ProfileRow({ profile, synced, columns, onApply }: { profile: Profile; synced: boolean; columns: number; onApply: (c: WorkspaceCommand) => void }) {
+function ProfileRow({ profile, shared, synced, columns, onApply }: { profile: Profile; shared: SharedProfile; synced: boolean; columns: number; onApply: (c: WorkspaceCommand) => void }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(profile.name);
@@ -310,7 +311,7 @@ function ProfileRow({ profile, synced, columns, onApply }: { profile: Profile; s
   };
   return (
     <li className="profile-row wraps">
-      <span className="profile-mono" aria-hidden="true">{profileMono(profile.name)}</span>
+      <ProfileMark profile={shared} size={22} />
       {editing ? (
         <input className="text-input" autoFocus aria-label={tr("プロファイル名", "Profile name")} value={name} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
       ) : (

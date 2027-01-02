@@ -40,6 +40,7 @@ import app.snacchi.site.outsideHost
 import app.snacchi.tr
 import app.snacchi.workspace.Column
 import app.snacchi.workspace.Command
+import app.snacchi.workspace.SharedProfile
 import app.snacchi.workspace.SiteId
 import app.snacchi.workspace.ZOOM_DEFAULT
 import app.snacchi.workspace.ZOOM_MAX
@@ -48,9 +49,16 @@ import kotlin.io.encoding.Base64
 import kotlinx.coroutines.delay
 
 @Composable
-fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
-    val icon = remember(column.icon) { column.icon?.let(::decodeIcon) }
-        ?: return SiteMark(column.site, size, modifier, unread, column.home?.let(::hostInitial) ?: column.site.mono)
+fun SiteMark(column: Column, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) = SiteMark(column.site, column.icon, column.home, size, modifier, unread)
+
+/** プロファイルのアイコン。カラムで選んだものと同じ */
+@Composable
+fun SiteMark(profile: SharedProfile, size: Dp) = SiteMark(profile.site, profile.icon, profile.url, size)
+
+/** `chosen` は利用者が選んだアイコン。なければ、サイトのマークを出す */
+@Composable
+private fun SiteMark(site: SiteId, chosen: String?, home: String?, size: Dp, modifier: Modifier = Modifier, unread: Boolean = false) {
+    val icon = remember(chosen) { chosen?.let(::decodeIcon) } ?: return SiteMark(site, size, modifier, unread, home?.let(::hostInitial) ?: site.mono)
     Marked(size, modifier, unread) {
         // 暗い色の透けたファビコンが暗い画面で消えないように、どちらの画面でも下地は白
         Image(icon, null, Modifier.fillMaxSize().clip(RoundedCornerShape(percent = 22)).background(Color.White), filterQuality = FilterQuality.Medium)

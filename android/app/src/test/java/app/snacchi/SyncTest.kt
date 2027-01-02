@@ -21,6 +21,7 @@ import app.snacchi.workspace.Workspace
 import app.snacchi.workspace.apply
 import app.snacchi.workspace.ChoiceState
 import app.snacchi.workspace.ProfileChoice
+import app.snacchi.workspace.ProfileName
 import app.snacchi.workspace.SyncChoices
 import app.snacchi.workspace.SyncFeature
 import app.snacchi.workspace.SyncRow
@@ -108,7 +109,7 @@ class SyncTest {
             fun items(key: String) = c[key]!!.jsonArray.map { v -> if (v is JsonObject) JsonObject(v.mapValues { (k, x) -> if (k == "icon") icons[x.jsonPrimitive.content] ?: x else x }) else v }
             var ws = Workspace(sync = SyncChoices(profiles = SyncSwitch(true, 1)))
             for (p in items("profiles").map { it.jsonObject }) ws = ws.apply(Command.CreateProfile(SiteId.entries.first { it.id == p["site"]!!.jsonPrimitive.content }, p["name"]!!.jsonPrimitive.content))
-            for (p in ws.profiles) ws = ws.apply(Command.SetProfileSync(p.site, p.name, true))
+            ws = ws.apply(Command.SetProfileSync(ws.profiles.map { ProfileName(it.site, it.name) }, true))
             for (v in items("columns").map { it.jsonObject }) {
                 val p = ws.profiles.first { it.id == v["profile"]!!.jsonPrimitive.content }
                 ws = ws.apply(if (p.site == SiteId.Web) Command.AddWebColumn("https://example.com/", p.id) else Command.AddColumn(p.site, p.id))
@@ -159,7 +160,7 @@ class SyncTest {
     @Test fun whatTheUserDoesToASyncedProfileIsRecorded() {
         var ws = Workspace().apply(Command.CreateProfile(SiteId.X, "a")).apply(Command.RenameProfile("p1", "b"))
         assertEquals(emptyList<ProfileChoice>(), ws.sync.items)
-        ws = ws.apply(Command.SetProfileSync(SiteId.X, "b", true)).apply(Command.RenameProfile("p1", "c")).apply(Command.RenameProfile("p1", "d"))
+        ws = ws.apply(Command.SetProfileSync(listOf(ProfileName(SiteId.X, "b")), true)).apply(Command.RenameProfile("p1", "c")).apply(Command.RenameProfile("p1", "d"))
         val last = ws.sync.items.last()
         assertEquals(Triple("d", ChoiceState.On, listOf("c", "b")), Triple(last.name, last.state, last.was))
         assertFalse(ws.syncs(ws.profiles.single()))
@@ -176,7 +177,7 @@ class SyncTest {
         val pc = listOf(SharedProfile(SiteId.X, "Main"), SharedProfile(SiteId.Pommu, "絵"), SharedProfile(SiteId.X, "old"))
         val items = listOf(ProfileChoice(SiteId.Pommu, "絵", ChoiceState.On, 1), ProfileChoice(SiteId.X, "old", ChoiceState.Deleted, 1))
         val ws = Workspace(sync = SyncChoices(items = items)).apply(Command.CreateProfile(SiteId.X, "main"))
-        assertEquals(listOf(SyncRow(SiteId.X, "main", on = false, onlyOnPc = false), SyncRow(SiteId.Pommu, "絵", on = true, onlyOnPc = true)), ws.syncRows(pc))
+        assertEquals(listOf(SyncRow(SharedProfile(SiteId.X, "main"), on = false, onlyOnPc = false), SyncRow(pc[1], on = true, onlyOnPc = true)), ws.syncRows(pc))
     }
 
     @Test fun newsIsHeardOnlyFromThePcAndOnlyOnce() {

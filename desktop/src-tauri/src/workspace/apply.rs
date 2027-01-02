@@ -352,9 +352,14 @@ impl Workspace {
                 let changed = self.set_sync_feature(feature, on, now());
                 Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
             }
-            WorkspaceCommand::SetProfileSync { site, name, on } => {
-                let name = trimmed_name(&name).ok_or(WorkspaceError::InvalidProfileName)?;
-                let changed = self.set_profile_sync(site, &name, on, now());
+            WorkspaceCommand::SetProfileSync { profiles, on } => {
+                let names = profiles.iter().map(|p| trimmed_name(&p.name));
+                let names: Option<Vec<_>> = names.collect();
+                let names = names.ok_or(WorkspaceError::InvalidProfileName)?;
+                let (now, mut changed) = (now(), false);
+                for (p, name) in profiles.iter().zip(&names) {
+                    changed |= self.set_profile_sync(p.site, name, on, now);
+                }
                 Ok(changed.then_some(Change::SyncUpdated).into_iter().collect())
             }
             WorkspaceCommand::Import { file } => self.import(file),
